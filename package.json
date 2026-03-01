@@ -1,0 +1,15 @@
+{
+  "name": "codex-full",
+  "private": true,
+  "packageManager": "pnpm@10.29.3",
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "dev": "pnpm -C desktop dev",
+    "build": "pnpm -C desktop build",
+    "lint": "pnpm -C desktop lint"
+  }
+}
+
