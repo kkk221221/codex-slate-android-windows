@@ -5,7 +5,7 @@ import {
   resolveRuntimeConnectionAction,
   resolveRuntimeInterruptAction,
   resolveRuntimeTurnAction,
-} from "../../src/renderer/src/ui/session/useSessionRuntimeOrchestrator";
+} from "../../src/renderer/src/state/session/useSessionRuntimeOrchestrator";
 
 describe("integration-lite recovery flows", () => {
   it("recovers from reconnect flow to resumed state", () => {

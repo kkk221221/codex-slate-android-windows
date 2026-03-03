@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Turn } from "../../../../protocol/v2/Turn";
-import { hydrateFromTurns } from "../../ui/session/sessionModel";
+import { hydrateFromTurns } from "../session/sessionModel";
 
 describe("sessionModel hydrateFromTurns", () => {
   it("hydrates webSearch items into tool events", () => {

@@ -24,10 +24,12 @@ const requiredM1SkeletonFiles = [
   "desktop/src/renderer/src/state/runtime/sessionRuntimeTypes.ts",
   "desktop/src/renderer/src/state/runtime/sessionRuntimeReducer.ts",
   "desktop/src/renderer/src/state/runtime/sessionRuntimeStore.tsx",
-  "desktop/src/renderer/src/ui/routes/appRoute.ts",
-  "desktop/src/renderer/src/ui/shell/AppShell.tsx",
-  "desktop/src/renderer/src/ui/pages/SessionPage.tsx",
-  "desktop/src/renderer/src/ui/pages/SettingsPage.tsx",
+  "desktop/src/renderer/src/state/session/sessionModel.ts",
+  "desktop/src/renderer/src/state/session/useApprovalLifecycle.ts",
+  "desktop/src/renderer/src/state/session/useSessionController.ts",
+  "desktop/src/renderer/src/state/session/useSessionRuntimeOrchestrator.ts",
+  "desktop/src/renderer/src/state/session/useThreadLifecycle.ts",
+  "desktop/src/renderer/src/state/session/useTurnLifecycle.ts",
 ];
 
 function findMissing(paths, baseDir) {

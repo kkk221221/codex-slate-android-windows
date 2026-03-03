@@ -1,0 +1,163 @@
+import type { ThreadItem } from "../../../../protocol/v2/ThreadItem";
+import type { Turn } from "../../../../protocol/v2/Turn";
+import type { ToolEventEntry, TranscriptEntry } from "../appTypes";
+
+export interface HydratedThreadData {
+  transcript: TranscriptEntry[];
+  toolEvents: ToolEventEntry[];
+}
+
+function makeTranscriptEntry(
+  role: TranscriptEntry["role"],
+  markdown: string,
+  index: number,
+): TranscriptEntry {
+  const timestamp = Date.now() + index;
+  return {
+    id: `hydrate-${role}-${timestamp}-${index}`,
+    timestamp,
+    role,
+    markdown,
+  };
+}
+
+function summarizeUserInput(item: Extract<ThreadItem, { type: "userMessage" }>): string {
+  const parts = item.content.map((input) => {
+    if (input.type === "text") {
+      return input.text;
+    }
+    if (input.type === "image") {
+      return `[image] ${input.url}`;
+    }
+    if (input.type === "localImage") {
+      return `[local image] ${input.path}`;
+    }
+    if (input.type === "mention") {
+      return `[@${input.name}]`;
+    }
+    return `[skill] ${input.name}`;
+  });
+  return parts.join("\n").trim();
+}
+
+function transcriptFromItem(item: ThreadItem, index: number): TranscriptEntry | null {
+  if (item.type === "agentMessage") {
+    return makeTranscriptEntry("assistant", item.text, index);
+  }
+  if (item.type === "reasoning") {
+    const text = [...item.summary, ...item.content].filter(Boolean).join("\n\n").trim();
+    return text ? makeTranscriptEntry("reasoning", text, index) : null;
+  }
+  if (item.type === "userMessage") {
+    const text = summarizeUserInput(item);
+    return text ? makeTranscriptEntry("user", text, index) : null;
+  }
+  return null;
+}
+
+function makeToolEvent(
+  kind: ToolEventEntry["kind"],
+  threadId: string,
+  turnId: string,
+  itemId: string,
+  title: string,
+  detail: string,
+  index: number,
+): ToolEventEntry {
+  const timestamp = Date.now() + index;
+  return {
+    id: `hydrate-event-${threadId}-${turnId}-${itemId}-${index}`,
+    timestamp,
+    kind,
+    threadId,
+    turnId,
+    itemId,
+    title,
+    detail,
+  };
+}
+
+function toolEventFromItem(
+  threadId: string,
+  turnId: string,
+  item: ThreadItem,
+  index: number,
+): ToolEventEntry | null {
+  switch (item.type) {
+    case "commandExecution":
+      return makeToolEvent(
+        item.status === "inProgress" ? "itemStarted" : "itemCompleted",
+        threadId,
+        turnId,
+        item.id,
+        `command: ${item.command}`,
+        item.aggregatedOutput ?? "",
+        index,
+      );
+    case "fileChange":
+      return makeToolEvent(
+        item.status === "inProgress" ? "itemStarted" : "itemCompleted",
+        threadId,
+        turnId,
+        item.id,
+        `file change (${item.status})`,
+        `${item.changes.length} file(s)`,
+        index,
+      );
+    case "mcpToolCall":
+      return makeToolEvent(
+        item.status === "inProgress" ? "itemStarted" : "itemCompleted",
+        threadId,
+        turnId,
+        item.id,
+        `mcp: ${item.server}/${item.tool}`,
+        item.error?.message ?? (item.result ? JSON.stringify(item.result) : item.status),
+        index,
+      );
+    case "dynamicToolCall":
+      return makeToolEvent(
+        item.status === "inProgress" ? "itemStarted" : "itemCompleted",
+        threadId,
+        turnId,
+        item.id,
+        `tool: ${item.tool}`,
+        item.success == null ? item.status : `success=${item.success}`,
+        index,
+      );
+    case "webSearch":
+      return makeToolEvent(
+        "itemCompleted",
+        threadId,
+        turnId,
+        item.id,
+        `web search: ${item.query}`,
+        item.action ? JSON.stringify(item.action) : item.query,
+        index,
+      );
+    default:
+      return null;
+  }
+}
+
+export function hydrateFromTurns(threadId: string, turns: Turn[]): HydratedThreadData {
+  const transcript: TranscriptEntry[] = [];
+  const toolEvents: ToolEventEntry[] = [];
+  let sequence = 0;
+
+  for (const turn of turns) {
+    for (const item of turn.items) {
+      sequence += 1;
+      const entry = transcriptFromItem(item, sequence);
+      if (entry) {
+        transcript.push(entry);
+      }
+
+      const event = toolEventFromItem(threadId, turn.id, item, sequence);
+      if (event) {
+        toolEvents.push(event);
+      }
+    }
+  }
+
+  return { transcript, toolEvents };
+}

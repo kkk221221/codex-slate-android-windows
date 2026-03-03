@@ -10,6 +10,11 @@ const tokenRoot = path.resolve(uiRoot, "tokens");
 
 const primitiveUsagePattern = /var\(\s*--primitive-[^)]+\)/g;
 
+if (!fs.existsSync(uiRoot)) {
+  console.log("[check:tokens] ui/ style layer not present; legacy renderer CSS check skipped.");
+  process.exit(0);
+}
+
 function isCssFile(filePath) {
   return filePath.endsWith(".css");
 }

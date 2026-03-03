@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createInitialState } from "../appReducer";
 import type { AppAction } from "../appTypes";
-import { useThreadLifecycle } from "../../ui/session/useThreadLifecycle";
+import { useThreadLifecycle } from "../session/useThreadLifecycle";
 
 function makeThread(id: string, updatedAt: number) {
   return {

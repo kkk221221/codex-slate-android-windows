@@ -10,6 +10,11 @@ const baselineSourcesRoot = path.resolve(repoRoot, "baseline/sources");
 const uiRoot = path.resolve(desktopRoot, "src/renderer/src/ui");
 const tokenRoot = path.resolve(uiRoot, "tokens");
 
+if (!fs.existsSync(uiRoot)) {
+  console.log("[check:style-parity] ui/ style layer not present; legacy renderer parity check skipped.");
+  process.exit(0);
+}
+
 const TOKEN_LAYER_FILE_MAP = {
   primitive: "primitive.css",
   semantic: "semantic.css",

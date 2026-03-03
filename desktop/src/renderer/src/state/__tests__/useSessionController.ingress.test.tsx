@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppServerNotification } from "../../../../shared/appserver";
 import { createInitialState } from "../appReducer";
 import type { AppAction } from "../appTypes";
-import { useSessionController } from "../../ui/session/useSessionController";
+import { useSessionController } from "../session/useSessionController";
 
-vi.mock("../../ui/session/useThreadLifecycle", () => ({
+vi.mock("../session/useThreadLifecycle", () => ({
   useThreadLifecycle: () => ({
     loadThreads: async () => {},
     hydrateThread: async () => {},
@@ -17,7 +17,7 @@ vi.mock("../../ui/session/useThreadLifecycle", () => ({
   }),
 }));
 
-vi.mock("../../ui/session/useTurnLifecycle", () => ({
+vi.mock("../session/useTurnLifecycle", () => ({
   useTurnLifecycle: () => ({
     runTurn: async () => {},
     interruptTurn: async () => {},
@@ -25,7 +25,7 @@ vi.mock("../../ui/session/useTurnLifecycle", () => ({
   }),
 }));
 
-vi.mock("../../ui/session/useApprovalLifecycle", () => ({
+vi.mock("../session/useApprovalLifecycle", () => ({
   useApprovalLifecycle: () => ({
     submitApproval: async () => {},
   }),
@@ -152,4 +152,3 @@ describe("useSessionController ingress pipeline", () => {
     expect(actions.find((action) => action.type === "session/turn/planDelta")).toBeUndefined();
   });
 });
-

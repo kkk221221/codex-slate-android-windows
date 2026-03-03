@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createInitialState } from "../appReducer";
 import type { AppAction } from "../appTypes";
-import { useTurnLifecycle } from "../../ui/session/useTurnLifecycle";
+import { useTurnLifecycle } from "../session/useTurnLifecycle";
 
 describe("useTurnLifecycle", () => {
   it("starts a thread with dynamicTools before turn/start when no active thread exists", async () => {

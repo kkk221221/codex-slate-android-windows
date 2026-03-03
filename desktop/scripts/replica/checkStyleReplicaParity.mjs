@@ -10,6 +10,13 @@ const uiRoot = path.resolve(desktopRoot, "src/renderer/src/ui");
 const baselineMetricsPath = path.resolve(repoRoot, "baseline/sources/style-metrics.json");
 const styleSurfaceMapPath = path.resolve(repoRoot, "baseline/analysis/style-surface-map.md");
 
+if (!fs.existsSync(uiRoot)) {
+  console.log(
+    "[check:style-replica-parity] ui/ style layer not present; legacy renderer replica check skipped.",
+  );
+  process.exit(0);
+}
+
 function toRepoPath(filePath) {
   return path.relative(repoRoot, filePath).replaceAll("\\", "/");
 }

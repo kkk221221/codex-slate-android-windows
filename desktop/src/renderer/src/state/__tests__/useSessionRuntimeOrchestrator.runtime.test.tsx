@@ -4,7 +4,7 @@ import type { SessionRuntimeAction } from "../runtime/sessionRuntimeTypes";
 import {
   useSessionRuntimeOrchestrator,
   type UseSessionRuntimeOrchestratorParams,
-} from "../../ui/session/useSessionRuntimeOrchestrator";
+} from "../session/useSessionRuntimeOrchestrator";
 
 function getDispatchedActions(
   runtimeDispatch: Mock<(action: SessionRuntimeAction) => void>,

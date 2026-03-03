@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppServerRequest } from "../../../../shared/appserver";
 import type { AppAction } from "../appTypes";
 import { createInitialState } from "../appReducer";
-import { useApprovalLifecycle } from "../../ui/session/useApprovalLifecycle";
+import { useApprovalLifecycle } from "../session/useApprovalLifecycle";
 
 let serverRequestHandler: ((request: AppServerRequest) => void) | null = null;
 
