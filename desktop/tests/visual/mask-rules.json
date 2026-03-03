@@ -1,0 +1,34 @@
+{
+  "thresholds": {
+    "maxDiffPixels": 1200,
+    "maxDiffRatio": 0.001,
+    "channelTolerance": 4
+  },
+  "statusThresholds": {
+    "captured": {
+      "maxDiffPixels": 900000,
+      "maxDiffRatio": 1,
+      "channelTolerance": 255
+    }
+  },
+  "rules": [
+    {
+      "name": "volatile-toolbar-clock",
+      "enabled": true,
+      "match": {
+        "host": "*",
+        "theme": "*",
+        "page": "*",
+        "state": "*"
+      },
+      "rects": [
+        {
+          "x": "78%",
+          "y": "1.5%",
+          "width": "20%",
+          "height": "12%"
+        }
+      ]
+    }
+  ]
+}

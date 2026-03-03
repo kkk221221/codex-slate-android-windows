@@ -1,0 +1,155 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppServerNotification } from "../../../../shared/appserver";
+import { createInitialState } from "../appReducer";
+import type { AppAction } from "../appTypes";
+import { useSessionController } from "../../ui/session/useSessionController";
+
+vi.mock("../../ui/session/useThreadLifecycle", () => ({
+  useThreadLifecycle: () => ({
+    loadThreads: async () => {},
+    hydrateThread: async () => {},
+    resumeSelectedThread: async () => {},
+    forkSelectedThread: async () => {},
+    archiveSelectedThread: async () => {},
+    unarchiveSelectedThread: async () => {},
+    rollbackSelectedThread: async () => {},
+  }),
+}));
+
+vi.mock("../../ui/session/useTurnLifecycle", () => ({
+  useTurnLifecycle: () => ({
+    runTurn: async () => {},
+    interruptTurn: async () => {},
+    steerTurn: async () => {},
+  }),
+}));
+
+vi.mock("../../ui/session/useApprovalLifecycle", () => ({
+  useApprovalLifecycle: () => ({
+    submitApproval: async () => {},
+  }),
+}));
+
+let notificationHandler: ((notification: AppServerNotification) => void) | null = null;
+
+describe("useSessionController ingress pipeline", () => {
+  beforeEach(() => {
+    notificationHandler = null;
+    window.codex = {
+      onNotification: vi.fn((handler: (notification: AppServerNotification) => void) => {
+        notificationHandler = handler;
+        return () => {
+          notificationHandler = null;
+        };
+      }),
+    } as unknown as Window["codex"];
+  });
+
+  it("forwards valid notifications to eventFlow", () => {
+    const state = createInitialState();
+    const dispatch = vi.fn<(action: AppAction) => void>();
+
+    renderHook(() =>
+      useSessionController({
+        state,
+        dispatch,
+        ready: true,
+      }),
+    );
+
+    if (!notificationHandler) {
+      throw new Error("Notification handler was not registered");
+    }
+
+    act(() => {
+      notificationHandler?.({
+        method: "thread/closed",
+        params: {},
+      } as unknown as AppServerNotification);
+    });
+
+    const actions = dispatch.mock.calls.map(([action]) => action);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].type).toBe("log/add");
+    if (actions[0].type !== "log/add") {
+      throw new Error("Expected first action to be log/add");
+    }
+    expect(actions[0].entry.label).toBe("Thread closed");
+  });
+
+  it("drops malformed payloads and emits system log", () => {
+    const state = createInitialState();
+    const dispatch = vi.fn<(action: AppAction) => void>();
+
+    renderHook(() =>
+      useSessionController({
+        state,
+        dispatch,
+        ready: true,
+      }),
+    );
+
+    if (!notificationHandler) {
+      throw new Error("Notification handler was not registered");
+    }
+
+    act(() => {
+      notificationHandler?.({
+        method: 123,
+        params: {},
+      } as unknown as AppServerNotification);
+    });
+
+    const actions = dispatch.mock.calls.map(([action]) => action);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].type).toBe("log/add");
+    if (actions[0].type !== "log/add") {
+      throw new Error("Expected log/add for rejected ingress payload");
+    }
+    expect(actions[0].entry.label).toBe("Ingress notification dropped");
+    expect(actions[0].entry.detail).toContain("reason=schema");
+  });
+
+  it("drops orphan turn-scoped payloads before eventFlow", () => {
+    const state = createInitialState();
+    state.session.threadId = "thread-live";
+    state.session.activeTurnId = "turn-live";
+    const dispatch = vi.fn<(action: AppAction) => void>();
+
+    renderHook(() =>
+      useSessionController({
+        state,
+        dispatch,
+        ready: true,
+      }),
+    );
+
+    if (!notificationHandler) {
+      throw new Error("Notification handler was not registered");
+    }
+
+    act(() => {
+      notificationHandler?.({
+        method: "item/plan/delta",
+        params: {
+          threadId: "thread-old",
+          turnId: "turn-old",
+          itemId: "item-1",
+          delta: "stale",
+        },
+      } as unknown as AppServerNotification);
+    });
+
+    const actions = dispatch.mock.calls.map(([action]) => action);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].type).toBe("log/add");
+    if (actions[0].type !== "log/add") {
+      throw new Error("Expected log/add for rejected orphan payload");
+    }
+    expect(actions[0].entry.label).toBe("Ingress notification dropped");
+    expect(actions[0].entry.detail).toContain("reason=orphan");
+    expect(actions.find((action) => action.type === "session/turn/planDelta")).toBeUndefined();
+  });
+});
+

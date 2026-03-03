@@ -1,11 +1,5 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import { App } from "./ui/App";
-import "./ui/styles.css";
-
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
-
+const root = document.getElementById("root");
+if (root) {
+  root.textContent =
+    "Legacy renderer entry is disabled. Desktop runtime loads vendor/original-webview/index.html.";
+}

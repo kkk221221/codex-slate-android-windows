@@ -1,0 +1,102 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import type { IpcMain, IpcMainInvokeEvent, WebContents } from "electron";
+import {
+  assertTrustedIpcSender,
+  isTrustedRendererNavigation,
+  parseAppServerRequestInvokePayload,
+  secureHandle,
+} from "../ipcSecurity";
+
+function makeWebContents(id: number): WebContents {
+  const mainFrame = {};
+  return {
+    id,
+    mainFrame,
+    isDestroyed: () => false,
+  } as unknown as WebContents;
+}
+
+function makeInvokeEvent(sender: WebContents): IpcMainInvokeEvent {
+  return {
+    sender,
+    senderFrame: sender.mainFrame,
+  } as unknown as IpcMainInvokeEvent;
+}
+
+describe("ipcSecurity", () => {
+  it("validates trusted sender identity", () => {
+    const trusted = makeWebContents(1);
+    const trustedEvent = makeInvokeEvent(trusted);
+    expect(() => assertTrustedIpcSender(trustedEvent, trusted, "channel")).not.toThrow();
+
+    const untrusted = makeWebContents(2);
+    const untrustedEvent = makeInvokeEvent(untrusted);
+    expect(() => assertTrustedIpcSender(untrustedEvent, trusted, "channel")).toThrow(
+      /sender does not match trusted renderer/,
+    );
+  });
+
+  it("wraps ipc handlers with sender validation", async () => {
+    const trusted = makeWebContents(1);
+    const trustedEvent = makeInvokeEvent(trusted);
+    const untrustedEvent = makeInvokeEvent(makeWebContents(2));
+
+    let wrappedHandler:
+      | ((event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown>)
+      | undefined;
+    const mainIpc = {
+      handle: vi.fn((_channel: string, fn: (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown>) => {
+        wrappedHandler = fn;
+      }),
+    } as unknown as Pick<IpcMain, "handle">;
+
+    const inner = vi.fn(async (_event: IpcMainInvokeEvent, value: number) => value + 1);
+    secureHandle(mainIpc, "test:secure", () => trusted, inner);
+    expect(wrappedHandler).toBeDefined();
+
+    await expect(wrappedHandler!(trustedEvent, 1)).resolves.toBe(2);
+    await expect(wrappedHandler!(untrustedEvent, 1)).rejects.toThrow(
+      /sender does not match trusted renderer/,
+    );
+  });
+
+  it("enforces appserver request allowlist and params", () => {
+    const valid = parseAppServerRequestInvokePayload("thread/list", { limit: 100 });
+    expect(valid.method).toBe("thread/list");
+
+    const noParams = parseAppServerRequestInvokePayload("config/mcpServer/reload", undefined);
+    expect(noParams.method).toBe("config/mcpServer/reload");
+
+    expect(() =>
+      parseAppServerRequestInvokePayload("thread/list", undefined),
+    ).toThrow(/must be an object/);
+    expect(() =>
+      parseAppServerRequestInvokePayload("config/mcpServer/reload", { any: true }),
+    ).toThrow(/must be empty/);
+    expect(() =>
+      parseAppServerRequestInvokePayload("thread/delete", {}),
+    ).toThrow(/method is not allowed/);
+  });
+
+  it("allows only trusted renderer navigation targets", () => {
+    expect(
+      isTrustedRendererNavigation("http://localhost:5173/index.html", "http://localhost:5173"),
+    ).toBe(true);
+    expect(
+      isTrustedRendererNavigation("https://example.com", "http://localhost:5173"),
+    ).toBe(false);
+    expect(
+      isTrustedRendererNavigation(
+        "file:///D:/github/codex/codex-full/desktop/dist/renderer/index.html",
+        "file:///D:/github/codex/codex-full/desktop/dist/renderer/index.html",
+      ),
+    ).toBe(true);
+    expect(
+      isTrustedRendererNavigation(
+        "file:///D:/github/codex/codex-full/desktop/dist/renderer/evil.html",
+        "file:///D:/github/codex/codex-full/desktop/dist/renderer/index.html",
+      ),
+    ).toBe(false);
+  });
+});

@@ -1,0 +1,3 @@
+import{a9 as e,ag as s,aL as n,ah as i,aM as p}from"./index-CjSNJoGs.js";import{p as g}from"./treemap-KMMF4GRG-CF56fYBo.js";import"./_baseUniq-chjK7mmn.js";import"./_basePickBy-CGtYa1K5.js";import"./clone-Ch-7PJp_.js";var v={parse:e(async a=>{const r=await g("info",a);s.debug(r)},"parse")},d={version:p.version+""},m=e(()=>d.version,"getVersion"),c={getVersion:m},f=e((a,r,o)=>{s.debug(`rendering info diagram
+`+a);const t=n(r);i(t,100,400,!0),t.append("g").append("text").attr("x",100).attr("y",40).attr("class","version").attr("font-size",32).style("text-anchor","middle").text(`v${o}`)},"draw"),l={draw:f},S={parser:v,db:c,renderer:l};export{S as diagram};
+//# sourceMappingURL=infoDiagram-F6ZHWCRC-DVYHA5y2.js.map

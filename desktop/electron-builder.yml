@@ -1,0 +1,49 @@
+appId: com.codex.full.desktop
+productName: Codex Full
+asar: true
+npmRebuild: false
+
+directories:
+  output: ../artifacts/desktop
+  buildResources: build-resources
+
+files:
+  - dist/**/*
+  - package.json
+
+extraResources:
+  - from: build-resources/backend
+    to: .
+    filter:
+      - codex
+      - codex.exe
+  - from: vendor/original-webview
+    to: vendor/original-webview
+  - from: vendor/manifest.lock.json
+    to: vendor/manifest.lock.json
+
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+win:
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+mac:
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+
+linux:
+  target:
+    - target: AppImage
+      arch:
+        - x64
+  category: Development
