@@ -62,18 +62,49 @@ describe("ipcSecurity", () => {
   });
 
   it("enforces appserver request allowlist and params", () => {
-    const valid = parseAppServerRequestInvokePayload("thread/list", { limit: 100 });
-    expect(valid.method).toBe("thread/list");
+    const methodsRequiringObject = [
+      "thread/list",
+      "account/login/start",
+      "account/login/cancel",
+      "config/read",
+      "config/value/write",
+      "config/batchWrite",
+      "model/list",
+      "mcpServerStatus/list",
+      "mcpServer/oauth/login",
+      "fuzzyFileSearch",
+      "gitDiffToRemote",
+      "experimentalFeature/list",
+      "feedback/upload",
+      "windowsSandbox/setupStart",
+    ] as const;
+    for (const method of methodsRequiringObject) {
+      const parsed = parseAppServerRequestInvokePayload(method, {});
+      expect(parsed.method).toBe(method);
+    }
 
-    const noParams = parseAppServerRequestInvokePayload("config/mcpServer/reload", undefined);
-    expect(noParams.method).toBe("config/mcpServer/reload");
+    const methodsWithoutParams = [
+      "account/logout",
+      "configRequirements/read",
+      "config/mcpServer/reload",
+    ] as const;
+    for (const method of methodsWithoutParams) {
+      const parsed = parseAppServerRequestInvokePayload(method, undefined);
+      expect(parsed.method).toBe(method);
+    }
 
     expect(() =>
       parseAppServerRequestInvokePayload("thread/list", undefined),
     ).toThrow(/must be an object/);
     expect(() =>
+      parseAppServerRequestInvokePayload("account/logout", { any: true }),
+    ).toThrow(/must be empty/);
+    expect(() =>
       parseAppServerRequestInvokePayload("config/mcpServer/reload", { any: true }),
     ).toThrow(/must be empty/);
+    expect(() =>
+      parseAppServerRequestInvokePayload("account/rateLimits/read", undefined),
+    ).toThrow(/method is not allowed/);
     expect(() =>
       parseAppServerRequestInvokePayload("thread/delete", {}),
     ).toThrow(/method is not allowed/);

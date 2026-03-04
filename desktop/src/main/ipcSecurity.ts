@@ -13,7 +13,22 @@ const APPSERVER_REQUEST_METHOD_ALLOWLIST = [
   "turn/start",
   "turn/steer",
   "turn/interrupt",
+  "account/login/start",
+  "account/login/cancel",
+  "account/logout",
+  "config/read",
+  "configRequirements/read",
+  "config/value/write",
+  "config/batchWrite",
   "config/mcpServer/reload",
+  "model/list",
+  "mcpServerStatus/list",
+  "mcpServer/oauth/login",
+  "fuzzyFileSearch",
+  "gitDiffToRemote",
+  "experimentalFeature/list",
+  "feedback/upload",
+  "windowsSandbox/setupStart",
   "account/read",
   "app/list",
   "command/exec",
@@ -23,7 +38,11 @@ const APPSERVER_REQUEST_METHOD_ALLOWLIST = [
 ] as const satisfies ReadonlyArray<AppServerMethod>;
 
 const APP_SERVER_METHOD_SET = new Set<AppServerMethod>(APPSERVER_REQUEST_METHOD_ALLOWLIST);
-const APPSERVER_METHODS_WITHOUT_PARAMS = new Set<AppServerMethod>(["config/mcpServer/reload"]);
+const APPSERVER_METHODS_WITHOUT_PARAMS = new Set<AppServerMethod>([
+  "account/logout",
+  "configRequirements/read",
+  "config/mcpServer/reload",
+]);
 
 type AllowedAppServerMethod = (typeof APPSERVER_REQUEST_METHOD_ALLOWLIST)[number];
 
