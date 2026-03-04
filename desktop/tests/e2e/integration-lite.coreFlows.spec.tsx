@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { appReducer, createInitialState } from "../../src/renderer/src/state/appReducer";
+import { appReducer, createInitialState } from "../../src/logic/state/appReducer";
 import {
   sessionRuntimeReducer,
-} from "../../src/renderer/src/state/runtime/sessionRuntimeReducer";
+} from "../../src/logic/state/runtime/sessionRuntimeReducer";
 import {
   createInitialSessionRuntimeState,
-} from "../../src/renderer/src/state/runtime/sessionRuntimeTypes";
+} from "../../src/logic/state/runtime/sessionRuntimeTypes";
 
 describe("integration-lite core flows", () => {
   it("covers initialization -> open session -> approval enqueue -> turn complete", () => {
@@ -188,3 +188,4 @@ describe("integration-lite core flows", () => {
     expect(state.settings.config?.developer_instructions).toBe("model = \"gpt-5\"");
   });
 });
+

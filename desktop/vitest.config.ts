@@ -7,8 +7,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./tests/setup-state.ts"],
     include: [
-      "src/renderer/src/state/__tests__/**/*.test.ts",
-      "src/renderer/src/state/__tests__/**/*.test.tsx",
+      "src/logic/state/__tests__/**/*.test.ts",
+      "src/logic/state/__tests__/**/*.test.tsx",
     ],
     clearMocks: true,
     restoreMocks: true,

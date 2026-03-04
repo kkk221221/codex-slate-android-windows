@@ -1,0 +1,87 @@
+﻿import { describe, expect, it } from "vitest";
+import { appReducer, createInitialState } from "../appReducer";
+import type { AppState } from "../appTypes";
+
+describe("appReducer settings", () => {
+  it("tracks settings domain on ui/page actions", () => {
+    let state = createInitialState();
+
+    state = appReducer(state, { type: "ui/page", page: "settings", settingsDomain: "mcp" });
+    expect(state.page).toBe("settings");
+    expect(state.settingsDomain).toBe("mcp");
+
+    state = appReducer(state, { type: "ui/page", page: "settings" });
+    expect(state.settingsDomain).toBe("mcp");
+
+    state = appReducer(state, { type: "ui/page", page: "settings", settingsDomain: "skills" });
+    expect(state.settingsDomain).toBe("skills");
+  });
+
+  it("handles settings load start and success", () => {
+    const config = {
+      developer_instructions: "follow repo conventions",
+    } as AppState["settings"]["config"];
+
+    const loading = appReducer(createInitialState(), { type: "settings/load/start" });
+    expect(loading.settings.loading).toBe(true);
+    expect(loading.settings.error).toBeNull();
+    expect(loading.settings.saveNote).toBeNull();
+
+    const loaded = appReducer(loading, {
+      type: "settings/load/success",
+      config,
+      requirements: null,
+      configVersionHint: "v10",
+      originHint: "user",
+    });
+
+    expect(loaded.settings.loading).toBe(false);
+    expect(loaded.settings.config).toBe(config);
+    expect(loaded.settings.configVersionHint).toBe("v10");
+    expect(loaded.settings.originHint).toBe("user");
+    expect(loaded.settings.developerInstructionsDraft).toBe("follow repo conventions");
+  });
+
+  it("updates draft and persists saved developer instructions into config", () => {
+    const initial = createInitialState();
+    const withConfig = appReducer(initial, {
+      type: "settings/load/success",
+      config: { developer_instructions: "old" } as AppState["settings"]["config"],
+      requirements: null,
+      configVersionHint: null,
+      originHint: null,
+    });
+
+    const drafted = appReducer(withConfig, {
+      type: "settings/draft",
+      value: "new draft",
+    });
+    expect(drafted.settings.developerInstructionsDraft).toBe("new draft");
+    expect(drafted.settings.saveNote).toBeNull();
+
+    const saving = appReducer(drafted, { type: "settings/save/start" });
+    expect(saving.settings.saving).toBe(true);
+    expect(saving.settings.error).toBeNull();
+
+    const saved = appReducer(saving, {
+      type: "settings/save/success",
+      note: "saved",
+      savedValue: "persisted value",
+    });
+    expect(saved.settings.saving).toBe(false);
+    expect(saved.settings.saveNote).toBe("saved");
+    expect(saved.settings.config?.developer_instructions).toBe("persisted value");
+  });
+
+  it("handles settings save error", () => {
+    const initial = appReducer(createInitialState(), { type: "settings/save/start" });
+    const next = appReducer(initial, {
+      type: "settings/save/error",
+      error: "write failed",
+    });
+
+    expect(next.settings.saving).toBe(false);
+    expect(next.settings.error).toBe("write failed");
+  });
+});
+

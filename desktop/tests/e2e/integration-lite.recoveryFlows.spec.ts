@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { sessionRuntimeReducer } from "../../src/renderer/src/state/runtime/sessionRuntimeReducer";
-import { createInitialSessionRuntimeState } from "../../src/renderer/src/state/runtime/sessionRuntimeTypes";
+import { sessionRuntimeReducer } from "../../src/logic/state/runtime/sessionRuntimeReducer";
+import { createInitialSessionRuntimeState } from "../../src/logic/state/runtime/sessionRuntimeTypes";
 import {
   resolveRuntimeConnectionAction,
   resolveRuntimeInterruptAction,
   resolveRuntimeTurnAction,
-} from "../../src/renderer/src/state/session/useSessionRuntimeOrchestrator";
+} from "../../src/logic/state/session/useSessionRuntimeOrchestrator";
 
 describe("integration-lite recovery flows", () => {
   it("recovers from reconnect flow to resumed state", () => {
@@ -100,3 +100,4 @@ describe("integration-lite recovery flows", () => {
     expect(runtime.activeTurnId).toBeNull();
   });
 });
+

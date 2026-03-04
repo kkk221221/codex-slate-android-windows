@@ -1,0 +1,194 @@
+﻿import { useCallback } from "react";
+import type { DynamicToolSpec } from "../../../protocol/v2/DynamicToolSpec";
+import type { Thread } from "../../../protocol/v2/Thread";
+import { parseErrorMessage } from "../eventFlow";
+import type { AppAction, AppState, ThreadListEntry } from "../appTypes";
+
+export interface UseTurnLifecycleParams {
+  state: AppState;
+  dispatch: (action: AppAction) => void;
+  ready: boolean;
+}
+
+export interface TurnLifecycleApi {
+  runTurn: () => Promise<void>;
+  interruptTurn: () => Promise<void>;
+  steerTurn: () => Promise<void>;
+}
+
+const DEFAULT_DYNAMIC_TOOLS: DynamicToolSpec[] = [
+  {
+    name: "desktop.execCommand",
+    description: "Execute a shell command in the local desktop environment.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        command: { type: "string" },
+      },
+      required: ["command"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "desktop.openExternal",
+    description: "Open an external URL using the system browser.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string" },
+      },
+      required: ["url"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "desktop.echo",
+    description: "Echo content to verify dynamic tool round-trip behavior.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        text: { type: "string" },
+      },
+      required: ["text"],
+      additionalProperties: false,
+    },
+  },
+];
+
+function toThreadListEntry(thread: Thread): ThreadListEntry {
+  return {
+    id: thread.id,
+    preview: thread.preview,
+    name: thread.name,
+    modelProvider: thread.modelProvider,
+    cwd: thread.cwd,
+    createdAt: thread.createdAt,
+    updatedAt: thread.updatedAt,
+    status: thread.status,
+    archived: false,
+    ephemeral: thread.ephemeral,
+  };
+}
+
+function asUserText(text: string) {
+  return {
+    type: "text" as const,
+    text,
+    text_elements: [],
+  };
+}
+
+export function useTurnLifecycle({
+  state,
+  dispatch,
+  ready,
+}: UseTurnLifecycleParams): TurnLifecycleApi {
+  const runTurn = useCallback(async () => {
+    if (!ready || state.session.running) {
+      return;
+    }
+
+    const prompt = state.session.promptDraft.trim();
+    if (!prompt) {
+      return;
+    }
+
+    let threadId = state.session.threadId;
+
+    try {
+      if (!threadId) {
+        const response = await window.codex.startThread({
+          ephemeral: true,
+          experimentalRawEvents: false,
+          persistExtendedHistory: true,
+          dynamicTools: DEFAULT_DYNAMIC_TOOLS,
+        });
+        threadId = response.thread.id;
+        dispatch({
+          type: "session/thread/upsert",
+          thread: toThreadListEntry(response.thread),
+        });
+        dispatch({
+          type: "session/thread",
+          threadId,
+        });
+      }
+
+      const turnResponse = await window.codex.request("turn/start", {
+        threadId,
+        input: [asUserText(prompt)],
+      });
+
+      dispatch({
+        type: "session/turn/start",
+        threadId,
+        turnId: turnResponse.turn.id,
+        prompt,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        threadId: threadId ?? undefined,
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready, state.session.promptDraft, state.session.running, state.session.threadId]);
+
+  const interruptTurn = useCallback(async () => {
+    const threadId = state.session.threadId;
+    const turnId = state.session.activeTurnId;
+    if (!ready || !threadId || !turnId) {
+      return;
+    }
+    dispatch({ type: "session/interrupt/start" });
+    try {
+      await window.codex.interruptTurn({ threadId, turnId });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        threadId,
+        error: parseErrorMessage(error),
+      });
+    } finally {
+      dispatch({ type: "session/interrupt/end" });
+    }
+  }, [dispatch, ready, state.session.activeTurnId, state.session.threadId]);
+
+  const steerTurn = useCallback(async () => {
+    const threadId = state.session.threadId;
+    const turnId = state.session.activeTurnId;
+    const steerText = state.session.steerDraft.trim();
+    if (!ready || !threadId || !turnId || !steerText) {
+      return;
+    }
+    dispatch({ type: "session/steer/start" });
+    try {
+      await window.codex.steerTurn({
+        threadId,
+        expectedTurnId: turnId,
+        input: [asUserText(steerText)],
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        threadId,
+        error: parseErrorMessage(error),
+      });
+    } finally {
+      dispatch({ type: "session/steer/end" });
+    }
+  }, [
+    dispatch,
+    ready,
+    state.session.activeTurnId,
+    state.session.steerDraft,
+    state.session.threadId,
+  ]);
+
+  return {
+    runTurn,
+    interruptTurn,
+    steerTurn,
+  };
+}
+
