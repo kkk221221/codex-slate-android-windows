@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "strict": true,
+  "project": {
+    "notes": "Fill this in to describe how to run/build/test the project."
+  },
+  "evidence": { "dir": "verification" },
+  "git_policy": { "mode": "recommended" },
+  "health_gates": {
+    "smoke": {
+      "required": true,
+      "commands": [
+        { "name": "smoke", "cmd": "echo TODO: define your real smoke command", "cwd": ".", "timeout_sec": 600, "shell": "auto" }
+      ]
+    },
+    "test": { "required": false, "commands": [] },
+    "lint": { "required": false, "commands": [] },
+    "e2e": { "required": false, "commands": [] }
+  },
+  "subagents": {
+    "enabled": true,
+    "max_parallel": 3,
+    "roles": [
+      "research_hunter",
+      "research_skeptic",
+      "research_synthesizer",
+      "design_architect",
+      "design_reviewer",
+      "test_strategist"
+    ]
+  }
+}

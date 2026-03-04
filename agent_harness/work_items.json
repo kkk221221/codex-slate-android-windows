@@ -1,0 +1,123 @@
+[
+  {
+    "id": "setup.app_spec",
+    "type": "docs",
+    "priority": 10,
+    "status": "todo",
+    "description": "Fill app_spec.* with measurable north star, constraints, and definition of done",
+    "acceptance": [
+      "app_spec contains north star, constraints, out-of-scope, and a one-sentence done definition",
+      "app_spec contains no placeholder markers"
+    ],
+    "verification": [
+      { "kind": "report", "steps": ["Edit app_spec.* and remove TODO/TBD placeholders", "Run validate_harness_pack.py --strict"] }
+    ],
+    "evidence_required": ["report"],
+    "evidence_paths": [],
+    "refs": { "sources": [], "claims": [], "adrs": [] },
+    "depends_on": [],
+    "notes": "",
+    "updated_at": ""
+  },
+  {
+    "id": "setup.harness_config.smoke",
+    "type": "ops",
+    "priority": 20,
+    "status": "todo",
+    "description": "Configure smoke health gate commands in harness_config.json",
+    "acceptance": [
+      "health_gates.smoke.required is correct for this project",
+      "health_gates.smoke.commands are runnable and fail on red baseline"
+    ],
+    "verification": [
+      { "kind": "report", "steps": ["Edit harness_config.json to remove TODO placeholders", "Run run_health_gate.py --gate smoke"] }
+    ],
+    "evidence_required": ["report"],
+    "evidence_paths": [],
+    "refs": { "sources": [], "claims": [], "adrs": [] },
+    "depends_on": [],
+    "notes": "",
+    "updated_at": ""
+  },
+  {
+    "id": "research.collect.sources",
+    "type": "research",
+    "priority": 30,
+    "status": "todo",
+    "description": "Collect primary sources and counter-evidence into research/sources.json",
+    "acceptance": [
+      "sources.json includes primary sources (papers/specs/official docs) and limitations/counter-evidence where relevant",
+      "each source has key_findings and limitations filled"
+    ],
+    "verification": [
+      { "kind": "report", "steps": ["Populate research/sources.json", "Run validate_sources.py --strict"] }
+    ],
+    "evidence_required": ["report"],
+    "evidence_paths": [],
+    "refs": { "sources": [], "claims": [], "adrs": [] },
+    "depends_on": [],
+    "notes": "",
+    "updated_at": ""
+  },
+  {
+    "id": "research.synthesize.claims",
+    "type": "research",
+    "priority": 40,
+    "status": "todo",
+    "description": "Synthesize testable claims (scope + limitations + tests) into research/claims.json",
+    "acceptance": [
+      "each claim has support referencing sources.json and includes tests_to_validate",
+      "claims include scope and limitations (where it does/does not apply)"
+    ],
+    "verification": [
+      { "kind": "report", "steps": ["Populate research/claims.json", "Run validate_claims.py --strict"] }
+    ],
+    "evidence_required": ["report"],
+    "evidence_paths": [],
+    "refs": { "sources": [], "claims": [], "adrs": [] },
+    "depends_on": ["research.collect.sources"],
+    "notes": "",
+    "updated_at": ""
+  },
+  {
+    "id": "design.adr.system",
+    "type": "design",
+    "priority": 50,
+    "status": "todo",
+    "description": "Create a system ADR grounded in claims/sources with a validation plan mapped to work items",
+    "acceptance": [
+      "ADR exists under design/adr/ and includes required sections (Decision, Alternatives, Consequences, Evidence, Validation Plan)",
+      "Evidence section cites claim/source ids",
+      "Validation Plan maps to concrete work items and evidence paths"
+    ],
+    "verification": [
+      { "kind": "report", "steps": ["Write ADR and update work_items refs", "Run validate_adrs.py --strict"] }
+    ],
+    "evidence_required": ["report"],
+    "evidence_paths": [],
+    "refs": { "sources": [], "claims": [], "adrs": [] },
+    "depends_on": ["research.synthesize.claims"],
+    "notes": "",
+    "updated_at": ""
+  },
+  {
+    "id": "test.smoke.e2e.primary_flow",
+    "type": "test",
+    "priority": 60,
+    "status": "todo",
+    "description": "E2E smoke: primary user flow works in a real browser",
+    "acceptance": [
+      "dev server can start on a clean machine",
+      "primary flow completes end-to-end with expected UI/result"
+    ],
+    "verification": [
+      { "kind": "e2e", "cmd": "echo TODO: replace with your real E2E smoke command (e.g., Playwright) and ensure it exits non-zero on failure" }
+    ],
+    "evidence_required": ["screenshot", "trace"],
+    "evidence_paths": [],
+    "refs": { "sources": [], "claims": [], "adrs": [] },
+    "depends_on": ["setup.harness_config.smoke"],
+    "notes": "",
+    "updated_at": ""
+  }
+]

@@ -1,0 +1,8 @@
+This harness uses a structured JSON work item list.
+
+Schema:
+  /skills/long-running-agent-harness/references/work_items_schema.json
+
+Validate:
+  python /skills/long-running-agent-harness/scripts/validate_work_items.py --harness-dir agent_harness --strict
+  python /skills/long-running-agent-harness/scripts/validate_harness_pack.py --harness-dir agent_harness --strict

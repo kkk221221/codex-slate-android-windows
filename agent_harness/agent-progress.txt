@@ -1,0 +1,10 @@
+agent-progress.txt
+
+Append a short summary per session. For detailed entries, prefer progress_log.md.
+
+Template:
+- When:
+- Goal (work item):
+- What changed:
+- Verification evidence:
+- Next step:

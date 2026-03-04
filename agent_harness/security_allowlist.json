@@ -1,0 +1,28 @@
+{
+  "bash_allowed_commands": [
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "grep",
+    "rg",
+    "pwd",
+    "git",
+    "node",
+    "npm",
+    "npx",
+    "python",
+    "pip",
+    "curl",
+    "sleep",
+    "ps",
+    "lsof",
+    "pkill",
+    "chmod"
+  ],
+  "notes": [
+    "This file is guidance. Enforce actual sandboxing with your runtime/tooling.",
+    "Prefer allowlist + extra validation for sensitive commands."
+  ]
+}
