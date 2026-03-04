@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::AtomicI64;
 use std::sync::atomic::Ordering;
@@ -64,6 +65,27 @@ struct PendingCallbackEntry {
     callback: oneshot::Sender<ClientRequestResult>,
     thread_id: Option<ThreadId>,
     request: ServerRequest,
+    response_ownership: ResponseOwnership,
+}
+
+enum ResponseOwnership {
+    AnyConnection,
+    Connections(HashSet<ConnectionId>),
+}
+
+impl ResponseOwnership {
+    fn accepts(&self, connection_id: ConnectionId) -> bool {
+        match self {
+            Self::AnyConnection => true,
+            Self::Connections(connection_ids) => connection_ids.contains(&connection_id),
+        }
+    }
+}
+
+enum CallbackLookupResult {
+    Found((RequestId, PendingCallbackEntry)),
+    NotFound,
+    ConnectionMismatch,
 }
 
 impl ThreadScopedOutgoingMessageSender {
@@ -161,6 +183,12 @@ impl OutgoingMessageSender {
         let id = self.next_request_id();
         let outgoing_message_id = id.clone();
         let request = request.request_with_id(outgoing_message_id.clone());
+        let response_ownership = match connection_ids {
+            Some(connection_ids) => {
+                ResponseOwnership::Connections(connection_ids.iter().copied().collect())
+            }
+            None => ResponseOwnership::AnyConnection,
+        };
 
         let (tx_approve, rx_approve) = oneshot::channel();
         {
@@ -171,6 +199,7 @@ impl OutgoingMessageSender {
                     callback: tx_approve,
                     thread_id,
                     request: request.clone(),
+                    response_ownership,
                 },
             );
         }
@@ -234,33 +263,55 @@ impl OutgoingMessageSender {
         }
     }
 
-    pub(crate) async fn notify_client_response(&self, id: RequestId, result: Result) {
-        let entry = self.take_request_callback(&id).await;
-
-        match entry {
-            Some((id, entry)) => {
+    pub(crate) async fn notify_client_response(
+        &self,
+        connection_id: ConnectionId,
+        id: RequestId,
+        result: Result,
+    ) {
+        match self
+            .take_request_callback_for_connection(connection_id, &id)
+            .await
+        {
+            CallbackLookupResult::Found((id, entry)) => {
                 if let Err(err) = entry.callback.send(Ok(result)) {
                     warn!("could not notify callback for {id:?} due to: {err:?}");
                 }
             }
-            None => {
+            CallbackLookupResult::NotFound => {
                 warn!("could not find callback for {id:?}");
+            }
+            CallbackLookupResult::ConnectionMismatch => {
+                warn!(
+                    "ignoring response for {id:?} from unexpected connection {connection_id:?}"
+                );
             }
         }
     }
 
-    pub(crate) async fn notify_client_error(&self, id: RequestId, error: JSONRPCErrorError) {
-        let entry = self.take_request_callback(&id).await;
-
-        match entry {
-            Some((id, entry)) => {
+    pub(crate) async fn notify_client_error(
+        &self,
+        connection_id: ConnectionId,
+        id: RequestId,
+        error: JSONRPCErrorError,
+    ) {
+        match self
+            .take_request_callback_for_connection(connection_id, &id)
+            .await
+        {
+            CallbackLookupResult::Found((id, entry)) => {
                 warn!("client responded with error for {id:?}: {error:?}");
                 if let Err(err) = entry.callback.send(Err(error)) {
                     warn!("could not notify callback for {id:?} due to: {err:?}");
                 }
             }
-            None => {
+            CallbackLookupResult::NotFound => {
                 warn!("could not find callback for {id:?}");
+            }
+            CallbackLookupResult::ConnectionMismatch => {
+                warn!(
+                    "ignoring error for {id:?} from unexpected connection {connection_id:?}: {error:?}"
+                );
             }
         }
     }
@@ -275,6 +326,29 @@ impl OutgoingMessageSender {
     ) -> Option<(RequestId, PendingCallbackEntry)> {
         let mut request_id_to_callback = self.request_id_to_callback.lock().await;
         request_id_to_callback.remove_entry(id)
+    }
+
+    async fn take_request_callback_for_connection(
+        &self,
+        connection_id: ConnectionId,
+        id: &RequestId,
+    ) -> CallbackLookupResult {
+        let mut request_id_to_callback = self.request_id_to_callback.lock().await;
+        let Some(accepts_response) = request_id_to_callback
+            .get(id)
+            .map(|entry| entry.response_ownership.accepts(connection_id))
+        else {
+            return CallbackLookupResult::NotFound;
+        };
+
+        if !accepts_response {
+            return CallbackLookupResult::ConnectionMismatch;
+        }
+
+        match request_id_to_callback.remove_entry(id) {
+            Some(entry) => CallbackLookupResult::Found(entry),
+            None => CallbackLookupResult::NotFound,
+        }
     }
 
     pub(crate) async fn pending_requests_for_thread(
@@ -775,7 +849,7 @@ mod tests {
         };
 
         outgoing
-            .notify_client_error(request_id, error.clone())
+            .notify_client_error(ConnectionId(0), request_id, error.clone())
             .await;
 
         let result = timeout(Duration::from_secs(1), wait_for_result)
@@ -783,6 +857,42 @@ mod tests {
             .expect("wait should not time out")
             .expect("waiter should receive a callback");
         assert_eq!(result, Err(error));
+    }
+
+    #[tokio::test]
+    async fn notify_client_response_ignores_mismatched_connection() {
+        let (tx, _rx) = mpsc::channel::<OutgoingEnvelope>(8);
+        let outgoing = Arc::new(OutgoingMessageSender::new(tx));
+        let thread_id = ThreadId::new();
+        let thread_outgoing = ThreadScopedOutgoingMessageSender::new(
+            outgoing.clone(),
+            vec![ConnectionId(11)],
+            thread_id,
+        );
+        let (request_id, waiter) = thread_outgoing
+            .send_request(ServerRequestPayload::ToolRequestUserInput(
+                ToolRequestUserInputParams {
+                    thread_id: thread_id.to_string(),
+                    turn_id: "turn-1".to_string(),
+                    item_id: "call-1".to_string(),
+                    questions: vec![],
+                },
+            ))
+            .await;
+
+        outgoing
+            .notify_client_response(ConnectionId(12), request_id.clone(), json!({ "wrong": true }))
+            .await;
+        assert_eq!(outgoing.pending_requests_for_thread(thread_id).await.len(), 1);
+
+        outgoing
+            .notify_client_response(ConnectionId(11), request_id, json!({ "ok": true }))
+            .await;
+        let result = timeout(Duration::from_secs(1), waiter)
+            .await
+            .expect("wait should not time out")
+            .expect("waiter should receive a callback");
+        assert_eq!(result, Ok(json!({ "ok": true })));
     }
 
     #[tokio::test]

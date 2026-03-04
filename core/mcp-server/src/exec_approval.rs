@@ -115,30 +115,28 @@ async fn on_exec_approval_response(
     receiver: tokio::sync::oneshot::Receiver<serde_json::Value>,
     codex: Arc<CodexThread>,
 ) {
-    let response = receiver.await;
-    let value = match response {
-        Ok(value) => value,
+    let decision = match receiver.await {
+        Ok(value) => {
+            serde_json::from_value::<ExecApprovalResponse>(value)
+                .map(|response| response.decision)
+                .unwrap_or_else(|err| {
+                    error!("failed to deserialize ExecApprovalResponse: {err}");
+                    // If we cannot deserialize the response, we deny the request to be
+                    // conservative.
+                    ReviewDecision::Denied
+                })
+        }
         Err(err) => {
             error!("request failed: {err:?}");
-            return;
+            ReviewDecision::Denied
         }
     };
-
-    // Try to deserialize `value` and then make the appropriate call to `codex`.
-    let response = serde_json::from_value::<ExecApprovalResponse>(value).unwrap_or_else(|err| {
-        error!("failed to deserialize ExecApprovalResponse: {err}");
-        // If we cannot deserialize the response, we deny the request to be
-        // conservative.
-        ExecApprovalResponse {
-            decision: ReviewDecision::Denied,
-        }
-    });
 
     if let Err(err) = codex
         .submit(Op::ExecApproval {
             id: approval_id,
             turn_id: Some(event_id),
-            decision: response.decision,
+            decision,
         })
         .await
     {
