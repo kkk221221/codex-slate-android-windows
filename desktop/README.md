@@ -2,5 +2,7 @@
 
 Maintainable Electron GUI that speaks to `codex app-server` over stdio JSONL (JSON-RPC).
 
-This package is scaffolded but intentionally minimal; it will evolve to replicate the official desktop app features using the open `app-server` protocol.
-
+Current runtime policy:
+- UI runtime is vendor-only (`desktop/vendor/original-webview`).
+- Self-built replica view layer has been removed from `desktop/src/renderer`.
+- Reusable client/session logic is retained under `desktop/src/logic/state`.
