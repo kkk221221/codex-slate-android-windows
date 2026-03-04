@@ -4,7 +4,7 @@ import { constants as fsConstants, createWriteStream, existsSync, mkdirSync, typ
 import { access, lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
-import { dirname, isAbsolute, join, parse as parsePath, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, parse as parsePath, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   INITIALIZED_NOTIFICATION,
@@ -27,6 +27,8 @@ import {
   parseAppServerRequestInvokePayload,
   secureHandle,
 } from "./ipcSecurity";
+import { startModelGateway, stopModelGateway } from "./modelGateway";
+import type { ModelGatewayServer } from "./modelGateway/types";
 
 type JsonRpcId = string | number;
 type JsonRpcRequest = { id: JsonRpcId; method: string; params?: unknown };
@@ -51,6 +53,7 @@ const AGENTS_FILENAME = "agents.md";
 const REMOTE_SSH_FILENAME = "remote-ssh-v0.toml";
 const GLOBAL_STATE_FILENAME = ".codex-global-state.json";
 const WORKTREE_KEEP_COUNT_KEY = "worktree-keep-count";
+const THREAD_WORKTREE_OWNERS_KEY = "thread-worktree-owners";
 const LOCAL_ENVIRONMENTS_DIR = [".codex", "environments"] as const;
 const DEFAULT_LOCAL_ENVIRONMENT_FILENAME = "default.toml";
 const LOCAL_ENVIRONMENT_FILENAME_PATTERN = /^[A-Za-z0-9._-]+\.toml$/;
@@ -64,8 +67,15 @@ const CHANNEL_GIT_WORKER_FROM_VIEW = "codex_desktop:worker:git:from-view";
 const CHANNEL_GIT_WORKER_FOR_VIEW = "codex_desktop:worker:git:for-view";
 const DEFAULT_BUILD_FLAVOR = app.isPackaged ? "prod" : "dev";
 const APP_SESSION_ID = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
+const DEFAULT_FETCH_STREAM_TIMEOUT_MS = 120_000;
+const DEFAULT_GIT_TIMEOUT_MS = 15_000;
 
 let appServerStderrStream: WriteStream | null = null;
+let modelGateway: ModelGatewayServer | null = null;
+const activeFetchRequests = new Map<string, AbortController>();
+const activeFetchStreams = new Map<string, AbortController>();
+const pendingGitWorkerRequests = new Map<string, AbortController>();
 
 function isJsonRpcId(value: unknown): value is JsonRpcId {
   return typeof value === "string" || typeof value === "number";
@@ -342,7 +352,7 @@ function resolveVendorWebviewIndexPath(): string {
   );
 }
 
-function resolveTrustedRendererUrl(): string {
+function resolveTrustedVendorRendererUrl(): string {
   const vendorIndexPath = resolveVendorWebviewIndexPath();
   return pathToFileURL(vendorIndexPath).toString();
 }
@@ -356,6 +366,100 @@ function sendMessageForView(payload: Record<string, unknown>) {
     return;
   }
   mainWindow.webContents.send(CHANNEL_MESSAGE_FOR_VIEW, payload);
+}
+
+function makeAbortError(message: string): Error {
+  const error = new Error(message);
+  error.name = "AbortError";
+  return error;
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof Error && error.name === "AbortError") ||
+    (typeof error === "object" &&
+      error !== null &&
+      "name" in error &&
+      (error as { name?: unknown }).name === "AbortError")
+  );
+}
+
+function asOptionalString(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function parseHeadersFromPayload(value: unknown): Record<string, string> {
+  if (!isObjectRecord(value)) {
+    return {};
+  }
+  const headers: Record<string, string> = {};
+  for (const [key, headerValue] of Object.entries(value)) {
+    if (typeof headerValue === "string") {
+      headers[key] = headerValue;
+    }
+  }
+  return headers;
+}
+
+function hasHeader(headers: Record<string, string>, key: string): boolean {
+  return Object.keys(headers).some((headerKey) => headerKey.toLowerCase() === key.toLowerCase());
+}
+
+function resolveApiBaseUrl(): string {
+  const fromEnv = process.env.CODEX_API_BASE_URL?.trim() ?? process.env.CODEX_API_BASE?.trim();
+  if (fromEnv && fromEnv.length > 0) {
+    return fromEnv.replace(/\/+$/, "");
+  }
+  return "";
+}
+
+function resolveFetchTarget(url: string): string {
+  if (url.startsWith("vscode://codex/ipc-request")) {
+    return url;
+  }
+  if (/^https?:\/\//i.test(url) || url.startsWith("data:")) {
+    return url;
+  }
+  const baseUrl = resolveApiBaseUrl();
+  if (!baseUrl) {
+    throw new Error(`Relative fetch URL requires CODEX_API_BASE_URL. url=${url}`);
+  }
+  return `${baseUrl}/${url.replace(/^\/+/, "")}`;
+}
+
+function parseBodyFromPayload(
+  payloadBody: unknown,
+  headers: Record<string, string>,
+): BodyInit | undefined {
+  if (typeof payloadBody === "undefined" || payloadBody === null) {
+    return undefined;
+  }
+  if (typeof payloadBody === "string") {
+    return payloadBody;
+  }
+  if (payloadBody instanceof Uint8Array || Buffer.isBuffer(payloadBody)) {
+    return Buffer.from(payloadBody);
+  }
+  if (isObjectRecord(payloadBody) || Array.isArray(payloadBody)) {
+    if (!hasHeader(headers, "content-type")) {
+      headers["content-type"] = "application/json";
+    }
+    return JSON.stringify(payloadBody);
+  }
+  return String(payloadBody);
+}
+
+function toJsonBodyString(rawText: string): string {
+  try {
+    JSON.parse(rawText);
+    return rawText;
+  } catch {
+    return JSON.stringify(rawText);
+  }
 }
 
 async function handleVendorIpcRequest(method: unknown, params: unknown): Promise<Record<string, unknown>> {
@@ -394,36 +498,260 @@ async function handleVendorFetchMessage(message: Record<string, unknown>) {
     return;
   }
 
-  const url = typeof message.url === "string" ? message.url : "";
-  if (!url.startsWith("vscode://codex/ipc-request")) {
-    sendError(501, `Unsupported fetch target: ${url}`);
-    return;
-  }
+  const controller = new AbortController();
+  activeFetchRequests.set(requestId, controller);
+  const timeout = setTimeout(() => {
+    controller.abort(makeAbortError(`fetch timeout after ${DEFAULT_FETCH_TIMEOUT_MS}ms`));
+  }, DEFAULT_FETCH_TIMEOUT_MS);
 
-  let body: unknown = {};
   try {
-    body = typeof message.body === "string" && message.body.trim().length > 0
-      ? JSON.parse(message.body)
-      : {};
+    const rawUrl = asOptionalString(message.url) ?? "";
+    const url = resolveFetchTarget(rawUrl);
+    if (url.startsWith("vscode://codex/ipc-request")) {
+      let body: unknown = {};
+      try {
+        body = typeof message.body === "string" && message.body.trim().length > 0
+          ? JSON.parse(message.body)
+          : {};
+      } catch (error) {
+        sendError(400, `Invalid ipc-request body: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+      if (!isObjectRecord(body)) {
+        sendError(400, "Invalid ipc-request body.");
+        return;
+      }
+      const response = await handleVendorIpcRequest(body.method, body.params);
+      sendMessageForView({
+        type: "fetch-response",
+        responseType: "success",
+        requestId,
+        status: 200,
+        headers: { "content-type": "application/json" },
+        bodyJsonString: JSON.stringify(response),
+      });
+      return;
+    }
+
+    const headers = parseHeadersFromPayload(message.headers);
+    const method = (asOptionalString(message.method) ?? "GET").toUpperCase();
+    const body = parseBodyFromPayload(message.body, headers);
+    const response = await fetch(url, {
+      method,
+      headers,
+      ...(typeof body !== "undefined" ? { body } : {}),
+      signal: controller.signal,
+    });
+    const responseText = await response.text();
+    if (!response.ok) {
+      sendError(response.status, responseText || `Request failed with status ${response.status}`);
+      return;
+    }
+    sendMessageForView({
+      type: "fetch-response",
+      responseType: "success",
+      requestId,
+      status: response.status,
+      headers: Object.fromEntries(response.headers.entries()),
+      bodyJsonString: toJsonBodyString(responseText),
+    });
   } catch (error) {
-    sendError(400, `Invalid ipc-request body: ${error instanceof Error ? error.message : String(error)}`);
-    return;
+    const status = isAbortError(error) ? 499 : 500;
+    sendError(status, error instanceof Error ? error.message : String(error));
+  } finally {
+    clearTimeout(timeout);
+    activeFetchRequests.delete(requestId);
   }
+}
 
-  if (!isObjectRecord(body)) {
-    sendError(400, "Invalid ipc-request body.");
-    return;
+function parseSseEventBlock(block: string): { eventType?: string; dataRaw?: string } | null {
+  const lines = block.replace(/\r/g, "").split("\n");
+  let eventType: string | undefined;
+  const dataLines: string[] = [];
+  for (const line of lines) {
+    if (line.startsWith("event:")) {
+      eventType = line.slice("event:".length).trim();
+      continue;
+    }
+    if (line.startsWith("data:")) {
+      dataLines.push(line.slice("data:".length).trimStart());
+    }
   }
+  if (dataLines.length === 0) {
+    return null;
+  }
+  return {
+    ...(eventType ? { eventType } : {}),
+    dataRaw: dataLines.join("\n"),
+  };
+}
 
-  const response = await handleVendorIpcRequest(body.method, body.params);
+function parseJsonOrString(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function emitFetchStreamEvent(
+  requestId: string,
+  dataRaw: string,
+  eventType?: string,
+) {
   sendMessageForView({
-    type: "fetch-response",
-    responseType: "success",
+    type: "fetch-stream-event",
     requestId,
-    status: 200,
-    headers: { "content-type": "application/json" },
-    bodyJsonString: JSON.stringify(response),
+    ...(eventType ? { eventType } : {}),
+    data: parseJsonOrString(dataRaw),
+    rawData: dataRaw,
   });
+}
+
+function consumeSseBuffer(requestId: string, buffer: string): string {
+  let remaining = buffer;
+  while (true) {
+    const boundaryIndex = remaining.indexOf("\n\n");
+    if (boundaryIndex < 0) {
+      return remaining;
+    }
+    const block = remaining.slice(0, boundaryIndex);
+    remaining = remaining.slice(boundaryIndex + 2);
+    const parsed = parseSseEventBlock(block);
+    if (!parsed?.dataRaw) {
+      continue;
+    }
+    emitFetchStreamEvent(requestId, parsed.dataRaw, parsed.eventType);
+  }
+}
+
+function consumeLineDelimitedBuffer(requestId: string, buffer: string): string {
+  let remaining = buffer;
+  while (true) {
+    const lineIndex = remaining.indexOf("\n");
+    if (lineIndex < 0) {
+      return remaining;
+    }
+    const line = remaining.slice(0, lineIndex).replace(/\r/g, "").trim();
+    remaining = remaining.slice(lineIndex + 1);
+    if (line.length === 0) {
+      continue;
+    }
+    emitFetchStreamEvent(requestId, line);
+  }
+}
+
+async function handleVendorFetchStreamMessage(message: Record<string, unknown>) {
+  const requestId = String(message.requestId ?? "");
+  if (!requestId) {
+    return;
+  }
+
+  const controller = new AbortController();
+  activeFetchStreams.set(requestId, controller);
+  const timeout = setTimeout(() => {
+    controller.abort(makeAbortError(`fetch-stream timeout after ${DEFAULT_FETCH_STREAM_TIMEOUT_MS}ms`));
+  }, DEFAULT_FETCH_STREAM_TIMEOUT_MS);
+
+  const sendStreamError = (errorMessage: string) => {
+    sendMessageForView({
+      type: "fetch-stream-error",
+      requestId,
+      error: errorMessage,
+    });
+  };
+
+  try {
+    const rawUrl = asOptionalString(message.url) ?? "";
+    const url = resolveFetchTarget(rawUrl);
+    if (url.startsWith("vscode://codex/ipc-request")) {
+      let body: unknown = {};
+      try {
+        body = typeof message.body === "string" && message.body.trim().length > 0
+          ? JSON.parse(message.body)
+          : {};
+      } catch (error) {
+        sendStreamError(`Invalid ipc-request body: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+      if (!isObjectRecord(body)) {
+        sendStreamError("Invalid ipc-request body.");
+        return;
+      }
+      const response = await handleVendorIpcRequest(body.method, body.params);
+      sendMessageForView({
+        type: "fetch-stream-event",
+        requestId,
+        data: response,
+        rawData: JSON.stringify(response),
+      });
+      sendMessageForView({
+        type: "fetch-stream-complete",
+        requestId,
+      });
+      return;
+    }
+
+    const headers = parseHeadersFromPayload(message.headers);
+    const method = (asOptionalString(message.method) ?? "GET").toUpperCase();
+    const body = parseBodyFromPayload(message.body, headers);
+    const response = await fetch(url, {
+      method,
+      headers,
+      ...(typeof body !== "undefined" ? { body } : {}),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const errorText = await response.text();
+      sendStreamError(errorText || `Request failed with status ${response.status}`);
+      return;
+    }
+
+    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+    const useSseParser = contentType.includes("text/event-stream");
+    if (!response.body) {
+      sendMessageForView({
+        type: "fetch-stream-complete",
+        requestId,
+      });
+      return;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffered = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffered += decoder.decode(value, { stream: true });
+      buffered = useSseParser
+        ? consumeSseBuffer(requestId, buffered)
+        : consumeLineDelimitedBuffer(requestId, buffered);
+    }
+    buffered += decoder.decode();
+    const rest = buffered.trim();
+    if (rest.length > 0) {
+      if (useSseParser) {
+        const parsed = parseSseEventBlock(rest);
+        if (parsed?.dataRaw) {
+          emitFetchStreamEvent(requestId, parsed.dataRaw, parsed.eventType);
+        }
+      } else {
+        emitFetchStreamEvent(requestId, rest);
+      }
+    }
+    sendMessageForView({
+      type: "fetch-stream-complete",
+      requestId,
+    });
+  } catch (error) {
+    sendStreamError(error instanceof Error ? error.message : String(error));
+  } finally {
+    clearTimeout(timeout);
+    activeFetchStreams.delete(requestId);
+  }
 }
 
 async function handleMessageFromView(payload: unknown) {
@@ -436,17 +764,27 @@ async function handleMessageFromView(payload: unknown) {
     case "fetch":
       await handleVendorFetchMessage(payload);
       return;
-    case "cancel-fetch":
+    case "cancel-fetch": {
+      const requestId = String(payload.requestId ?? "");
+      const controller = activeFetchRequests.get(requestId);
+      if (controller) {
+        controller.abort(makeAbortError("Fetch request cancelled by renderer"));
+        activeFetchRequests.delete(requestId);
+      }
       return;
+    }
     case "fetch-stream":
-      sendMessageForView({
-        type: "fetch-stream-error",
-        requestId: String(payload.requestId ?? ""),
-        error: "Streaming fetch is not implemented in the current Electron bridge.",
-      });
+      await handleVendorFetchStreamMessage(payload);
       return;
-    case "cancel-fetch-stream":
+    case "cancel-fetch-stream": {
+      const requestId = String(payload.requestId ?? "");
+      const controller = activeFetchStreams.get(requestId);
+      if (controller) {
+        controller.abort(makeAbortError("Fetch stream cancelled by renderer"));
+        activeFetchStreams.delete(requestId);
+      }
       return;
+    }
     default:
       return;
   }
@@ -458,6 +796,1434 @@ function openExternalUrlSafely(url: string) {
     void shell.openExternal(safeUrl.toString());
   } catch {
     // Intentionally ignore invalid URLs from untrusted renderer navigation attempts.
+  }
+}
+
+interface GitWorkerRequestMessage {
+  type: "worker-request";
+  workerId: string;
+  request: {
+    id: string;
+    method: string;
+    params?: unknown;
+  };
+}
+
+interface GitWorkerCancelMessage {
+  type: "worker-request-cancel";
+  workerId: string;
+  id: string;
+}
+
+interface GitWorktreeEntry {
+  root: string;
+  dir: string;
+  path: string;
+  headRef: {
+    type: "branch" | "detached";
+    string: string | null;
+  };
+  headCommitSha: string | null;
+}
+
+interface GitDiffStats {
+  filesChanged: number;
+  linesAdded: number;
+  linesRemoved: number;
+}
+
+interface WorktreeOwnerEntry {
+  worktreeGitRoot: string;
+  worktreeWorkspaceRoot: string;
+}
+
+interface GitMethodStatus {
+  status: "success" | "error" | "partial-success" | "command-error";
+  message?: string | null;
+  error?: string;
+  execOutput?: string;
+  warnings?: string[];
+  rollbackErrors?: string[];
+}
+
+function isGitWorkerRequestMessage(value: unknown): value is GitWorkerRequestMessage {
+  if (!isObjectRecord(value)) {
+    return false;
+  }
+  if (value.type !== "worker-request" || typeof value.workerId !== "string") {
+    return false;
+  }
+  if (!isObjectRecord(value.request)) {
+    return false;
+  }
+  return (
+    typeof value.request.id === "string" &&
+    value.request.id.length > 0 &&
+    typeof value.request.method === "string" &&
+    value.request.method.length > 0
+  );
+}
+
+function isGitWorkerCancelMessage(value: unknown): value is GitWorkerCancelMessage {
+  return (
+    isObjectRecord(value) &&
+    value.type === "worker-request-cancel" &&
+    typeof value.workerId === "string" &&
+    typeof value.id === "string" &&
+    value.id.length > 0
+  );
+}
+
+function sendGitWorkerResponse(
+  sender: IpcMainInvokeEvent["sender"],
+  id: string,
+  method: string,
+  result: { type: "ok"; value: unknown } | { type: "error"; error: { message: string } },
+) {
+  if (sender.isDestroyed()) {
+    return;
+  }
+  sender.send(CHANNEL_GIT_WORKER_FOR_VIEW, {
+    type: "worker-response",
+    workerId: "git",
+    response: {
+      id,
+      method,
+      result,
+    },
+  });
+}
+
+async function ensureGitCwd(cwd: string): Promise<string> {
+  const absolute = resolve(cwd);
+  await access(absolute, fsConstants.F_OK);
+  return absolute;
+}
+
+function normalizeGitPaths(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+function asOptionalBoolean(value: unknown): boolean | null {
+  return typeof value === "boolean" ? value : null;
+}
+
+function asOptionalStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+function extractCommandOutput(result: { stdout: string; stderr: string }): string {
+  const stdout = result.stdout.trim();
+  const stderr = result.stderr.trim();
+  if (stderr && stdout) {
+    return `${stderr}\n${stdout}`.trim();
+  }
+  return stderr || stdout;
+}
+
+function parseGitDiffStats(numstatOutput: string): GitDiffStats {
+  const lines = numstatOutput
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  let linesAdded = 0;
+  let linesRemoved = 0;
+  for (const line of lines) {
+    const [addedRaw, removedRaw] = line.split("\t");
+    const added = Number.parseInt(addedRaw, 10);
+    const removed = Number.parseInt(removedRaw, 10);
+    linesAdded += Number.isFinite(added) ? added : 0;
+    linesRemoved += Number.isFinite(removed) ? removed : 0;
+  }
+  return {
+    filesChanged: lines.length,
+    linesAdded,
+    linesRemoved,
+  };
+}
+
+async function runGitCommand(
+  cwd: string,
+  args: string[],
+  options?: {
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    allowNonZeroExit?: boolean;
+  },
+): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_GIT_TIMEOUT_MS;
+  const allowNonZeroExit = options?.allowNonZeroExit ?? false;
+  const signal = options?.signal;
+  if (signal?.aborted) {
+    throw makeAbortError("Git request aborted before start");
+  }
+
+  return await new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn("git", args, {
+      cwd,
+      env: process.env,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+
+    const finalizeReject = (error: Error) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timeout);
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+      rejectPromise(error);
+    };
+
+    const finalizeResolve = (exitCode: number) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timeout);
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+      if (exitCode !== 0 && !allowNonZeroExit) {
+        const detail = stderr.trim() || stdout.trim() || `exitCode=${exitCode}`;
+        finalizeReject(new Error(`git ${args.join(" ")} failed: ${detail}`));
+        return;
+      }
+      resolvePromise({
+        stdout,
+        stderr,
+        exitCode,
+      });
+    };
+
+    const onAbort = () => {
+      child.kill();
+      finalizeReject(makeAbortError("Git request aborted"));
+    };
+
+    const timeout = setTimeout(() => {
+      child.kill();
+      finalizeReject(new Error(`git ${args.join(" ")} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    if (signal) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    child.on("error", (error) => {
+      finalizeReject(new Error(`Unable to execute git: ${error.message}`));
+    });
+    child.on("close", (code) => {
+      finalizeResolve(code ?? 1);
+    });
+  });
+}
+
+async function runGitText(
+  cwd: string,
+  args: string[],
+  options?: {
+    signal?: AbortSignal;
+    allowNonZeroExit?: boolean;
+  },
+): Promise<string> {
+  const result = await runGitCommand(cwd, args, {
+    signal: options?.signal,
+    allowNonZeroExit: options?.allowNonZeroExit,
+  });
+  return result.stdout.trim();
+}
+
+async function runGitTextOrNull(
+  cwd: string,
+  args: string[],
+  signal?: AbortSignal,
+): Promise<string | null> {
+  try {
+    return await runGitText(cwd, args, { signal });
+  } catch {
+    return null;
+  }
+}
+
+function parseWorktreesFromPorcelain(output: string): GitWorktreeEntry[] {
+  const entries: GitWorktreeEntry[] = [];
+  let current: GitWorktreeEntry | null = null;
+  for (const line of output.split(/\r?\n/)) {
+    if (!line.trim()) {
+      continue;
+    }
+    if (line.startsWith("worktree ")) {
+      if (current) {
+        entries.push(current);
+      }
+      const path = line.slice("worktree ".length).trim();
+      current = {
+        root: path,
+        dir: path,
+        path,
+        headRef: { type: "detached", string: null },
+        headCommitSha: null,
+      };
+      continue;
+    }
+    if (!current) {
+      continue;
+    }
+    if (line.startsWith("HEAD ")) {
+      current.headCommitSha = line.slice("HEAD ".length).trim() || null;
+      continue;
+    }
+    if (line.startsWith("branch ")) {
+      const rawBranch = line.slice("branch ".length).trim();
+      const normalized = rawBranch.replace(/^refs\/heads\//, "");
+      current.headRef = { type: "branch", string: normalized || null };
+      continue;
+    }
+    if (line.trim() === "detached") {
+      current.headRef = { type: "detached", string: current.headCommitSha };
+    }
+  }
+  if (current) {
+    entries.push(current);
+  }
+  return entries;
+}
+
+function resolveGitMethodCwd(params: unknown): string {
+  if (isObjectRecord(params)) {
+    const fromCwd = asOptionalString(params.cwd);
+    if (fromCwd) {
+      return fromCwd;
+    }
+    const fromRoot = asOptionalString(params.root);
+    if (fromRoot) {
+      return fromRoot;
+    }
+  }
+  return resolveWorkspaceCwd();
+}
+
+function parseWorktreeOwnerState(value: unknown): Record<string, WorktreeOwnerEntry> {
+  if (!isObjectRecord(value)) {
+    return {};
+  }
+  const entries: Record<string, WorktreeOwnerEntry> = {};
+  for (const [conversationId, entry] of Object.entries(value)) {
+    if (!isObjectRecord(entry)) {
+      continue;
+    }
+    const worktreeGitRoot = asOptionalString(entry.worktreeGitRoot);
+    const worktreeWorkspaceRoot = asOptionalString(entry.worktreeWorkspaceRoot);
+    if (!worktreeGitRoot || !worktreeWorkspaceRoot) {
+      continue;
+    }
+    entries[conversationId] = {
+      worktreeGitRoot: resolve(worktreeGitRoot),
+      worktreeWorkspaceRoot: resolve(worktreeWorkspaceRoot),
+    };
+  }
+  return entries;
+}
+
+async function readWorktreeOwnerState(): Promise<Record<string, WorktreeOwnerEntry>> {
+  const globalState = await readGlobalState();
+  return parseWorktreeOwnerState(globalState[THREAD_WORKTREE_OWNERS_KEY]);
+}
+
+async function writeWorktreeOwnerState(value: Record<string, WorktreeOwnerEntry>): Promise<void> {
+  const globalState = await readGlobalState();
+  globalState[THREAD_WORKTREE_OWNERS_KEY] = value;
+  await writeGlobalState(globalState);
+}
+
+function parseWorktreeEntryFromUnknown(value: unknown): WorktreeOwnerEntry | null {
+  if (typeof value === "string") {
+    const normalized = resolve(value);
+    return {
+      worktreeGitRoot: normalized,
+      worktreeWorkspaceRoot: normalized,
+    };
+  }
+  if (!isObjectRecord(value)) {
+    return null;
+  }
+  const worktreeGitRoot =
+    asOptionalString(value.worktreeGitRoot) ??
+    asOptionalString(value.gitRoot) ??
+    asOptionalString(value.root);
+  const worktreeWorkspaceRoot =
+    asOptionalString(value.worktreeWorkspaceRoot) ??
+    asOptionalString(value.workspaceRoot) ??
+    asOptionalString(value.path) ??
+    worktreeGitRoot;
+  if (!worktreeGitRoot && !worktreeWorkspaceRoot) {
+    return null;
+  }
+  return {
+    worktreeGitRoot: resolve(worktreeGitRoot ?? worktreeWorkspaceRoot!),
+    worktreeWorkspaceRoot: resolve(worktreeWorkspaceRoot ?? worktreeGitRoot!),
+  };
+}
+
+function sanitizeBranchToken(value: string): string {
+  return value.replace(/[^A-Za-z0-9._/-]/g, "-").replace(/\/{2,}/g, "/").replace(/^-+|-+$/g, "");
+}
+
+async function gitRefExists(cwd: string, ref: string, signal?: AbortSignal): Promise<boolean> {
+  const result = await runGitCommand(cwd, ["rev-parse", "--verify", "--quiet", ref], {
+    signal,
+    allowNonZeroExit: true,
+  });
+  return result.exitCode === 0;
+}
+
+async function resolveExistingGitRef(
+  cwd: string,
+  refs: Array<string | null | undefined>,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  for (const ref of refs) {
+    if (!ref) {
+      continue;
+    }
+    const candidate = ref.trim();
+    if (!candidate) {
+      continue;
+    }
+    if (await gitRefExists(cwd, candidate, signal)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+async function resolveGitRoot(cwd: string, signal?: AbortSignal): Promise<string> {
+  const root = await runGitTextOrNull(cwd, ["rev-parse", "--show-toplevel"], signal);
+  return root ? resolve(root) : resolve(cwd);
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await access(path, fsConstants.F_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readWorktreeDirtyState(cwd: string, signal?: AbortSignal): Promise<boolean> {
+  const output = await runGitText(cwd, ["status", "--porcelain"], { signal, allowNonZeroExit: true });
+  return output.trim().length > 0;
+}
+
+async function checkoutOrCreateBranch(
+  cwd: string,
+  branchName: string,
+  fromRef: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const normalized = branchName.trim();
+  if (!normalized) {
+    throw new Error("branchName is required");
+  }
+  if (await gitRefExists(cwd, `refs/heads/${normalized}`, signal)) {
+    await runGitCommand(cwd, ["checkout", normalized], { signal });
+    return;
+  }
+  await runGitCommand(cwd, ["checkout", "-B", normalized, fromRef], { signal });
+}
+
+async function gitStableMetadata(
+  cwd: string,
+  signal?: AbortSignal,
+) {
+  const root = (await runGitTextOrNull(cwd, ["rev-parse", "--show-toplevel"], signal)) ?? cwd;
+  const commonDirRaw =
+    (await runGitTextOrNull(cwd, ["rev-parse", "--git-common-dir"], signal)) ?? ".git";
+  const commonDir = isAbsolute(commonDirRaw) ? commonDirRaw : resolve(root, commonDirRaw);
+  const currentBranch = await runGitTextOrNull(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], signal);
+  const headCommitSha = await runGitTextOrNull(cwd, ["rev-parse", "HEAD"], signal);
+  const originUrl = await runGitTextOrNull(cwd, ["config", "--get", "remote.origin.url"], signal);
+  return {
+    root,
+    commonDir,
+    branch: currentBranch,
+    headCommitSha,
+    originUrl,
+  };
+}
+
+async function gitListWorktrees(cwd: string, signal?: AbortSignal) {
+  const output = await runGitText(cwd, ["worktree", "list", "--porcelain"], { signal });
+  const worktrees = parseWorktreesFromPorcelain(output);
+  if (worktrees.length > 0) {
+    return { worktrees };
+  }
+  const metadata = await gitStableMetadata(cwd, signal);
+  return {
+    worktrees: [
+      {
+        root: metadata.root,
+        dir: metadata.root,
+        path: metadata.root,
+        headRef: { type: "branch", string: metadata.branch ?? null },
+        headCommitSha: metadata.headCommitSha ?? null,
+      },
+    ],
+  };
+}
+
+async function gitStagedAndUnstagedChanges(
+  cwd: string,
+  params: unknown,
+  signal?: AbortSignal,
+) {
+  const paths = isObjectRecord(params) ? normalizeGitPaths(params.paths) : [];
+  const stagedArgs = ["diff", "--staged", "--", ...paths];
+  const unstagedArgs = ["diff", "--", ...paths];
+  const [stagedDiff, unstagedDiff] = await Promise.all([
+    runGitText(cwd, stagedArgs, { signal, allowNonZeroExit: true }),
+    runGitText(cwd, unstagedArgs, { signal, allowNonZeroExit: true }),
+  ]);
+  return {
+    stagedChanges: { type: "success", unifiedDiff: stagedDiff },
+    unstagedChanges: { type: "success", unifiedDiff: unstagedDiff },
+  };
+}
+
+async function gitUntrackedChanges(
+  cwd: string,
+  params: unknown,
+  signal?: AbortSignal,
+) {
+  const paths = isObjectRecord(params) ? normalizeGitPaths(params.paths) : [];
+  const listArgs = ["ls-files", "--others", "--exclude-standard", "--", ...paths];
+  const filesOutput = await runGitText(cwd, listArgs, { signal, allowNonZeroExit: true });
+  const files = filesOutput
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  const chunks: string[] = [];
+  for (const filePath of files) {
+    const result = await runGitCommand(cwd, ["diff", "--no-index", "--", "/dev/null", filePath], {
+      signal,
+      allowNonZeroExit: true,
+    });
+    if (result.stdout.trim().length > 0) {
+      chunks.push(result.stdout);
+    }
+  }
+  return {
+    untrackedChanges: {
+      type: "success",
+      unifiedDiff: chunks.join("\n"),
+    },
+  };
+}
+
+async function gitCurrentBranch(cwd: string, signal?: AbortSignal) {
+  const branch = await runGitTextOrNull(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], signal);
+  return { branch };
+}
+
+async function gitUpstreamBranch(cwd: string, signal?: AbortSignal) {
+  const branch = await runGitTextOrNull(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], signal);
+  const upstream = await runGitTextOrNull(
+    cwd,
+    ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
+    signal,
+  );
+  return {
+    branch,
+    upstream: upstream ? { branch: upstream } : null,
+  };
+}
+
+async function gitAheadCount(cwd: string, signal?: AbortSignal) {
+  const upstream = await runGitTextOrNull(
+    cwd,
+    ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
+    signal,
+  );
+  if (!upstream) {
+    return { commitsAhead: 0 };
+  }
+  const countRaw = await runGitTextOrNull(cwd, ["rev-list", "--count", `${upstream}..HEAD`], signal);
+  const commitsAhead = countRaw ? Number.parseInt(countRaw, 10) : 0;
+  return {
+    commitsAhead: Number.isFinite(commitsAhead) ? commitsAhead : 0,
+  };
+}
+
+async function gitDefaultBranch(cwd: string, signal?: AbortSignal) {
+  const raw = await runGitTextOrNull(cwd, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"], signal);
+  const branch = raw ? raw.replace(/^refs\/remotes\/origin\//, "") : null;
+  return { branch };
+}
+
+async function gitRecentBranches(cwd: string, signal?: AbortSignal) {
+  const raw = await runGitTextOrNull(
+    cwd,
+    ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"],
+    signal,
+  );
+  return {
+    branches: raw
+      ? raw.split(/\r?\n/).map((item) => item.trim()).filter((item) => item.length > 0)
+      : [],
+  };
+}
+
+async function gitStatusSummary(cwd: string, signal?: AbortSignal) {
+  const raw = await runGitText(cwd, ["status", "--porcelain"], { signal, allowNonZeroExit: true });
+  const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  return {
+    isClean: lines.length === 0,
+    filesChanged: lines.length,
+  };
+}
+
+async function gitTrackedChanges(cwd: string, signal?: AbortSignal) {
+  const unifiedDiff = await runGitText(cwd, ["diff", "--"], { signal, allowNonZeroExit: true });
+  return {
+    trackedChanges: {
+      type: "success",
+      unifiedDiff,
+    },
+  };
+}
+
+async function gitIndexInfo(cwd: string, signal?: AbortSignal) {
+  const staged = await runGitText(cwd, ["diff", "--cached", "--name-only"], {
+    signal,
+    allowNonZeroExit: true,
+  });
+  const files = staged
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  return {
+    hasStagedChanges: files.length > 0,
+    stagedFileCount: files.length,
+  };
+}
+
+async function gitSubmodulePaths(cwd: string, signal?: AbortSignal) {
+  const configText = await runGitTextOrNull(
+    cwd,
+    ["config", "--file", ".gitmodules", "--get-regexp", "path"],
+    signal,
+  );
+  if (!configText) {
+    return { paths: [] };
+  }
+  const paths = configText
+    .split(/\r?\n/)
+    .map((line) => {
+      const parts = line.trim().split(/\s+/);
+      return parts.length >= 2 ? parts.slice(1).join(" ") : null;
+    })
+    .filter((value): value is string => Boolean(value && value.length > 0));
+  return { paths };
+}
+
+async function gitSyncedBranchState(cwd: string, signal?: AbortSignal) {
+  const metadata = await gitStableMetadata(cwd, signal);
+  const headCommitSha = metadata.headCommitSha ?? "";
+  const stashCommit =
+    (await runGitTextOrNull(cwd, ["stash", "create", "codex-full-worker-snapshot"], signal)) ??
+    headCommitSha;
+  const numstatUnstaged = await runGitText(cwd, ["diff", "--numstat"], {
+    signal,
+    allowNonZeroExit: true,
+  });
+  const numstatStaged = await runGitText(cwd, ["diff", "--cached", "--numstat"], {
+    signal,
+    allowNonZeroExit: true,
+  });
+  const unstagedStats = parseGitDiffStats(numstatUnstaged);
+  const stagedStats = parseGitDiffStats(numstatStaged);
+  const combinedStats: GitDiffStats = {
+    filesChanged: unstagedStats.filesChanged + stagedStats.filesChanged,
+    linesAdded: unstagedStats.linesAdded + stagedStats.linesAdded,
+    linesRemoved: unstagedStats.linesRemoved + stagedStats.linesRemoved,
+  };
+  const ahead = await gitAheadCount(cwd, signal);
+  return {
+    worktreeSnapshot: {
+      root: metadata.root,
+      headCommitSha,
+      workingTreeRef: stashCommit || null,
+    },
+    branchSnapshot: {
+      checkedOut: true,
+      branchName: metadata.branch ?? null,
+      headCommitSha,
+      snapshot: {
+        root: metadata.root,
+        headCommitSha,
+        workingTreeRef: stashCommit || null,
+      },
+    },
+    localUncommittedDiffStats: combinedStats,
+    worktreeUncommittedDiffStats: combinedStats,
+    localCommitsAhead: ahead.commitsAhead,
+    worktreeCommitsAhead: ahead.commitsAhead,
+  };
+}
+
+async function gitCatFile(params: unknown, cwd: string, signal?: AbortSignal) {
+  if (!isObjectRecord(params)) {
+    throw new Error("cat-file params must be an object");
+  }
+  const targetPath = asOptionalString(params.path);
+  if (!targetPath) {
+    throw new Error("cat-file params.path is required");
+  }
+  const oid = asOptionalString(params.oid);
+  const fallbackToDisk = params.fallbackToDisk === true;
+
+  if (oid) {
+    const fromObject = await runGitTextOrNull(cwd, ["show", `${oid}:${targetPath}`], signal);
+    if (fromObject !== null) {
+      return {
+        type: "success",
+        lines: fromObject.replace(/\r/g, "").split("\n"),
+      };
+    }
+  }
+
+  if (fallbackToDisk || !oid) {
+    try {
+      const absolutePath = isAbsolute(targetPath) ? targetPath : resolve(cwd, targetPath);
+      const fileContent = await readFile(absolutePath, "utf8");
+      return {
+        type: "success",
+        lines: fileContent.replace(/\r/g, "").split("\n"),
+      };
+    } catch (error) {
+      return {
+        type: "error",
+        error: { message: error instanceof Error ? error.message : String(error) },
+      };
+    }
+  }
+
+  return {
+    type: "error",
+    error: { message: `Unable to read git object for ${targetPath}` },
+  };
+}
+
+async function gitBranchChanges(cwd: string, signal?: AbortSignal) {
+  const currentBranch = await gitCurrentBranch(cwd, signal);
+  const upstreamBranch = await gitUpstreamBranch(cwd, signal);
+  const defaultBranch = await gitDefaultBranch(cwd, signal);
+  const baseRef =
+    (await resolveExistingGitRef(cwd, [upstreamBranch.upstream?.branch], signal)) ??
+    (await resolveExistingGitRef(
+      cwd,
+      [
+        defaultBranch.branch ? `origin/${defaultBranch.branch}` : null,
+        defaultBranch.branch,
+      ],
+      signal,
+    ));
+
+  if (!baseRef) {
+    return {
+      branchChanges: {
+        type: "success",
+        unifiedDiff: "",
+      },
+      baseBranch: null,
+      branch: currentBranch.branch,
+    };
+  }
+
+  try {
+    const diff = await runGitText(cwd, ["diff", "--binary", "--find-renames=40%", `${baseRef}...HEAD`], {
+      signal,
+      allowNonZeroExit: true,
+    });
+    return {
+      branchChanges: {
+        type: "success",
+        unifiedDiff: diff,
+      },
+      baseBranch: baseRef,
+      branch: currentBranch.branch,
+    };
+  } catch (error) {
+    return {
+      branchChanges: {
+        type: "error",
+        error: {
+          message: error instanceof Error ? error.message : String(error),
+        },
+      },
+      baseBranch: baseRef,
+      branch: currentBranch.branch,
+    };
+  }
+}
+
+async function gitWorktreeSnapshotRef(params: unknown, cwd: string, signal?: AbortSignal) {
+  if (!isObjectRecord(params)) {
+    return { exists: false, repoRoot: null };
+  }
+  const worktreePath = asOptionalString(params.worktreePath);
+  const candidateRoots = asOptionalStringArray(params.candidateRoots).map((item) => resolve(item));
+  const probes = [worktreePath ? resolve(worktreePath) : null, ...candidateRoots].filter(
+    (value): value is string => Boolean(value),
+  );
+
+  for (const probePath of probes) {
+    if (!(await pathExists(probePath))) {
+      continue;
+    }
+    const repoRoot = await resolveGitRoot(probePath, signal);
+    return { exists: true, repoRoot };
+  }
+
+  return { exists: false, repoRoot: null };
+}
+
+async function gitApplyChanges(params: unknown, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "command-error", execOutput: "apply-changes params must be an object" };
+  }
+  const destinationRoot = asOptionalString(params.destinationRoot);
+  const sourceHeadRef = asOptionalString(params.sourceHeadRef);
+  const sourceTreeRef = asOptionalString(params.sourceTreeRef);
+  const destinationHeadRef = asOptionalString(params.destinationHeadRef) ?? "HEAD";
+  const sourceRef = sourceTreeRef ?? sourceHeadRef;
+  if (!destinationRoot || !sourceRef) {
+    return {
+      status: "command-error",
+      execOutput: "destinationRoot and (sourceTreeRef or sourceHeadRef) are required",
+    };
+  }
+
+  const cwd = await ensureGitCwd(destinationRoot);
+  const sourceExists = await gitRefExists(cwd, sourceRef, signal);
+  if (!sourceExists) {
+    return {
+      status: "command-error",
+      execOutput: `Unable to resolve source ref "${sourceRef}" in destination repository`,
+    };
+  }
+  const destinationExists = await gitRefExists(cwd, destinationHeadRef, signal);
+  const baselineRef = destinationExists ? destinationHeadRef : "HEAD";
+
+  try {
+    const changedPathsRaw = await runGitText(cwd, ["diff", "--name-only", `${baselineRef}..${sourceRef}`], {
+      signal,
+      allowNonZeroExit: true,
+    });
+    const changedPaths = changedPathsRaw
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+    if (changedPaths.length === 0) {
+      return {
+        status: "success",
+        message: null,
+      };
+    }
+
+    const checkoutResult = await runGitCommand(cwd, ["checkout", sourceRef, "--", "."], {
+      signal,
+      allowNonZeroExit: true,
+    });
+    if (checkoutResult.exitCode !== 0) {
+      return {
+        status: "command-error",
+        execOutput: extractCommandOutput(checkoutResult),
+      };
+    }
+
+    return {
+      status: "success",
+      message: null,
+    };
+  } catch (error) {
+    return {
+      status: "command-error",
+      execOutput: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+async function gitOverwriteRepo(params: unknown, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "command-error", execOutput: "overwrite-repo params must be an object" };
+  }
+  const gitRoot = asOptionalString(params.gitRoot);
+  const targetRoot = asOptionalString(params.targetRoot);
+  const branchName = asOptionalString(params.branchName);
+  const headCommitSha = asOptionalString(params.headCommitSha);
+  const treeSha = asOptionalString(params.treeSha);
+  const sourceRef = headCommitSha ?? treeSha ?? branchName;
+  if (!gitRoot || !targetRoot || !sourceRef) {
+    return {
+      status: "command-error",
+      execOutput: "overwrite-repo requires gitRoot, targetRoot, and one of headCommitSha/treeSha/branchName",
+    };
+  }
+
+  const sourceCwd = await ensureGitCwd(gitRoot);
+  const destinationCwd = resolve(targetRoot);
+  await ensureDirectory(destinationCwd);
+  const isTargetRepo = await gitRefExists(destinationCwd, "HEAD", signal);
+  if (!isTargetRepo) {
+    await runGitCommand(destinationCwd, ["init"], { signal });
+  }
+
+  try {
+    const fetchResult = await runGitCommand(
+      destinationCwd,
+      ["fetch", "--no-tags", sourceCwd, sourceRef],
+      { signal, allowNonZeroExit: true },
+    );
+    if (fetchResult.exitCode !== 0) {
+      return {
+        status: "command-error",
+        execOutput: extractCommandOutput(fetchResult),
+      };
+    }
+
+    const checkoutArgs = branchName
+      ? ["checkout", "-B", branchName, "FETCH_HEAD"]
+      : ["checkout", "--detach", "FETCH_HEAD"];
+    const checkoutResult = await runGitCommand(destinationCwd, checkoutArgs, {
+      signal,
+      allowNonZeroExit: true,
+    });
+    if (checkoutResult.exitCode !== 0) {
+      return {
+        status: "command-error",
+        execOutput: extractCommandOutput(checkoutResult),
+      };
+    }
+    return {
+      status: "success",
+      message: null,
+    };
+  } catch (error) {
+    return {
+      status: "command-error",
+      execOutput: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+async function gitCreateWorktree(params: unknown, cwd: string, signal?: AbortSignal) {
+  if (!isObjectRecord(params)) {
+    throw new Error("create-worktree params must be an object");
+  }
+  const repoRoot = await resolveGitRoot(cwd, signal);
+  const startingState = isObjectRecord(params.startingState) ? params.startingState : {};
+  const requestedBranch =
+    asOptionalString(startingState.branchName) ??
+    asOptionalString(startingState.branch) ??
+    asOptionalString(params.branchName);
+  const sourceRef =
+    asOptionalString(startingState.ref) ??
+    asOptionalString(startingState.sourceRef) ??
+    requestedBranch ??
+    "HEAD";
+  const branchToken = sanitizeBranchToken(requestedBranch ?? `codex-${Date.now()}`) || `codex-${Date.now()}`;
+  const worktreeBaseDir = resolve(repoRoot, "..", `${basename(repoRoot)}-worktrees`);
+  await ensureDirectory(worktreeBaseDir);
+  let worktreeWorkspaceRoot = asOptionalString(params.worktreePath)
+    ? resolve(asOptionalString(params.worktreePath)!)
+    : resolve(worktreeBaseDir, branchToken);
+
+  if (await pathExists(worktreeWorkspaceRoot)) {
+    worktreeWorkspaceRoot = resolve(worktreeBaseDir, `${branchToken}-${Date.now().toString(36)}`);
+  }
+
+  const branchExists = requestedBranch
+    ? await gitRefExists(cwd, `refs/heads/${requestedBranch}`, signal)
+    : false;
+  const addArgs =
+    requestedBranch && !branchExists
+      ? ["worktree", "add", "-b", requestedBranch, worktreeWorkspaceRoot, sourceRef]
+      : requestedBranch
+        ? ["worktree", "add", worktreeWorkspaceRoot, requestedBranch]
+        : ["worktree", "add", "--detach", worktreeWorkspaceRoot, sourceRef];
+  await runGitCommand(cwd, addArgs, { signal });
+  const worktreeGitRoot = await resolveGitRoot(worktreeWorkspaceRoot, signal);
+  const hasUncommittedChanges = await readWorktreeDirtyState(worktreeWorkspaceRoot, signal);
+  return {
+    worktreeGitRoot,
+    worktreeWorkspaceRoot,
+    hasUncommittedChanges,
+  };
+}
+
+async function gitDeleteWorktree(params: unknown, cwd: string, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "delete-worktree params must be an object" };
+  }
+  const worktreeEntry = parseWorktreeEntryFromUnknown(params.worktree);
+  const worktreePath = worktreeEntry?.worktreeWorkspaceRoot ?? asOptionalString(params.worktreePath);
+  if (!worktreePath) {
+    return { status: "error", error: "delete-worktree requires worktree/worktreePath" };
+  }
+  const force = asOptionalBoolean(params.force) ?? false;
+  try {
+    await runGitCommand(
+      cwd,
+      ["worktree", "remove", ...(force ? ["--force"] : []), resolve(worktreePath)],
+      { signal },
+    );
+    await runGitCommand(cwd, ["worktree", "prune"], { signal, allowNonZeroExit: true });
+    return { status: "success" };
+  } catch (error) {
+    return {
+      status: "error",
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+async function gitSetWorktreeOwnerThread(params: unknown): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "set-worktree-owner-thread params must be an object" };
+  }
+  const conversationId = asOptionalString(params.conversationId);
+  const worktree = parseWorktreeEntryFromUnknown(params.worktree);
+  if (!conversationId || !worktree) {
+    return {
+      status: "error",
+      error: "set-worktree-owner-thread requires conversationId and worktree",
+    };
+  }
+  const state = await readWorktreeOwnerState();
+  state[conversationId] = worktree;
+  await writeWorktreeOwnerState(state);
+  return { status: "success" };
+}
+
+async function gitResolveWorktreeForThread(params: unknown, signal?: AbortSignal) {
+  if (!isObjectRecord(params)) {
+    return null;
+  }
+  const conversationId = asOptionalString(params.conversationId);
+  if (!conversationId) {
+    return null;
+  }
+  const state = await readWorktreeOwnerState();
+  const entry = state[conversationId];
+  if (!entry) {
+    return null;
+  }
+  if (!(await pathExists(entry.worktreeWorkspaceRoot))) {
+    delete state[conversationId];
+    await writeWorktreeOwnerState(state);
+    return null;
+  }
+  const hasUncommittedChanges = await readWorktreeDirtyState(entry.worktreeWorkspaceRoot, signal);
+  return {
+    worktreeGitRoot: entry.worktreeGitRoot,
+    worktreeWorkspaceRoot: entry.worktreeWorkspaceRoot,
+    hasUncommittedChanges,
+  };
+}
+
+async function gitMoveThreadToWorktree(params: unknown, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "move-thread-to-worktree params must be an object" };
+  }
+  const localCwd = asOptionalString(params.localCwd);
+  const sourceBranch = asOptionalString(params.sourceBranch) ?? "HEAD";
+  const defaultBranch = asOptionalString(params.defaultBranch) ?? sourceBranch;
+  const localCheckoutBranch = asOptionalString(params.localCheckoutBranch);
+  const worktreeCheckoutBranch = asOptionalString(params.worktreeCheckoutBranch) ?? sourceBranch;
+  const worktreeWorkspaceRoot =
+    asOptionalString(params.worktreeWorkspaceRoot) ??
+    asOptionalString(params.worktreeGitRoot);
+  const stashTargetWorktree = asOptionalBoolean(params.stashTargetWorktree) ?? false;
+
+  if (!localCwd || !worktreeWorkspaceRoot) {
+    return {
+      status: "error",
+      error: "move-thread-to-worktree requires localCwd and worktreeWorkspaceRoot",
+      warnings: [],
+      rollbackErrors: [],
+      message: null,
+    };
+  }
+
+  const warnings: string[] = [];
+  const rollbackErrors: string[] = [];
+  try {
+    const localRepo = await ensureGitCwd(localCwd);
+    const worktreeRepo = await ensureGitCwd(worktreeWorkspaceRoot);
+    if (localCheckoutBranch) {
+      await checkoutOrCreateBranch(localRepo, localCheckoutBranch, defaultBranch, signal);
+    }
+    await checkoutOrCreateBranch(worktreeRepo, worktreeCheckoutBranch, sourceBranch, signal);
+    if (stashTargetWorktree && (await readWorktreeDirtyState(worktreeRepo, signal))) {
+      const stashResult = await runGitCommand(
+        worktreeRepo,
+        ["stash", "push", "--include-untracked", "-m", "codex-full: move-thread-to-worktree"],
+        { signal, allowNonZeroExit: true },
+      );
+      if (stashResult.exitCode === 0) {
+        warnings.push("stashed-target-worktree-changes");
+      }
+    }
+    return {
+      status: "success",
+      warnings,
+      rollbackErrors,
+      message: null,
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      message: error instanceof Error ? error.message : String(error),
+      warnings,
+      rollbackErrors,
+    };
+  }
+}
+
+async function gitMoveThreadToLocal(params: unknown, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "move-thread-to-local params must be an object" };
+  }
+  const localGitRoot = asOptionalString(params.localGitRoot);
+  const sourceBranch = asOptionalString(params.sourceBranch);
+  const sourceHeadSha = asOptionalString(params.sourceHeadSha);
+  if (!localGitRoot) {
+    return {
+      status: "error",
+      error: "move-thread-to-local requires localGitRoot",
+      warnings: [],
+      rollbackErrors: [],
+      message: null,
+    };
+  }
+
+  const warnings: string[] = [];
+  const rollbackErrors: string[] = [];
+  try {
+    const localRepo = await ensureGitCwd(localGitRoot);
+    const fromRef = sourceHeadSha ?? sourceBranch ?? "HEAD";
+    if (sourceBranch) {
+      await checkoutOrCreateBranch(localRepo, sourceBranch, fromRef, signal);
+    } else {
+      await runGitCommand(localRepo, ["checkout", fromRef], { signal });
+    }
+    return {
+      status: "success",
+      warnings,
+      rollbackErrors,
+      message: null,
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      message: error instanceof Error ? error.message : String(error),
+      warnings,
+      rollbackErrors,
+    };
+  }
+}
+
+async function gitInitRepo(cwd: string, signal?: AbortSignal): Promise<GitMethodStatus> {
+  try {
+    await ensureDirectory(cwd);
+    const initWithBranch = await runGitCommand(cwd, ["init", "--initial-branch=main"], {
+      signal,
+      allowNonZeroExit: true,
+    });
+    if (initWithBranch.exitCode !== 0) {
+      const fallback = await runGitCommand(cwd, ["init"], { signal, allowNonZeroExit: true });
+      if (fallback.exitCode !== 0) {
+        return {
+          status: "error",
+          error: extractCommandOutput(fallback),
+          execOutput: extractCommandOutput(fallback),
+        };
+      }
+    }
+    return { status: "success" };
+  } catch (error) {
+    return {
+      status: "error",
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+async function gitCommit(params: unknown, cwd: string, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "commit params must be an object" };
+  }
+  const message = asOptionalString(params.message);
+  if (!message) {
+    return { status: "error", error: "commit message is required" };
+  }
+
+  const includeUnstaged = asOptionalBoolean(params.includeUnstaged) ?? false;
+  if (includeUnstaged) {
+    const addResult = await runGitCommand(cwd, ["add", "-A"], { signal, allowNonZeroExit: true });
+    if (addResult.exitCode !== 0) {
+      return {
+        status: "error",
+        error: extractCommandOutput(addResult) || "git add -A failed",
+        execOutput: extractCommandOutput(addResult),
+      };
+    }
+  }
+
+  const commitAttribution = isObjectRecord(params.commitAttribution) ? params.commitAttribution : null;
+  const authorName = commitAttribution ? asOptionalString(commitAttribution.name) : null;
+  const authorEmail = commitAttribution ? asOptionalString(commitAttribution.email) : null;
+  const commitArgs = [
+    ...(authorName && authorEmail ? ["-c", `user.name=${authorName}`, "-c", `user.email=${authorEmail}`] : []),
+    "commit",
+    "-m",
+    message,
+  ];
+  const commitResult = await runGitCommand(cwd, commitArgs, { signal, allowNonZeroExit: true });
+  if (commitResult.exitCode !== 0) {
+    const detail = extractCommandOutput(commitResult);
+    return {
+      status: "error",
+      error: detail || "git commit failed",
+      execOutput: detail,
+    };
+  }
+  return { status: "success" };
+}
+
+async function gitRestoreWorktree(params: unknown, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "restore-worktree params must be an object" };
+  }
+  const repoRoot = asOptionalString(params.repoRoot);
+  const worktreePath = asOptionalString(params.worktreePath);
+  if (!repoRoot || !worktreePath) {
+    return { status: "error", error: "restore-worktree requires repoRoot and worktreePath" };
+  }
+  const normalizedPath = resolve(worktreePath);
+  if (await pathExists(normalizedPath)) {
+    return { status: "success" };
+  }
+
+  try {
+    await runGitCommand(resolve(repoRoot), ["worktree", "add", "--detach", normalizedPath, "HEAD"], { signal });
+    return { status: "success" };
+  } catch (error) {
+    return {
+      status: "error",
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+async function gitSetConfigValue(params: unknown, cwd: string, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "set-config-value params must be an object" };
+  }
+  const key = asOptionalString(params.key);
+  if (!key) {
+    return { status: "error", error: "set-config-value key is required" };
+  }
+  const root = asOptionalString(params.root);
+  const configCwd = root ? await ensureGitCwd(root) : cwd;
+  const scope = asOptionalString(params.scope) ?? "worktree";
+  const flag = scope === "global" ? "--global" : scope === "local" ? "--local" : "--worktree";
+  const value = params.value;
+  try {
+    if (value === null || typeof value === "undefined") {
+      const unsetResult = await runGitCommand(configCwd, ["config", flag, "--unset", key], {
+        signal,
+        allowNonZeroExit: true,
+      });
+      if (unsetResult.exitCode !== 0) {
+        return {
+          status: "error",
+          error: extractCommandOutput(unsetResult) || "git config unset failed",
+          execOutput: extractCommandOutput(unsetResult),
+        };
+      }
+      return { status: "success" };
+    }
+
+    const setResult = await runGitCommand(configCwd, ["config", flag, key, String(value)], {
+      signal,
+      allowNonZeroExit: true,
+    });
+    if (setResult.exitCode !== 0) {
+      return {
+        status: "error",
+        error: extractCommandOutput(setResult) || "git config set failed",
+        execOutput: extractCommandOutput(setResult),
+      };
+    }
+    return { status: "success" };
+  } catch (error) {
+    return {
+      status: "error",
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+async function dispatchGitWorkerMethod(
+  method: string,
+  params: unknown,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const cwd = await ensureGitCwd(resolveGitMethodCwd(params));
+  switch (method) {
+    case "stable-metadata":
+      return await gitStableMetadata(cwd, signal);
+    case "staged-and-unstaged-changes":
+      return await gitStagedAndUnstagedChanges(cwd, params, signal);
+    case "untracked-changes":
+      return await gitUntrackedChanges(cwd, params, signal);
+    case "synced-branch-state":
+      return await gitSyncedBranchState(cwd, signal);
+    case "cat-file":
+      return await gitCatFile(params, cwd, signal);
+    case "codex-worktrees":
+    case "list-worktrees":
+      return await gitListWorktrees(cwd, signal);
+    case "current-branch":
+      return await gitCurrentBranch(cwd, signal);
+    case "upstream-branch":
+      return await gitUpstreamBranch(cwd, signal);
+    case "branch-ahead-count":
+      return await gitAheadCount(cwd, signal);
+    case "default-branch":
+    case "base-branch":
+      return await gitDefaultBranch(cwd, signal);
+    case "recent-branches":
+      return await gitRecentBranches(cwd, signal);
+    case "status-summary":
+      return await gitStatusSummary(cwd, signal);
+    case "tracked-uncommitted-changes":
+      return await gitTrackedChanges(cwd, signal);
+    case "index-info":
+      return await gitIndexInfo(cwd, signal);
+    case "submodule-paths":
+      return await gitSubmodulePaths(cwd, signal);
+    case "synced-branch": {
+      const branch = await gitCurrentBranch(cwd, signal);
+      return branch;
+    }
+    case "branch-changes":
+      return await gitBranchChanges(cwd, signal);
+    case "worktree-snapshot-ref":
+      return await gitWorktreeSnapshotRef(params, cwd, signal);
+    case "apply-changes":
+      return await gitApplyChanges(params, signal);
+    case "overwrite-repo":
+      return await gitOverwriteRepo(params, signal);
+    case "create-worktree":
+      return await gitCreateWorktree(params, cwd, signal);
+    case "delete-worktree":
+      return await gitDeleteWorktree(params, cwd, signal);
+    case "set-worktree-owner-thread":
+      return await gitSetWorktreeOwnerThread(params);
+    case "resolve-worktree-for-thread":
+      return await gitResolveWorktreeForThread(params, signal);
+    case "move-thread-to-worktree":
+      return await gitMoveThreadToWorktree(params, signal);
+    case "move-thread-to-local":
+      return await gitMoveThreadToLocal(params, signal);
+    case "git-init-repo":
+      return await gitInitRepo(cwd, signal);
+    case "commit":
+      return await gitCommit(params, cwd, signal);
+    case "restore-worktree":
+      return await gitRestoreWorktree(params, signal);
+    case "set-config-value":
+      return await gitSetConfigValue(params, cwd, signal);
+    default:
+      throw new Error(`Unsupported git worker method: ${method}`);
+  }
+}
+
+async function handleGitWorkerMessage(event: IpcMainInvokeEvent, payload: unknown) {
+  if (isGitWorkerCancelMessage(payload)) {
+    if (payload.workerId !== "git") {
+      return;
+    }
+    const controller = pendingGitWorkerRequests.get(payload.id);
+    if (controller) {
+      controller.abort(makeAbortError("Git worker request cancelled by renderer"));
+      pendingGitWorkerRequests.delete(payload.id);
+    }
+    return;
+  }
+
+  if (!isGitWorkerRequestMessage(payload)) {
+    return;
+  }
+  if (payload.workerId !== "git") {
+    sendGitWorkerResponse(event.sender, payload.request.id, payload.request.method, {
+      type: "error",
+      error: { message: `Unsupported workerId: ${payload.workerId}` },
+    });
+    return;
+  }
+
+  const abortController = new AbortController();
+  pendingGitWorkerRequests.set(payload.request.id, abortController);
+  try {
+    const value = await dispatchGitWorkerMethod(
+      payload.request.method,
+      payload.request.params,
+      abortController.signal,
+    );
+    sendGitWorkerResponse(event.sender, payload.request.id, payload.request.method, {
+      type: "ok",
+      value,
+    });
+  } catch (error) {
+    sendGitWorkerResponse(event.sender, payload.request.id, payload.request.method, {
+      type: "error",
+      error: {
+        message: error instanceof Error ? error.message : String(error),
+      },
+    });
+  } finally {
+    pendingGitWorkerRequests.delete(payload.request.id);
   }
 }
 
@@ -526,9 +2292,20 @@ class AppServerClient {
   async start() {
     if (this.started) return;
     const codex = resolveCodexBinary();
-    this.child = spawn(codex, ["app-server"], {
+    if (!modelGateway) {
+      modelGateway = await startModelGateway();
+    }
+    const gatewayBaseUrl = `${modelGateway.url}/v1`;
+    const childEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      CODEX_OSS_BASE_URL: gatewayBaseUrl,
+    };
+
+    // Force the OSS provider (Responses-over-HTTP) so the core routes `/v1/models` + `/v1/responses`
+    // through our local gateway, without requiring OpenAI auth and without websockets.
+    this.child = spawn(codex, ["app-server", "-c", "model_provider=ollama"], {
       stdio: ["pipe", "pipe", "pipe"],
-      env: process.env,
+      env: childEnv,
     });
     this.started = true;
 
@@ -685,7 +2462,7 @@ if (!IS_VITEST) {
 }
 
 async function createWindow() {
-  const trustedRendererUrl = resolveTrustedRendererUrl();
+  const trustedRendererUrl = resolveTrustedVendorRendererUrl();
   const vendorWebviewIndexPath = resolveVendorWebviewIndexPath();
   mainWindow = new BrowserWindow({
     width: 1180,
@@ -805,22 +2582,8 @@ if (!IS_VITEST) {
     await handleMessageFromView(payload);
   });
 
-  registerSecureHandle(CHANNEL_GIT_WORKER_FROM_VIEW, async () => {
-    sendMessageForView({
-      type: "worker-response",
-      requestId: "",
-      resultType: "error",
-      error: "Git worker bridge is not implemented in this shell.",
-    });
-    if (!mainWindow || mainWindow.isDestroyed()) {
-      return;
-    }
-    mainWindow.webContents.send(CHANNEL_GIT_WORKER_FOR_VIEW, {
-      type: "worker-response",
-      requestId: "",
-      resultType: "error",
-      error: "Git worker bridge is not implemented in this shell.",
-    });
+  registerSecureHandle(CHANNEL_GIT_WORKER_FROM_VIEW, async (event, payload: unknown) => {
+    await handleGitWorkerMessage(event, payload);
   });
 
   registerSecureHandle(
@@ -1007,6 +2770,10 @@ if (!IS_VITEST) {
 
   app.on("before-quit", () => {
     client.stop();
+    if (modelGateway) {
+      void stopModelGateway(modelGateway).catch(() => {});
+      modelGateway = null;
+    }
     appServerStderrStream?.end();
   });
 
