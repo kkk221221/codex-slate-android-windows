@@ -902,8 +902,12 @@ export async function launchMockDesktop(options = {}) {
     disabledSettingsDomains.has("remote") ||
     disabledSettingsDomains.has("remote-connections");
 
+  const uiMode =
+    String(options.uiMode ?? "vendor").toLowerCase() === "replica" ? "replica" : "vendor";
+
   const env = {
     ...process.env,
+    CODEX_DESKTOP_UI_MODE: uiMode,
     CODEX_CLI_PATH: process.execPath,
     CODEX_FULL_RUNTIME_DIR: runtimeRoot,
     CODEX_MOCK_INIT_FAIL_FIRST: options.initFailFirst ? "1" : "0",
@@ -922,11 +926,28 @@ export async function launchMockDesktop(options = {}) {
   delete env.VITEST_POOL_ID;
   delete env.VITEST_WORKER_ID;
 
-  const electronApp = await electron.launch({
-    args: [DIST_MAIN_ENTRY],
-    cwd: workspaceRoot,
-    env,
-  });
+  let electronApp = null;
+  let launchError = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      electronApp = await electron.launch({
+        args: [DIST_MAIN_ENTRY],
+        cwd: workspaceRoot,
+        env,
+      });
+      launchError = null;
+      break;
+    } catch (error) {
+      launchError = error;
+      if (attempt < 2) {
+        await delay(500);
+      }
+    }
+  }
+  if (!electronApp) {
+    throw launchError;
+  }
+  const electronProcess = electronApp.process();
 
   const page = await electronApp.firstWindow();
   if (options.viewport) {
@@ -939,7 +960,23 @@ export async function launchMockDesktop(options = {}) {
       return;
     }
     closed = true;
-    await electronApp.close().catch(() => {});
+    let closeTimedOut = false;
+    await Promise.race([
+      electronApp.close().catch(() => {}),
+      new Promise((resolve) =>
+        setTimeout(() => {
+          closeTimedOut = true;
+          resolve();
+        }, 8_000),
+      ),
+    ]);
+    if (closeTimedOut && electronProcess && !electronProcess.killed) {
+      try {
+        electronProcess.kill("SIGKILL");
+      } catch {
+        // noop
+      }
+    }
     await rm(tempRoot, { recursive: true, force: true }).catch(() => {});
   }
 
