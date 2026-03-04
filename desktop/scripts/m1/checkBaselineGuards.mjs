@@ -21,15 +21,15 @@ const requiredBaselineArtifacts = [
 ];
 
 const requiredM1SkeletonFiles = [
-  "desktop/src/renderer/src/state/runtime/sessionRuntimeTypes.ts",
-  "desktop/src/renderer/src/state/runtime/sessionRuntimeReducer.ts",
-  "desktop/src/renderer/src/state/runtime/sessionRuntimeStore.tsx",
-  "desktop/src/renderer/src/state/session/sessionModel.ts",
-  "desktop/src/renderer/src/state/session/useApprovalLifecycle.ts",
-  "desktop/src/renderer/src/state/session/useSessionController.ts",
-  "desktop/src/renderer/src/state/session/useSessionRuntimeOrchestrator.ts",
-  "desktop/src/renderer/src/state/session/useThreadLifecycle.ts",
-  "desktop/src/renderer/src/state/session/useTurnLifecycle.ts",
+  "desktop/src/logic/state/runtime/sessionRuntimeTypes.ts",
+  "desktop/src/logic/state/runtime/sessionRuntimeReducer.ts",
+  "desktop/src/logic/state/runtime/sessionRuntimeStore.tsx",
+  "desktop/src/logic/state/session/sessionModel.ts",
+  "desktop/src/logic/state/session/useApprovalLifecycle.ts",
+  "desktop/src/logic/state/session/useSessionController.ts",
+  "desktop/src/logic/state/session/useSessionRuntimeOrchestrator.ts",
+  "desktop/src/logic/state/session/useThreadLifecycle.ts",
+  "desktop/src/logic/state/session/useTurnLifecycle.ts",
 ];
 
 function findMissing(paths, baseDir) {

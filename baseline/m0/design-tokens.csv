@@ -1,0 +1,1086 @@
+name,category,first_value,unique_values,first_seen_line
+--animate-ping,other,"ping 1s cubic-bezier(0,0,.2,1)infinite","ping 1s cubic-bezier(0,0,.2,1)infinite",981
+--animate-pulse,other,"pulse 2s cubic-bezier(.4,0,.6,1)infinite","pulse 2s cubic-bezier(.4,0,.6,1)infinite",982
+--animate-spin,other,spin 1s linear infinite,spin 1s linear infinite,980
+--black,color,#000,#000,1002
+--blue-100,color,#99ceff,#99ceff,1024
+--blue-300,color,#339cff,#339cff,1025
+--blue-400,color,#0285ff,#0285ff,1026
+--blue-50,color,#e5f3ff,#e5f3ff,1023
+--blue-900,color,#00284d,#00284d,1027
+--blur-lg,other,16px,16px,985
+--blur-md,other,12px,12px,984
+--blur-sm,other,8px,8px,983
+--blur-xl,other,24px,24px,986
+--codex-chat-code-font-size,typography,"var(--vscode-chat-editor-font-size,var(--vscode-editor-font-size,12px))","var(--vscode-chat-editor-font-size,var(--vscode-editor-font-size,12px))",8119
+--codex-chat-font-size,typography,"var(--vscode-chat-font-size,var(--vscode-font-size,13px))","var(--vscode-chat-font-size,var(--vscode-font-size,13px))",8118
+--color-accent-blue,color,var(--blue-300),var(--blue-300) | var(--blue-400),4219
+--color-accent-green,color,var(--green-300),var(--green-300) | var(--green-500),4222
+--color-accent-orange,color,var(--orange-400),var(--orange-400) | var(--orange-500),4221
+--color-accent-purple,color,var(--purple-300),var(--purple-300) | var(--purple-400),4223
+--color-accent-red,color,var(--red-300),var(--red-300) | var(--red-500),4218
+--color-accent-yellow,color,var(--yellow-300),var(--yellow-300) | var(--yellow-400),4220
+--color-background-accent,color,var(--blue-900),var(--blue-900) | var(--blue-50),4140
+--color-background-accent-active,color,var(--blue-900),var(--blue-900) | var(--blue-50),4142
+--color-background-accent-hover,color,var(--blue-900),var(--blue-900) | var(--blue-50),4141
+--color-background-button-primary,color,var(--gray-1000),var(--gray-1000),4079
+--color-background-elevated-primary,color,var(--color-background-elevated-primary-opaque),var(--color-background-elevated-primary-opaque),7613
+--color-background-elevated-primary-opaque,color,var(--gray-750),var(--gray-750) | var(--gray-0),4071
+--color-background-elevated-secondary,color,var(--color-background-elevated-secondary-opaque),var(--color-background-elevated-secondary-opaque),7614
+--color-background-elevated-secondary-opaque,color,var(--gray-800),var(--gray-800),4078
+--color-background-status-error,color,var(--red-900),var(--red-900) | var(--red-50),4150
+--color-background-status-warning,color,var(--orange-900),var(--orange-900) | var(--orange-50),4149
+--color-background-surface,color,var(--gray-900),var(--gray-900) | var(--gray-0),4063
+--color-background-surface-under,color,black,black | var(--gray-50),4064
+--color-black,color,#000,#000,933
+--color-blue-300,color,oklch(80.9% .105 251.813),oklch(80.9% .105 251.813),927
+--color-blue-500,color,oklch(62.3% .214 259.815),oklch(62.3% .214 259.815),928
+--color-border-focus,color,var(--blue-400),var(--blue-400),4498
+--color-decoration-added,color,var(--green-300),var(--green-300) | var(--green-500),4260
+--color-decoration-deleted,color,var(--red-400),var(--red-400) | var(--red-600),4262
+--color-decoration-modified,color,var(--orange-300),var(--orange-300) | var(--orange-700),4261
+--color-decoration-unchanged,color,var(--gray-600),var(--gray-600) | var(--gray-300),4263
+--color-gray-300,color,oklch(87.2% .01 258.338),oklch(87.2% .01 258.338),930
+--color-gray-400,color,oklch(70.7% .022 261.325),oklch(70.7% .022 261.325),931
+--color-gray-500,color,oklch(55.1% .027 264.364),oklch(55.1% .027 264.364),932
+--color-green-500,color,oklch(72.3% .219 149.579),oklch(72.3% .219 149.579),926
+--color-icon-accent,color,var(--blue-300),var(--blue-300) | var(--blue-400),4214
+--color-icon-error,color,var(--red-300),var(--red-300) | var(--red-500),4217
+--color-icon-inverted,color,var(--black),var(--black) | var(--gray-0),4213
+--color-icon-primary,color,var(--gray-1000),var(--gray-1000),4444
+--color-icon-success,color,var(--green-300),var(--green-300) | var(--green-500),4215
+--color-icon-warning,color,var(--orange-300),var(--orange-300) | var(--orange-500),4216
+--color-red-500,color,oklch(63.7% .237 25.331),oklch(63.7% .237 25.331),923
+--color-slate-950,color,oklch(12.9% .042 264.695),oklch(12.9% .042 264.695),929
+--color-text-accent,color,var(--blue-100),var(--blue-100) | var(--blue-400),4191
+--color-text-button-primary,color,var(--gray-1000),var(--gray-1000) | var(--gray-0),4188
+--color-text-button-secondary,color,var(--gray-300),var(--gray-300) | var(--gray-1000),4189
+--color-text-button-tertiary,color,var(--gray-500),var(--gray-500),4190
+--color-text-error,color,var(--red-300),var(--red-300) | var(--red-500),4194
+--color-text-foreground,color,var(--gray-0),var(--gray-0) | var(--gray-1000),4175
+--color-text-success,color,var(--green-300),var(--green-300) | var(--green-500),4192
+--color-text-warning,color,var(--orange-300),var(--orange-300) | var(--orange-500),4193
+--color-token-badge-background,color,var(--vscode-badge-background),var(--vscode-badge-background),1094
+--color-token-badge-foreground,color,var(--vscode-badge-foreground),var(--vscode-badge-foreground),1095
+--color-token-bg-fog,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7593
+--color-token-bg-primary,color,var(--color-token-side-bar-background),var(--color-token-side-bar-background),1130
+--color-token-border-default,color,var(--color-token-border),var(--color-token-border),1069
+--color-token-button-background,color,var(--vscode-button-background),var(--vscode-button-background),1115
+--color-token-button-border,color,var(--vscode-button-border),var(--vscode-button-border),1116
+--color-token-button-foreground,color,var(--vscode-button-foreground),var(--vscode-button-foreground),1114
+--color-token-button-secondary-hover-background,color,var(--vscode-button-secondaryHoverBackground),var(--vscode-button-secondaryHoverBackground),1117
+--color-token-charts-blue,color,var(--vscode-charts-blue),var(--vscode-charts-blue),1125
+--color-token-charts-green,color,var(--vscode-charts-green),var(--vscode-charts-green),1127
+--color-token-charts-orange,color,var(--vscode-charts-orange),var(--vscode-charts-orange),1126
+--color-token-charts-purple,color,var(--vscode-charts-purple),var(--vscode-charts-purple),1128
+--color-token-charts-red,color,var(--vscode-charts-red),var(--vscode-charts-red),1124
+--color-token-checkbox-background,color,var(--vscode-checkbox-background),var(--vscode-checkbox-background),1119
+--color-token-checkbox-border,color,var(--vscode-checkbox-border),var(--vscode-checkbox-border),1121
+--color-token-checkbox-foreground,color,var(--vscode-checkbox-foreground),var(--vscode-checkbox-foreground),1120
+--color-token-description-foreground,color,var(--vscode-descriptionForeground),var(--vscode-descriptionForeground),1079
+--color-token-disabled-foreground,color,var(--vscode-disabledForeground),var(--vscode-disabledForeground),1077
+--color-token-dropdown-background,color,var(--vscode-dropdown-background),var(--vscode-dropdown-background),1113
+--color-token-editor-background,color,var(--vscode-editor-background),var(--vscode-editor-background),1099
+--color-token-editor-error-foreground,color,var(--vscode-editorError-foreground),var(--vscode-editorError-foreground),1101
+--color-token-editor-foreground,color,var(--vscode-editor-foreground),var(--vscode-editor-foreground),1100
+--color-token-editor-group-drop-background,color,var(--vscode-editorGroup-dropBackground),var(--vscode-editorGroup-dropBackground),1152
+--color-token-editor-group-drop-into-prompt-background,color,var(--vscode-editorGroup-dropIntoPromptBackground),var(--vscode-editorGroup-dropIntoPromptBackground),1154
+--color-token-editor-group-drop-into-prompt-foreground,color,var(--vscode-editorGroup-dropIntoPromptForeground),var(--vscode-editorGroup-dropIntoPromptForeground),1153
+--color-token-editor-warning-foreground,color,var(--vscode-editorWarning-foreground),var(--vscode-editorWarning-foreground),1102
+--color-token-error-foreground,color,var(--vscode-errorForeground),var(--vscode-errorForeground),1078
+--color-token-focus-border,color,var(--vscode-focusBorder),var(--vscode-focusBorder),1089
+--color-token-foreground,color,var(--vscode-foreground),var(--vscode-foreground),1076
+--color-token-git-decoration-added-resource-foreground,color,var(--vscode-gitDecoration-addedResourceForeground),var(--vscode-gitDecoration-addedResourceForeground),1155
+--color-token-git-decoration-deleted-resource-foreground,color,var(--vscode-gitDecoration-deletedResourceForeground),var(--vscode-gitDecoration-deletedResourceForeground),1156
+--color-token-icon-foreground,color,var(--vscode-icon-foreground),var(--vscode-icon-foreground),1088
+--color-token-input-background,color,var(--vscode-input-background),var(--vscode-input-background),1104
+--color-token-input-border,color,var(--vscode-input-border),var(--vscode-input-border),1106
+--color-token-input-foreground,color,var(--vscode-input-foreground),var(--vscode-input-foreground),1105
+--color-token-input-placeholder-foreground,color,var(--vscode-input-placeholderForeground),var(--vscode-input-placeholderForeground),1107
+--color-token-input-validation-error-background,color,var(--vscode-inputValidation-errorBackground),var(--vscode-inputValidation-errorBackground),1111
+--color-token-input-validation-error-border,color,var(--vscode-inputValidation-errorBorder),var(--vscode-inputValidation-errorBorder),1112
+--color-token-input-validation-info-background,color,var(--vscode-inputValidation-infoBackground),var(--vscode-inputValidation-infoBackground),1108
+--color-token-input-validation-warning-background,color,var(--vscode-inputValidation-warningBackground),var(--vscode-inputValidation-warningBackground),1109
+--color-token-input-validation-warning-border,color,var(--vscode-inputValidation-warningBorder),var(--vscode-inputValidation-warningBorder),1110
+--color-token-link,color,var(--color-token-text-link-foreground),var(--color-token-text-link-foreground),1092
+--color-token-list-active-selection-background,color,var(--vscode-list-activeSelectionBackground),var(--vscode-list-activeSelectionBackground),1122
+--color-token-list-hover-background,color,var(--vscode-list-hoverBackground),var(--vscode-list-hoverBackground),1123
+--color-token-main-surface-primary,color,var(--color-token-bg-primary),var(--color-token-bg-primary),1131
+--color-token-menu-background,color,var(--vscode-menu-background),var(--vscode-menu-background),1150
+--color-token-menu-border,color,var(--vscode-menu-border),var(--vscode-menu-border),1151
+--color-token-radio-active-foreground,color,var(--vscode-radio-activeForeground),var(--vscode-radio-activeForeground),1118
+--color-token-scrollbar-slider-active-background,color,var(--vscode-scrollbarSlider-activeBackground),var(--vscode-scrollbarSlider-activeBackground),1098
+--color-token-scrollbar-slider-background,color,var(--vscode-scrollbarSlider-background),var(--vscode-scrollbarSlider-background),1096
+--color-token-scrollbar-slider-hover-background,color,var(--vscode-scrollbarSlider-hoverBackground),var(--vscode-scrollbarSlider-hoverBackground),1097
+--color-token-side-bar-background,color,var(--vscode-sideBar-background),var(--vscode-sideBar-background),1129
+--color-token-terminal-ansi-black,color,var(--vscode-terminal-ansiBlack),var(--vscode-terminal-ansiBlack),1162
+--color-token-terminal-ansi-blue,color,var(--vscode-terminal-ansiBlue),var(--vscode-terminal-ansiBlue),1166
+--color-token-terminal-ansi-bright-black,color,var(--vscode-terminal-ansiBrightBlack),var(--vscode-terminal-ansiBrightBlack),1170
+--color-token-terminal-ansi-bright-blue,color,var(--vscode-terminal-ansiBrightBlue),var(--vscode-terminal-ansiBrightBlue),1174
+--color-token-terminal-ansi-bright-cyan,color,var(--vscode-terminal-ansiBrightCyan),var(--vscode-terminal-ansiBrightCyan),1176
+--color-token-terminal-ansi-bright-green,color,var(--vscode-terminal-ansiBrightGreen),var(--vscode-terminal-ansiBrightGreen),1172
+--color-token-terminal-ansi-bright-magenta,color,var(--vscode-terminal-ansiBrightMagenta),var(--vscode-terminal-ansiBrightMagenta),1175
+--color-token-terminal-ansi-bright-red,color,var(--vscode-terminal-ansiBrightRed),var(--vscode-terminal-ansiBrightRed),1171
+--color-token-terminal-ansi-bright-yellow,color,var(--vscode-terminal-ansiBrightYellow),var(--vscode-terminal-ansiBrightYellow),1173
+--color-token-terminal-ansi-cyan,color,var(--vscode-terminal-ansiCyan),var(--vscode-terminal-ansiCyan),1168
+--color-token-terminal-ansi-green,color,var(--vscode-terminal-ansiGreen),var(--vscode-terminal-ansiGreen),1164
+--color-token-terminal-ansi-magenta,color,var(--vscode-terminal-ansiMagenta),var(--vscode-terminal-ansiMagenta),1167
+--color-token-terminal-ansi-red,color,var(--vscode-terminal-ansiRed),var(--vscode-terminal-ansiRed),1163
+--color-token-terminal-ansi-white,color,var(--vscode-terminal-ansiWhite),var(--vscode-terminal-ansiWhite),1169
+--color-token-terminal-ansi-yellow,color,var(--vscode-terminal-ansiYellow),var(--vscode-terminal-ansiYellow),1165
+--color-token-terminal-background,color,var(--color-token-main-surface-primary),var(--color-token-main-surface-primary),1158
+--color-token-terminal-border,color,var(--vscode-terminal-border),var(--vscode-terminal-border),1161
+--color-token-terminal-foreground,color,var(--vscode-terminal-foreground),var(--vscode-terminal-foreground),1157
+--color-token-terminal-inactive-selection-background,color,var(--vscode-terminal-inactiveSelectionBackground),var(--vscode-terminal-inactiveSelectionBackground),1160
+--color-token-terminal-selection-background,color,var(--vscode-terminal-selectionBackground),var(--vscode-terminal-selectionBackground),1159
+--color-token-text-code-block-background,color,var(--vscode-textCodeBlock-background),var(--vscode-textCodeBlock-background),1093
+--color-token-text-link-active-foreground,color,var(--vscode-textLink-activeForeground),var(--vscode-textLink-activeForeground),1091
+--color-token-text-link-foreground,color,var(--vscode-textLink-foreground),var(--vscode-textLink-foreground),1090
+--color-token-text-primary,color,var(--color-token-foreground),var(--color-token-foreground),1080
+--color-token-text-tertiary,color,var(--color-token-description-foreground),var(--color-token-description-foreground),1087
+--color-token-toolbar-hover-background,color,var(--vscode-toolbar-hoverBackground),var(--vscode-toolbar-hoverBackground),1103
+--color-white,color,#fff,#fff,934
+--color-yellow-400,color,oklch(85.2% .199 91.936),oklch(85.2% .199 91.936),924
+--color-yellow-500,color,oklch(79.5% .184 86.047),oklch(79.5% .184 86.047),925
+--container-2xl,other,42rem,42rem,942
+--container-3xl,other,48rem,48rem,943
+--container-3xs,other,16rem,16rem,936
+--container-lg,other,32rem,32rem,940
+--container-md,other,28rem,28rem,939
+--container-sm,other,24rem,24rem,938
+--container-xl,other,36rem,36rem,941
+--container-xs,other,20rem,20rem,937
+--conversation-block-gap,layout,12px,12px,8120
+--corner-radius-scale,layout,1,1 | 1.25,1031
+--cubic-enter,motion,"cubic-bezier(.19,1,.22,1)","cubic-bezier(.19,1,.22,1)",1058
+--cursor-interaction,other,pointer,pointer | default,1046
+--default-font-family,typography,var(--font-sans),var(--font-sans),989
+--default-mono-font-family,typography,var(--font-mono),var(--font-mono),990
+--default-transition-duration,motion,.15s,.15s,987
+--default-transition-timing-function,motion,"cubic-bezier(.4,0,.2,1)","cubic-bezier(.4,0,.2,1)",988
+--diffs-addition-color-override,color,var(--color-token-git-decoration-added-resource-foreground),var(--color-token-git-decoration-added-resource-foreground),8165
+--diffs-deletion-color-override,color,var(--color-token-git-decoration-deleted-resource-foreground),var(--color-token-git-decoration-deleted-resource-foreground),8164
+--diffs-font-family,typography,var(--font-mono),var(--font-mono),8161
+--diffs-font-size,typography,"var(--vscode-editor-font-size,12px)","var(--vscode-editor-font-size,12px) | calc(var(--codex-chat-code-font-size) - 1px)",8162
+--diffs-gap-block,layout,0,0,8166
+--diffs-line-height,typography,"calc(var(--diffs-font-size,12px)*1.8)","calc(var(--diffs-font-size,12px)*1.8)",8163
+--duration,motion,0s,0s,148
+--ease-out,motion,"cubic-bezier(0,0,.2,1)","cubic-bezier(0,0,.2,1)",979
+--font-mono,typography,"var(--vscode-editor-font-family,var(--font-mono-default))","var(--vscode-editor-font-family,var(--font-mono-default))",922
+--font-mono-default,typography,"ui-monospace,""SFMono-Regular"",""SF Mono"",Menlo,Consolas,""Liberation Mono"",monospace","ui-monospace,""SFMono-Regular"",""SF Mono"",Menlo,Consolas,""Liberation Mono"",monospace",1028
+--font-sans,typography,"var(--vscode-font-family,-apple-system,BlinkMacSystemFont,""Segoe UI"",sans-serif)","var(--vscode-font-family,-apple-system,BlinkMacSystemFont,""Segoe UI"",sans-serif)",921
+--font-weight-bold,typography,700,700,962
+--font-weight-medium,typography,500,500,960
+--font-weight-normal,typography,400,400,959
+--font-weight-semibold,typography,600,600,961
+--gray-0,color,#fff,#fff,991
+--gray-100,color,#ededed,#ededed,993
+--gray-1000,color,#0d0d0d,#0d0d0d,1000
+--gray-300,color,#afafaf,#afafaf,994
+--gray-50,color,#f9f9f9,#f9f9f9,992
+--gray-500,color,#5d5d5d,#5d5d5d,995
+--gray-600,color,#414141,#414141,996
+--gray-750,color,#282828,#282828,997
+--gray-800,color,#212121,#212121,998
+--gray-900,color,#181818,#181818,999
+--green-300,color,#40c977,#40c977,1003
+--green-400,color,#04b84c,#04b84c,1004
+--green-500,color,#00a240,#00a240,1005
+--h-token-button-composer-gap,layout,var(--spacing-token-button-composer-gap),var(--spacing-token-button-composer-gap),1057
+--height-toolbar,layout,46px,46px | 56px,1047
+--height-toolbar-sm,layout,36px,36px,1048
+--hotkey-window-home-collapsed-height,layout,152px,152px,443
+--hotkey-window-home-expanded-height,layout,340px,340px,444
+--hotkey-window-home-handle-zone-height,layout,calc(var(--spacing) * 5),calc(var(--spacing) * 5),449
+--hotkey-window-home-inline-menu-panel-background,color,"color-mix( in oklab, var(--color-token-dropdown-background) 95%, transparent )","color-mix( in oklab, var(--color-token-dropdown-background) 95%, transparent )",524
+--hotkey-window-home-menu-horizontal-inset,other,50px,50px,445
+--hotkey-window-home-menu-neck-horizontal-outset,other,calc(var(--spacing) * 1),calc(var(--spacing) * 1),525
+--hotkey-window-home-menu-neck-radius,layout,calc(var(--spacing) * 4),calc(var(--spacing) * 4),447
+--hotkey-window-home-menu-overlap,other,calc(var(--spacing) * 5),calc(var(--spacing) * 5),446
+--hotkey-window-home-overlay-max-height,layout,calc( var(--hotkey-window-home-expanded-height) - var(--hotkey-window-home-collapsed-height) ),calc( var(--hotkey-window-home-expanded-height) - var(--hotkey-window-home-collapsed-height) ),448
+--hyperspeed-link-blue,color,var(--color-token-text-link-foreground),var(--color-token-text-link-foreground),60
+--hyperspeed-link-blue-active,color,"var( --color-token-text-link-active-foreground, var(--hyperspeed-link-blue) )","var( --color-token-text-link-active-foreground, var(--hyperspeed-link-blue) )",61
+--hyperspeed-mid-blue,color,"color-mix( in srgb, var(--hyperspeed-link-blue) 72%, transparent )","color-mix( in srgb, var(--hyperspeed-link-blue) 72%, transparent )",69
+--hyperspeed-shimmer-pause-ms,motion,"var( --hyperspeed-model-shimmer-pause-ms, 4.5s )","var( --hyperspeed-model-shimmer-pause-ms, 4.5s )",71
+--hyperspeed-shimmer-run-ms,motion,"var(--hyperspeed-model-shimmer-run-ms, 4.5s)","var(--hyperspeed-model-shimmer-run-ms, 4.5s)",70
+--inset-toolbar,other,var(--height-toolbar),var(--height-toolbar),1049
+--inset-toolbar-sm,other,var(--height-toolbar-sm),var(--height-toolbar-sm),1050
+--leading-normal,typography,1.5,1.5,967
+--leading-relaxed,typography,1.625,1.625,968
+--leading-tight,typography,1.25,1.25,966
+--orange-300,color,#ff8549,#ff8549,1014
+--orange-400,color,#fb6a22,#fb6a22,1015
+--orange-50,color,#ffe7d9,#ffe7d9,1013
+--orange-500,color,#e25507,#e25507,1016
+--orange-700,color,#923b0f,#923b0f,1017
+--orange-900,color,#4a2206,#4a2206,1018
+--padding-panel,layout,var(--padding-panel),var(--padding-panel) | var(--padding-panel-base),1045
+--padding-panel-base,layout,calc(var(--spacing)*5),calc(var(--spacing)*5) | calc(var(--spacing)*3),7587
+--padding-row-x,layout,calc(var(--spacing)*2),calc(var(--spacing)*2),1044
+--padding-row-y,layout,var(--padding-row-y),var(--padding-row-y) | calc(var(--spacing)*1.25) | calc(var(--spacing)*1),1043
+--pink-400,other,#ff66ad,#ff66ad,1012
+--purple-300,color,#ad7bf9,#ad7bf9,1021
+--purple-400,color,#924ff7,#924ff7,1022
+--radius-2xl,layout,calc(var(--radius-2xl-base)*var(--corner-radius-scale)),calc(var(--radius-2xl-base)*var(--corner-radius-scale)),974
+--radius-2xl-base,layout,1rem,1rem,1038
+--radius-2xs,layout,calc(var(--radius-2xs-base)*var(--corner-radius-scale)),calc(var(--radius-2xs-base)*var(--corner-radius-scale)),1041
+--radius-2xs-base,layout,.125rem,.125rem,1032
+--radius-3xl,layout,calc(var(--radius-3xl-base)*var(--corner-radius-scale)),calc(var(--radius-3xl-base)*var(--corner-radius-scale)),975
+--radius-3xl-base,layout,1.25rem,1.25rem,1039
+--radius-4xl,layout,calc(var(--radius-4xl-base)*var(--corner-radius-scale)),calc(var(--radius-4xl-base)*var(--corner-radius-scale)),976
+--radius-4xl-base,layout,1.5rem,1.5rem,1040
+--radius-full,layout,9999px,9999px,1042
+--radius-lg,layout,calc(var(--radius-lg-base)*var(--corner-radius-scale)),calc(var(--radius-lg-base)*var(--corner-radius-scale)),972
+--radius-lg-base,layout,.625rem,.625rem,1036
+--radius-md,layout,calc(var(--radius-md-base)*var(--corner-radius-scale)),calc(var(--radius-md-base)*var(--corner-radius-scale)),971
+--radius-md-base,layout,.5rem,.5rem,1035
+--radius-sm,layout,calc(var(--radius-sm-base)*var(--corner-radius-scale)),calc(var(--radius-sm-base)*var(--corner-radius-scale)),970
+--radius-sm-base,layout,.375rem,.375rem,1034
+--radius-xl,layout,calc(var(--radius-xl-base)*var(--corner-radius-scale)),calc(var(--radius-xl-base)*var(--corner-radius-scale)),973
+--radius-xl-base,layout,.75rem,.75rem,1037
+--radius-xs,layout,calc(var(--radius-xs-base)*var(--corner-radius-scale)),calc(var(--radius-xs-base)*var(--corner-radius-scale)),969
+--radius-xs-base,layout,.25rem,.25rem,1033
+--red-300,color,#ff6764,#ff6764,1007
+--red-400,color,#fa423e,#fa423e,1008
+--red-50,color,#ffd9d9,#ffd9d9,1006
+--red-500,color,#e02e2a,#e02e2a,1009
+--red-600,color,#ba2623,#ba2623,1010
+--red-900,color,#4d100e,#4d100e,1011
+--safe-area-left,other,0px,0px,8116
+--safe-area-right,other,0px,0px,8117
+--shadow-2xl,layout,0px 16px 32px -8px #00000030,0px 16px 32px -8px #00000030,978
+--shadow-xl,layout,0px 8px 16px -4px #0000001f,0px 8px 16px -4px #0000001f,977
+--shimmer-text-secondary,typography,"color-mix( in srgb, var(--hyperspeed-link-blue) 55%, transparent )","color-mix( in srgb, var(--hyperspeed-link-blue) 55%, transparent ) | var(--text-secondary)",62
+--spacing,layout,.25rem,.25rem,935
+--spacing-token-button-composer,layout,calc(var(--spacing)*7),calc(var(--spacing)*7),1052
+--spacing-token-button-composer-gap,layout,var(--spacing),var(--spacing),1054
+--spacing-token-button-composer-sm,layout,calc(var(--spacing)*5),calc(var(--spacing)*5) | calc(var(--spacing)*7),1053
+--spacing-token-safe-header-left,layout,0px,0px,1055
+--spacing-token-safe-header-right,layout,0px,0px,1056
+--spacing-token-sidebar,layout,"clamp(240px,300px,min(520px, calc(100vw - 320px) ))","clamp(240px,300px,min(520px, calc(100vw - 320px) ))",1051
+--text-2xl,typography,36px,36px,954
+--text-2xl--line-height,typography,calc(2/1.5),calc(2/1.5),955
+--text-3xl,typography,48px,48px,956
+--text-3xl--line-height,typography,1.2,1.2,957
+--text-4xl,typography,72px,72px,958
+--text-base,typography,13px,13px,948
+--text-base--line-height,typography,1.5,1.5,949
+--text-heading-lg,typography,24px,24px,1029
+--text-heading-md,typography,20px,20px,1030
+--text-lg,typography,16px,16px,950
+--text-lg--line-height,typography,calc(1.75/1.125),calc(1.75/1.125),951
+--text-link-decoration,typography,none,none,6855
+--text-primary,typography,var(--color-token-description-foreground),var(--color-token-description-foreground),1464
+--text-sm,typography,12px,12px,946
+--text-sm--line-height,typography,calc(1.25/.875),calc(1.25/.875),947
+--text-xl,typography,28px,28px,952
+--text-xl--line-height,typography,calc(1.75/1.25),calc(1.75/1.25),953
+--text-xs,typography,10px,10px,944
+--text-xs--line-height,typography,calc(1/.75),calc(1/.75),945
+--thread-composer-max-width,layout,none,none | calc(var(--thread-content-max-width) + 1rem),1062
+--thread-content-max-width,layout,none,none | 48rem,1061
+--top-fade,other,0,"0 | var(--edge-fade-distance,1rem)",1360
+--tracking-normal,other,0em,0em,964
+--tracking-tight,other,-.025em,-.025em,963
+--tracking-wide,other,.025em,.025em,965
+--transition-duration-relaxed,motion,.3s,.3s,1059
+--transition-ease-basic,motion,ease,ease,1060
+--tw-backdrop-blur,other,initial,initial | !important | blur(2px) | blur(var(--blur-lg)) | blur(var(--blur-md)) | blur(var(--blur-sm)) | blur(var(--blur-xl)),882
+--tw-backdrop-brightness,other,initial,initial | brightness(75%),883
+--tw-backdrop-contrast,other,initial,initial | contrast(125%),884
+--tw-backdrop-grayscale,color,initial,initial,885
+--tw-backdrop-hue-rotate,other,initial,initial,886
+--tw-backdrop-invert,other,initial,initial,887
+--tw-backdrop-opacity,other,initial,initial,888
+--tw-backdrop-saturate,other,initial,initial | saturate(125%),889
+--tw-backdrop-sepia,other,initial,initial,890
+--tw-blur,other,initial,initial | blur(8px),869
+--tw-border-style,color,solid,solid | none!important | dashed | none,836
+--tw-brightness,other,initial,initial | brightness(90%) | brightness(75%),870
+--tw-contain-layout,other,initial,initial | layout,894
+--tw-contain-paint,other,initial,initial | paint,895
+--tw-contain-size,other,initial,initial | inline-size,893
+--tw-contain-style,other,initial,initial | style,896
+--tw-content,other,"""""","""""",897
+--tw-contrast,other,initial,initial,871
+--tw-divide-y-reverse,other,0,0,835
+--tw-drop-shadow,layout,initial,initial,878
+--tw-drop-shadow-alpha,layout,100%,100%,880
+--tw-drop-shadow-color,color,initial,initial,879
+--tw-drop-shadow-size,layout,initial,initial,881
+--tw-duration,motion,initial,initial | .1s | .15s | .2s | .3s | .5s | var(--transition-duration-relaxed),891
+--tw-ease,motion,initial,initial | var(--ease-out),892
+--tw-font-weight,typography,initial,initial | var(--font-weight-bold) | var(--font-weight-medium) | var(--font-weight-normal) | var(--font-weight-semibold),847
+--tw-gradient-from,other,#0000,#0000 | var(--color-token-bg-primary) | var(--color-token-input-background) | transparent,838
+--tw-gradient-from-position,other,0%,0%,843
+--tw-gradient-position,other,initial,initial | to bottom in oklab | to bottom right in oklab | to top in oklab,837
+--tw-gradient-stops,other,initial,initial,841
+--tw-gradient-to,other,#0000,#0000 | transparent,840
+--tw-gradient-to-position,other,100%,100%,845
+--tw-gradient-via,other,#0000,#0000 | var(--color-token-border),839
+--tw-gradient-via-position,other,50%,50%,844
+--tw-gradient-via-stops,other,initial,"initial | var(--tw-gradient-position),var(--tw-gradient-from)var(--tw-gradient-from-position),var(--tw-gradient-via)var(--tw-gradient-via-position),var(--tw-gradient-to)var(--tw-gradient-to-position)",842
+--tw-grayscale,color,initial,initial,872
+--tw-hue-rotate,other,initial,initial,873
+--tw-inset-ring-color,color,initial,initial,862
+--tw-inset-ring-shadow,layout,0 0 #0000,0 0 #0000,863
+--tw-inset-shadow,layout,0 0 #0000,0 0 #0000,857
+--tw-inset-shadow-alpha,layout,100%,100%,859
+--tw-inset-shadow-color,color,initial,initial,858
+--tw-invert,other,initial,initial,874
+--tw-leading,typography,initial,initial | 1!important | calc(var(--spacing)*4) | calc(var(--spacing)*5) | calc(var(--spacing)*6) | 1.4 | 14px | 18px | 22px | var(--leading-normal) | var(--leading-relaxed) | var(--leading-tight),846
+--tw-mask-bottom,other,"linear-gradient(#fff,#fff)","linear-gradient(#fff,#fff) | linear-gradient(to bottom,var(--tw-mask-bottom-from-color)var(--tw-mask-bottom-from-position),var(--tw-mask-bottom-to-color)var(--tw-mask-bottom-to-position))",903
+--tw-mask-bottom-from-color,color,black,black | var(--color-black),907
+--tw-mask-bottom-from-position,other,0%,0%,905
+--tw-mask-bottom-to-color,color,transparent,transparent,908
+--tw-mask-bottom-to-position,other,100%,100%,906
+--tw-mask-conic,other,"linear-gradient(#fff,#fff)","linear-gradient(#fff,#fff)",900
+--tw-mask-left,other,"linear-gradient(#fff,#fff)","linear-gradient(#fff,#fff) | linear-gradient(to left,var(--tw-mask-left-from-color)var(--tw-mask-left-from-position),var(--tw-mask-left-to-color)var(--tw-mask-left-to-position))",901
+--tw-mask-left-from-color,color,black,black | var(--color-black),915
+--tw-mask-left-from-position,other,0%,0%,913
+--tw-mask-left-to-position,other,100%,100%,914
+--tw-mask-linear,other,"linear-gradient(#fff,#fff)","linear-gradient(#fff,#fff) | var(--tw-mask-left),var(--tw-mask-right),var(--tw-mask-bottom),var(--tw-mask-top)",898
+--tw-mask-radial,other,"linear-gradient(#fff,#fff)","linear-gradient(#fff,#fff)",899
+--tw-mask-right,other,"linear-gradient(#fff,#fff)","linear-gradient(#fff,#fff) | linear-gradient(to right,var(--tw-mask-right-from-color)var(--tw-mask-right-from-position),var(--tw-mask-right-to-color)var(--tw-mask-right-to-position))",902
+--tw-mask-right-from-color,color,black,black | var(--color-black),911
+--tw-mask-right-from-position,other,0%,0%,909
+--tw-mask-right-to-color,color,transparent,transparent,912
+--tw-mask-right-to-position,other,100%,100%,910
+--tw-mask-top,other,"linear-gradient(#fff,#fff)","linear-gradient(#fff,#fff)",904
+--tw-numeric-figure,other,initial,initial,851
+--tw-numeric-fraction,other,initial,initial,853
+--tw-numeric-spacing,layout,initial,initial | tabular-nums,852
+--tw-opacity,other,initial,initial,875
+--tw-ordinal,other,initial,initial | ordinal,849
+--tw-outline-style,other,solid,solid | none | none!important,868
+--tw-ring-color,color,initial,initial,860
+--tw-ring-inset,other,initial,initial,864
+--tw-ring-offset-color,color,#fff,#fff,866
+--tw-ring-offset-shadow,layout,0 0 #0000,0 0 #0000,867
+--tw-ring-offset-width,layout,0px,0px,865
+--tw-ring-shadow,layout,0 0 #0000,"0 0 #0000 | var(--tw-ring-inset,)0 0 0 calc(0px + var(--tw-ring-offset-width))var(--tw-ring-color,currentcolor)!important | var(--tw-ring-inset,)0 0 0 calc(1px + var(--tw-ring-offset-width))var(--tw-ring-color,currentcolor) | var(--tw-ring-inset,)0 0 0 calc(0px + var(--tw-ring-offset-width))var(--tw-ring-color,currentcolor) | var(--tw-ring-inset,)0 0 0 calc(.5px + var(--tw-ring-offset-width))var(--tw-ring-color,currentcolor) | var(--tw-ring-inset,)0 0 0 calc(2px + var(--tw-ring-offset-width))var(--tw-ring-color,currentcolor)",861
+--tw-rotate-x,other,initial,initial,828
+--tw-rotate-y,other,initial,initial,829
+--tw-rotate-z,other,initial,initial,830
+--tw-saturate,other,initial,initial,876
+--tw-scale-x,other,1,1 | 50% | 105% | -100%,825
+--tw-scale-y,other,1,1 | 50% | 105%,826
+--tw-scale-z,other,1,1 | 50% | 105%,827
+--tw-sepia,other,initial,initial,877
+--tw-shadow,layout,0 0 #0000,"0 0 #0000 | 0 0 #0000!important | 0 1px 3px 0 var(--tw-shadow-color,#0000001a),0 1px 2px -1px var(--tw-shadow-color,#0000001a) | 0px 16px 32px -8px var(--tw-shadow-color,#00000030) | -16px 0 32px var(--tw-shadow-color,#00000047) | 0px 8px 10px -6px var(--tw-shadow-color,#0000001a),0px 20px 25px -5px var(--tw-shadow-color,#0000001a) | 0px 8px 16px -4px var(--tw-shadow-color,#0000001f) | 0px 8px 32px var(--tw-shadow-color,#0000000f) | 0px 4px 8px -2px var(--tw-shadow-color,#0000001a) | 0px 2px 4px -1px var(--tw-shadow-color,#00000014) | 0px 1px 2px -1px var(--tw-shadow-color,#00000014) | 0px 4px 48px var(--tw-shadow-color,#00000014) | 0px 4px 48px var(--tw-shadow-color,#0003)",854
+--tw-shadow-alpha,layout,100%,100%,856
+--tw-shadow-color,color,initial,initial,855
+--tw-skew-x,other,initial,initial,831
+--tw-skew-y,other,initial,initial,832
+--tw-slashed-zero,other,initial,initial,850
+--tw-space-x-reverse,other,0,0,834
+--tw-space-y-reverse,other,0,0,833
+--tw-tracking,other,initial,initial | .2em | var(--tracking-normal) | var(--tracking-tight) | var(--tracking-wide),848
+--tw-translate-x,other,0,0 | calc(var(--spacing)*-1) | -50% | calc(var(--spacing-token-sidebar)*-1) | calc(var(--spacing)*0) | calc(var(--spacing)*1.5) | 50% | 2px | 13px | 14px | 3px,822
+--tw-translate-y,other,0,0 | -50% | calc(var(--spacing)*-2) | calc(var(--spacing)*-16) | -100% | -1px | calc(var(--spacing)*0) | -2px | 1px | 3px,823
+--tw-translate-z,other,0,0,824
+--vscode-actionBar-toggledBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7114
+--vscode-activityBar-activeBorder,color,var(--color-border-heavy),var(--color-border-heavy),7279
+--vscode-activityBar-background,color,var(--color-background-surface),var(--color-background-surface),7275
+--vscode-activityBar-border,color,var(--color-border),var(--color-border),7278
+--vscode-activityBar-dropBorder,color,var(--color-border),var(--color-border),7280
+--vscode-activityBar-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7276
+--vscode-activityBar-inactiveForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7277
+--vscode-activityBarBadge-background,color,var(--color-background-accent-active),var(--color-background-accent-active),7281
+--vscode-activityBarBadge-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7282
+--vscode-activityBarTop-activeBorder,color,var(--color-border-heavy),var(--color-border-heavy),7284
+--vscode-activityBarTop-dropBorder,color,var(--color-border),var(--color-border),7286
+--vscode-activityBarTop-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7283
+--vscode-activityBarTop-inactiveForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7285
+--vscode-activityErrorBadge-background,color,var(--color-background-danger-active),var(--color-background-danger-active),6876
+--vscode-activityErrorBadge-foreground,color,var(--color-text-error),var(--color-text-error),6875
+--vscode-activityWarningBadge-background,color,var(--color-background-status-warning),var(--color-background-status-warning),6874
+--vscode-activityWarningBadge-foreground,color,var(--color-text-warning),var(--color-text-warning),6873
+--vscode-badge-background,color,var(--color-background-button-secondary),var(--color-background-button-secondary),6871
+--vscode-badge-foreground,color,var(--color-text-foreground-secondary),var(--color-text-foreground-secondary),6872
+--vscode-banner-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7248
+--vscode-banner-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7249
+--vscode-banner-iconForeground,color,var(--color-icon-primary),var(--color-icon-primary),7250
+--vscode-breadcrumb-activeSelectionForeground,color,var(--color-text-foreground),var(--color-text-foreground),6936
+--vscode-breadcrumb-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),6934
+--vscode-breadcrumb-focusForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),6935
+--vscode-breadcrumb-foreground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),6933
+--vscode-breadcrumbPicker-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),6937
+--vscode-button-background,color,var(--color-background-button-primary),var(--color-background-button-primary),6990
+--vscode-button-border,color,var(--color-border),var(--color-border),6992
+--vscode-button-foreground,color,var(--color-text-button-primary),var(--color-text-button-primary),6988
+--vscode-button-hoverBackground,color,var(--color-background-button-primary-hover),var(--color-background-button-primary-hover),6991
+--vscode-button-secondaryBackground,color,var(--color-background-button-secondary),var(--color-background-button-secondary),6994
+--vscode-button-secondaryForeground,color,var(--color-text-button-secondary),var(--color-text-button-secondary),6993
+--vscode-button-secondaryHoverBackground,color,var(--color-background-button-secondary-hover),var(--color-background-button-secondary-hover),6995
+--vscode-button-separator,color,var(--color-border-light),var(--color-border-light),6989
+--vscode-chart-axis,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),6883
+--vscode-chart-guide,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),6884
+--vscode-chart-line,color,var(--color-text-foreground),var(--color-text-foreground),6882
+--vscode-charts-blue,color,var(--color-accent-blue),var(--color-accent-blue),6965
+--vscode-charts-foreground,color,var(--color-text-foreground),var(--color-text-foreground),6962
+--vscode-charts-green,color,var(--color-accent-green),var(--color-accent-green),6968
+--vscode-charts-lines,color,var(--color-text-foreground),var(--color-text-foreground),6963
+--vscode-charts-orange,color,var(--color-accent-orange),var(--color-accent-orange),6967
+--vscode-charts-purple,color,var(--color-accent-purple),var(--color-accent-purple),6969
+--vscode-charts-red,color,var(--color-accent-red),var(--color-accent-red),6964
+--vscode-charts-yellow,color,var(--color-accent-yellow),var(--color-accent-yellow),6966
+--vscode-chat-avatarBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7357
+--vscode-chat-avatarForeground,color,var(--color-text-foreground),var(--color-text-foreground),7358
+--vscode-chat-editedFileForeground,color,var(--color-text-foreground),var(--color-text-foreground),7359
+--vscode-chat-editor-font-size,color,var(--vscode-editor-font-size),var(--vscode-editor-font-size),7598
+--vscode-chat-font-size,color,var(--vscode-font-size),var(--vscode-font-size),7597
+--vscode-chat-requestBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7354
+--vscode-chat-requestBorder,color,var(--color-border),var(--color-border),7353
+--vscode-chat-slashCommandBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7355
+--vscode-chat-slashCommandForeground,color,var(--color-text-foreground),var(--color-text-foreground),7356
+--vscode-checkbox-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7001
+--vscode-checkbox-border,color,var(--color-border),var(--color-border),7004
+--vscode-checkbox-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7003
+--vscode-checkbox-selectBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7002
+--vscode-checkbox-selectBorder,color,var(--color-border),var(--color-border),7005
+--vscode-commandCenter-activeBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),7322
+--vscode-commandCenter-activeBorder,color,var(--color-border-heavy),var(--color-border-heavy),7324
+--vscode-commandCenter-activeForeground,color,var(--color-text-foreground),var(--color-text-foreground),7319
+--vscode-commandCenter-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7321
+--vscode-commandCenter-border,color,var(--color-border),var(--color-border),7323
+--vscode-commandCenter-debuggingBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7509
+--vscode-commandCenter-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7318
+--vscode-commandCenter-inactiveBorder,color,var(--color-border-heavy),var(--color-border-heavy),7325
+--vscode-commandCenter-inactiveForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7320
+--vscode-commentsView-resolvedIcon,color,var(--color-icon-success),var(--color-icon-success),7401
+--vscode-commentsView-unresolvedIcon,color,var(--color-icon-success),var(--color-icon-success),7402
+--vscode-debugConsole-errorForeground,color,var(--color-text-error),var(--color-text-error),7524
+--vscode-debugConsole-infoForeground,color,var(--color-text-accent),var(--color-text-accent),7522
+--vscode-debugConsole-sourceForeground,color,var(--color-text-foreground),var(--color-text-foreground),7525
+--vscode-debugConsole-warningForeground,color,var(--color-text-warning),var(--color-text-warning),7523
+--vscode-debugConsoleInputIcon-foreground,color,var(--color-icon-primary),var(--color-icon-primary),7526
+--vscode-debugExceptionWidget-background,color,var(--color-background-status-error),var(--color-background-status-error),7503
+--vscode-debugExceptionWidget-border,color,var(--color-border-error),var(--color-border-error),7502
+--vscode-debugIcon-breakpointCurrentStackframeForeground,color,var(--color-icon-error),var(--color-icon-error),7462
+--vscode-debugIcon-breakpointDisabledForeground,color,var(--color-icon-error),var(--color-icon-error),7460
+--vscode-debugIcon-breakpointForeground,color,var(--color-icon-error),var(--color-icon-error),7459
+--vscode-debugIcon-breakpointStackframeForeground,color,var(--color-icon-error),var(--color-icon-error),7463
+--vscode-debugIcon-breakpointUnverifiedForeground,color,var(--color-icon-error),var(--color-icon-error),7461
+--vscode-debugIcon-continueForeground,color,var(--color-icon-primary),var(--color-icon-primary),7534
+--vscode-debugIcon-disconnectForeground,color,var(--color-icon-primary),var(--color-icon-primary),7529
+--vscode-debugIcon-pauseForeground,color,var(--color-icon-primary),var(--color-icon-primary),7527
+--vscode-debugIcon-restartForeground,color,var(--color-icon-primary),var(--color-icon-primary),7530
+--vscode-debugIcon-startForeground,color,var(--color-icon-primary),var(--color-icon-primary),7439
+--vscode-debugIcon-stepBackForeground,color,var(--color-icon-primary),var(--color-icon-primary),7535
+--vscode-debugIcon-stepIntoForeground,color,var(--color-icon-primary),var(--color-icon-primary),7532
+--vscode-debugIcon-stepOutForeground,color,var(--color-icon-primary),var(--color-icon-primary),7533
+--vscode-debugIcon-stepOverForeground,color,var(--color-icon-primary),var(--color-icon-primary),7531
+--vscode-debugIcon-stopForeground,color,var(--color-icon-primary),var(--color-icon-primary),7528
+--vscode-debugTokenExpression-boolean,color,var(--color-accent-blue),var(--color-accent-blue),7514
+--vscode-debugTokenExpression-error,color,var(--color-text-error),var(--color-text-error),7516
+--vscode-debugTokenExpression-name,color,var(--color-accent-purple),var(--color-accent-purple),7510
+--vscode-debugTokenExpression-number,color,var(--color-accent-green),var(--color-accent-green),7515
+--vscode-debugTokenExpression-string,color,var(--color-accent-red),var(--color-accent-red),7513
+--vscode-debugTokenExpression-type,color,var(--color-accent-blue),var(--color-accent-blue),7511
+--vscode-debugTokenExpression-value,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7512
+--vscode-debugToolBar-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7438
+--vscode-debugView-exceptionLabelBackground,color,var(--color-background-status-error),var(--color-background-status-error),7518
+--vscode-debugView-exceptionLabelForeground,color,var(--color-text-error),var(--color-text-error),7517
+--vscode-debugView-stateLabelBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7520
+--vscode-debugView-stateLabelForeground,color,var(--color-text-foreground),var(--color-text-foreground),7519
+--vscode-debugView-valueChangedHighlight,color,var(--color-text-accent),var(--color-text-accent),7521
+--vscode-descriptionForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),6859
+--vscode-diffEditor-diagonalFill,color,var(--color-background-button-tertiary-active),var(--color-background-button-tertiary-active),6925
+--vscode-diffEditor-insertedLineBackground,color,var(--color-editor-added),var(--color-editor-added),6923
+--vscode-diffEditor-insertedTextBackground,color,var(--color-editor-added),var(--color-editor-added),6921
+--vscode-diffEditor-removedLineBackground,color,var(--color-editor-deleted),var(--color-editor-deleted),6924
+--vscode-diffEditor-removedTextBackground,color,var(--color-editor-deleted),var(--color-editor-deleted),6922
+--vscode-diffEditor-unchangedCodeBackground,color,transparent,transparent,6928
+--vscode-diffEditor-unchangedRegionBackground,color,transparent,transparent,6926
+--vscode-diffEditor-unchangedRegionForeground,color,transparent,transparent,6927
+--vscode-diffEditor-unchangedRegionShadow,color,var(--color-border-light),var(--color-border-light),7112
+--vscode-disabledForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),6857
+--vscode-dropdown-background,color,var(--color-background-elevated-primary-opaque),var(--color-background-elevated-primary-opaque),6984
+--vscode-dropdown-border,color,var(--color-border),var(--color-border),6987
+--vscode-dropdown-foreground,color,var(--color-text-foreground),var(--color-text-foreground),6986
+--vscode-dropdown-listBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),6985
+--vscode-editor-background,color,var(--color-background-elevated-secondary-opaque),var(--color-background-elevated-secondary-opaque),6885
+--vscode-editor-compositionBorder,color,var(--color-border),var(--color-border),6901
+--vscode-editor-findMatchBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),6902
+--vscode-editor-findMatchHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),6903
+--vscode-editor-findRangeHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),6904
+--vscode-editor-focusedStackFrameHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7465
+--vscode-editor-foldBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7162
+--vscode-editor-foldPlaceholderForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7163
+--vscode-editor-font-family,color,inherit,"inherit | ui-monospace,""SFMono-Regular"",""SF Mono"",Menlo,Consolas,""Liberation Mono"",monospace",6853
+--vscode-editor-font-size,color,var(--text-sm),var(--text-sm),7596
+--vscode-editor-font-weight,color,normal,normal,6854
+--vscode-editor-foreground,color,var(--color-text-foreground),var(--color-text-foreground),6886
+--vscode-editor-hoverHighlightBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),6905
+--vscode-editor-inactiveSelectionBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),6899
+--vscode-editor-inlineValuesBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7505
+--vscode-editor-inlineValuesForeground,color,var(--color-text-foreground),var(--color-text-foreground),7504
+--vscode-editor-lineHighlightBorder,color,var(--color-border-light),var(--color-border-light),7054
+--vscode-editor-linkedEditingBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7385
+--vscode-editor-rangeHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7055
+--vscode-editor-selectionBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),6898
+--vscode-editor-selectionHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),6900
+--vscode-editor-snippetFinalTabstopHighlightBorder,color,var(--color-border-light),var(--color-border-light),6920
+--vscode-editor-snippetTabstopHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),6919
+--vscode-editor-stackFrameHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7464
+--vscode-editor-symbolHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7056
+--vscode-editor-wordHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7196
+--vscode-editor-wordHighlightStrongBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7197
+--vscode-editor-wordHighlightTextBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7198
+--vscode-editorActionList-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7034
+--vscode-editorActionList-focusBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7037
+--vscode-editorActionList-focusForeground,color,var(--color-text-foreground),var(--color-text-foreground),7036
+--vscode-editorActionList-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7035
+--vscode-editorActiveLineNumber-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7076
+--vscode-editorBracketHighlight-foreground1,color,var(--color-text-foreground),var(--color-text-foreground),7090
+--vscode-editorBracketHighlight-foreground2,color,var(--color-text-foreground),var(--color-text-foreground),7091
+--vscode-editorBracketHighlight-foreground3,color,var(--color-text-foreground),var(--color-text-foreground),7092
+--vscode-editorBracketHighlight-foreground4,color,var(--color-text-foreground),var(--color-text-foreground),7093
+--vscode-editorBracketHighlight-foreground5,color,var(--color-text-foreground),var(--color-text-foreground),7094
+--vscode-editorBracketHighlight-foreground6,color,var(--color-text-foreground),var(--color-text-foreground),7095
+--vscode-editorBracketMatch-background,color,var(--color-background-accent-hover),var(--color-background-accent-hover),7080
+--vscode-editorBracketMatch-border,color,var(--color-border),var(--color-border),7081
+--vscode-editorBracketPairGuide-activeBackground1,color,var(--color-background-accent),var(--color-background-accent),7103
+--vscode-editorBracketPairGuide-activeBackground2,color,var(--color-background-accent),var(--color-background-accent),7104
+--vscode-editorBracketPairGuide-activeBackground3,color,var(--color-background-accent),var(--color-background-accent),7105
+--vscode-editorBracketPairGuide-activeBackground4,color,var(--color-background-accent),var(--color-background-accent),7106
+--vscode-editorBracketPairGuide-activeBackground5,color,var(--color-background-accent),var(--color-background-accent),7107
+--vscode-editorBracketPairGuide-activeBackground6,color,var(--color-background-accent),var(--color-background-accent),7108
+--vscode-editorBracketPairGuide-background1,color,var(--color-background-accent),var(--color-background-accent),7097
+--vscode-editorBracketPairGuide-background2,color,var(--color-background-accent),var(--color-background-accent),7098
+--vscode-editorBracketPairGuide-background3,color,var(--color-background-accent),var(--color-background-accent),7099
+--vscode-editorBracketPairGuide-background4,color,var(--color-background-accent),var(--color-background-accent),7100
+--vscode-editorBracketPairGuide-background5,color,var(--color-background-accent),var(--color-background-accent),7101
+--vscode-editorBracketPairGuide-background6,color,var(--color-background-accent),var(--color-background-accent),7102
+--vscode-editorCodeLens-foreground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7079
+--vscode-editorCommentsWidget-rangeActiveBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7407
+--vscode-editorCommentsWidget-rangeBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7406
+--vscode-editorCommentsWidget-replyInputBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7403
+--vscode-editorCommentsWidget-resolvedBorder,color,var(--color-border),var(--color-border),7404
+--vscode-editorCommentsWidget-unresolvedBorder,color,var(--color-border),var(--color-border),7405
+--vscode-editorCursor-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7057
+--vscode-editorError-foreground,color,var(--color-text-error),var(--color-text-error),6893
+--vscode-editorGhostText-foreground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7085
+--vscode-editorGroup-border,color,var(--color-border),var(--color-border),7230
+--vscode-editorGroup-dropBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7231
+--vscode-editorGroup-dropIntoPromptBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7233
+--vscode-editorGroup-dropIntoPromptForeground,color,var(--color-text-foreground),var(--color-text-foreground),7232
+--vscode-editorGroupHeader-noTabsBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7229
+--vscode-editorGroupHeader-tabsBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7227
+--vscode-editorGroupHeader-tabsBorder,color,var(--color-border),var(--color-border),7228
+--vscode-editorGutter-addedBackground,color,var(--color-background-status-success),var(--color-background-status-success),7345
+--vscode-editorGutter-background,color,var(--color-background-surface),var(--color-background-surface),7083
+--vscode-editorGutter-commentGlyphForeground,color,var(--color-text-foreground),var(--color-text-foreground),7411
+--vscode-editorGutter-commentRangeForeground,color,var(--color-text-foreground),var(--color-text-foreground),7408
+--vscode-editorGutter-commentUnresolvedGlyphForeground,color,var(--color-text-success),var(--color-text-success),7412
+--vscode-editorGutter-deletedBackground,color,var(--color-background-status-error),var(--color-background-status-error),7346
+--vscode-editorGutter-foldingControlForeground,color,var(--color-text-foreground),var(--color-text-foreground),7164
+--vscode-editorGutter-modifiedBackground,color,var(--color-background-status-warning),var(--color-background-status-warning),7344
+--vscode-editorHint-foreground,color,var(--color-text-accent),var(--color-text-accent),6896
+--vscode-editorHoverWidget-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),6906
+--vscode-editorHoverWidget-border,color,var(--color-border),var(--color-border),6908
+--vscode-editorHoverWidget-foreground,color,var(--color-text-foreground),var(--color-text-foreground),6907
+--vscode-editorHoverWidget-highlightForeground,color,var(--color-text-foreground),var(--color-text-foreground),7386
+--vscode-editorHoverWidget-statusBarBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),6909
+--vscode-editorIndentGuide-activeBackground,color,var(--color-background-accent),var(--color-background-accent),7063
+--vscode-editorIndentGuide-activeBackground1,color,var(--color-background-accent),var(--color-background-accent),7070
+--vscode-editorIndentGuide-activeBackground2,color,var(--color-background-accent),var(--color-background-accent),7071
+--vscode-editorIndentGuide-activeBackground3,color,var(--color-background-accent),var(--color-background-accent),7072
+--vscode-editorIndentGuide-activeBackground4,color,var(--color-background-accent),var(--color-background-accent),7073
+--vscode-editorIndentGuide-activeBackground5,color,var(--color-background-accent),var(--color-background-accent),7074
+--vscode-editorIndentGuide-activeBackground6,color,var(--color-background-accent),var(--color-background-accent),7075
+--vscode-editorIndentGuide-background,color,var(--color-background-accent),var(--color-background-accent),7062
+--vscode-editorIndentGuide-background1,color,var(--color-background-accent),var(--color-background-accent),7064
+--vscode-editorIndentGuide-background2,color,var(--color-background-accent),var(--color-background-accent),7065
+--vscode-editorIndentGuide-background3,color,var(--color-background-accent),var(--color-background-accent),7066
+--vscode-editorIndentGuide-background4,color,var(--color-background-accent),var(--color-background-accent),7067
+--vscode-editorIndentGuide-background5,color,var(--color-background-accent),var(--color-background-accent),7068
+--vscode-editorIndentGuide-background6,color,var(--color-background-accent),var(--color-background-accent),7069
+--vscode-editorInfo-foreground,color,var(--color-text-accent),var(--color-text-accent),6895
+--vscode-editorInlayHint-background,color,var(--color-background-accent),var(--color-background-accent),6911
+--vscode-editorInlayHint-foreground,color,var(--color-text-accent),var(--color-text-accent),6910
+--vscode-editorInlayHint-parameterBackground,color,var(--color-background-accent),var(--color-background-accent),6915
+--vscode-editorInlayHint-parameterForeground,color,var(--color-text-accent),var(--color-text-accent),6914
+--vscode-editorInlayHint-typeBackground,color,var(--color-background-accent),var(--color-background-accent),6913
+--vscode-editorInlayHint-typeForeground,color,var(--color-text-accent),var(--color-text-accent),6912
+--vscode-editorLightBulb-foreground,color,var(--color-text-accent),var(--color-text-accent),6916
+--vscode-editorLightBulbAi-foreground,color,var(--color-text-accent),var(--color-text-accent),6918
+--vscode-editorLightBulbAutoFix-foreground,color,var(--color-text-accent),var(--color-text-accent),6917
+--vscode-editorLineNumber-activeForeground,color,var(--color-text-foreground),var(--color-text-foreground),7077
+--vscode-editorLineNumber-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7061
+--vscode-editorLink-activeForeground,color,var(--color-text-accent),var(--color-text-accent),6897
+--vscode-editorMarkerNavigation-background,color,var(--color-background-accent-active),var(--color-background-accent-active),7384
+--vscode-editorMarkerNavigationError-background,color,var(--color-background-status-error),var(--color-background-status-error),7378
+--vscode-editorMarkerNavigationError-headerBackground,color,var(--color-background-status-error),var(--color-background-status-error),7379
+--vscode-editorMarkerNavigationInfo-background,color,var(--color-background-accent),var(--color-background-accent),7382
+--vscode-editorMarkerNavigationInfo-headerBackground,color,var(--color-background-accent),var(--color-background-accent),7383
+--vscode-editorMarkerNavigationWarning-background,color,var(--color-background-status-warning),var(--color-background-status-warning),7380
+--vscode-editorMarkerNavigationWarning-headerBackground,color,var(--color-background-status-warning),var(--color-background-status-warning),7381
+--vscode-editorOverviewRuler-addedForeground,color,var(--color-text-success),var(--color-text-success),7351
+--vscode-editorOverviewRuler-border,color,var(--color-border),var(--color-border),7082
+--vscode-editorOverviewRuler-bracketMatchForeground,color,var(--color-text-foreground),var(--color-text-foreground),7113
+--vscode-editorOverviewRuler-commentForeground,color,var(--color-text-foreground),var(--color-text-foreground),7409
+--vscode-editorOverviewRuler-commentUnresolvedForeground,color,var(--color-text-success),var(--color-text-success),7410
+--vscode-editorOverviewRuler-commonContentForeground,color,var(--color-text-foreground),var(--color-text-foreground),6946
+--vscode-editorOverviewRuler-currentContentForeground,color,var(--color-text-foreground),var(--color-text-foreground),6944
+--vscode-editorOverviewRuler-deletedForeground,color,var(--color-text-foreground),var(--color-text-foreground),7352
+--vscode-editorOverviewRuler-errorForeground,color,var(--color-text-error),var(--color-text-error),7087
+--vscode-editorOverviewRuler-findMatchForeground,color,var(--color-text-foreground),var(--color-text-foreground),6947
+--vscode-editorOverviewRuler-incomingContentForeground,color,var(--color-text-foreground),var(--color-text-foreground),6945
+--vscode-editorOverviewRuler-infoForeground,color,var(--color-text-accent),var(--color-text-accent),7089
+--vscode-editorOverviewRuler-inlineChatInserted,color,var(--color-editor-added),var(--color-editor-added),7193
+--vscode-editorOverviewRuler-inlineChatRemoved,color,var(--color-editor-deleted),var(--color-editor-deleted),7195
+--vscode-editorOverviewRuler-modifiedForeground,color,var(--color-text-foreground),var(--color-text-foreground),7350
+--vscode-editorOverviewRuler-rangeHighlightForeground,color,var(--color-text-foreground),var(--color-text-foreground),7086
+--vscode-editorOverviewRuler-selectionHighlightForeground,color,var(--color-text-foreground),var(--color-text-foreground),6948
+--vscode-editorOverviewRuler-warningForeground,color,var(--color-text-warning),var(--color-text-warning),7088
+--vscode-editorOverviewRuler-wordHighlightForeground,color,var(--color-text-foreground),var(--color-text-foreground),7199
+--vscode-editorOverviewRuler-wordHighlightStrongForeground,color,var(--color-text-foreground),var(--color-text-foreground),7200
+--vscode-editorOverviewRuler-wordHighlightTextForeground,color,var(--color-text-foreground),var(--color-text-foreground),7201
+--vscode-editorPane-background,color,var(--color-background-surface),var(--color-background-surface),7226
+--vscode-editorRuler-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7078
+--vscode-editorStickyScroll-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),6887
+--vscode-editorStickyScroll-shadow,color,var(--color-border-light),var(--color-border-light),6889
+--vscode-editorStickyScrollHover-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),6888
+--vscode-editorSuggestWidget-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7165
+--vscode-editorSuggestWidget-border,color,var(--color-border),var(--color-border),7166
+--vscode-editorSuggestWidget-focusHighlightForeground,color,var(--color-text-foreground),var(--color-text-foreground),7172
+--vscode-editorSuggestWidget-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7167
+--vscode-editorSuggestWidget-highlightForeground,color,var(--color-text-foreground),var(--color-text-foreground),7171
+--vscode-editorSuggestWidget-selectedBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7170
+--vscode-editorSuggestWidget-selectedForeground,color,var(--color-text-foreground),var(--color-text-foreground),7168
+--vscode-editorSuggestWidget-selectedIconForeground,color,var(--color-icon-primary),var(--color-icon-primary),7169
+--vscode-editorSuggestWidgetStatus-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7173
+--vscode-editorUnicodeHighlight-border,color,var(--color-border-light),var(--color-border-light),7109
+--vscode-editorUnnecessaryCode-opacity,color,var(--color-text-foreground),var(--color-text-foreground),7084
+--vscode-editorWarning-foreground,color,var(--color-text-warning),var(--color-text-warning),6894
+--vscode-editorWhitespace-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7060
+--vscode-editorWidget-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),6890
+--vscode-editorWidget-border,color,var(--color-border),var(--color-border),6892
+--vscode-editorWidget-foreground,color,var(--color-text-foreground),var(--color-text-foreground),6891
+--vscode-errorForeground,color,var(--color-text-error),var(--color-text-error),6858
+--vscode-extensionBadge-remoteBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7297
+--vscode-extensionBadge-remoteForeground,color,var(--color-text-foreground),var(--color-text-foreground),7298
+--vscode-extensionButton-background,color,var(--color-background-accent-active),var(--color-background-accent-active),7337
+--vscode-extensionButton-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7338
+--vscode-extensionButton-hoverBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),7339
+--vscode-extensionButton-prominentBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7341
+--vscode-extensionButton-prominentForeground,color,var(--color-text-foreground),var(--color-text-foreground),7342
+--vscode-extensionButton-prominentHoverBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),7343
+--vscode-extensionButton-separator,color,var(--color-border-light),var(--color-border-light),7340
+--vscode-extensionIcon-preReleaseForeground,color,var(--color-icon-primary),var(--color-icon-primary),7551
+--vscode-extensionIcon-sponsorForeground,color,var(--color-icon-primary),var(--color-icon-primary),7552
+--vscode-extensionIcon-starForeground,color,var(--color-icon-primary),var(--color-icon-primary),7549
+--vscode-extensionIcon-verifiedForeground,color,var(--color-icon-primary),var(--color-icon-primary),7550
+--vscode-focusBorder,color,var(--color-border-focus),var(--color-border-focus),6861
+--vscode-font-family,color,inherit,inherit,6851
+--vscode-font-size,color,var(--text-base),var(--text-base),7595
+--vscode-font-weight,color,normal,normal,6852
+--vscode-foreground,color,var(--color-text-foreground),var(--color-text-foreground),6856
+--vscode-gitDecoration-addedResourceForeground,color,var(--color-decoration-added),var(--color-decoration-added),7573
+--vscode-gitDecoration-conflictingResourceForeground,color,var(--color-decoration-unchanged),var(--color-decoration-unchanged),7581
+--vscode-gitDecoration-deletedResourceForeground,color,var(--color-decoration-deleted),var(--color-decoration-deleted),7575
+--vscode-gitDecoration-ignoredResourceForeground,color,var(--color-decoration-modified),var(--color-decoration-modified),7578
+--vscode-gitDecoration-modifiedResourceForeground,color,var(--color-decoration-modified),var(--color-decoration-modified),7574
+--vscode-gitDecoration-renamedResourceForeground,color,var(--color-decoration-modified),var(--color-decoration-modified),7576
+--vscode-gitDecoration-stageDeletedResourceForeground,color,var(--color-decoration-modified),var(--color-decoration-modified),7580
+--vscode-gitDecoration-stageModifiedResourceForeground,color,var(--color-decoration-modified),var(--color-decoration-modified),7579
+--vscode-gitDecoration-submoduleResourceForeground,color,var(--color-decoration-modified),var(--color-decoration-modified),7582
+--vscode-gitDecoration-untrackedResourceForeground,color,var(--color-decoration-added),var(--color-decoration-added),7577
+--vscode-icon-foreground,color,var(--color-icon-primary),var(--color-icon-primary),6860
+--vscode-inlineChat-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7185
+--vscode-inlineChat-border,color,var(--color-border),var(--color-border),7186
+--vscode-inlineChat-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7184
+--vscode-inlineChat-shadow,color,var(--color-border-light),var(--color-border-light),7187
+--vscode-inlineChatDiff-inserted,color,var(--color-text-success),var(--color-text-success),7192
+--vscode-inlineChatDiff-removed,color,var(--color-text-error),var(--color-text-error),7194
+--vscode-inlineChatInput-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7191
+--vscode-inlineChatInput-border,color,var(--color-border),var(--color-border),7188
+--vscode-inlineChatInput-focusBorder,color,var(--color-border-focus),var(--color-border-focus),7189
+--vscode-inlineChatInput-placeholderForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7190
+--vscode-inlineEdit-border,color,var(--color-border),var(--color-border),7183
+--vscode-inlineEdit-modifiedBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7178
+--vscode-inlineEdit-modifiedChangedLineBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7181
+--vscode-inlineEdit-modifiedChangedTextBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7182
+--vscode-inlineEdit-originalBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7177
+--vscode-inlineEdit-originalChangedLineBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7179
+--vscode-inlineEdit-originalChangedTextBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7180
+--vscode-input-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),6970
+--vscode-input-border,color,var(--color-border),var(--color-border),6972
+--vscode-input-foreground,color,var(--color-text-foreground),var(--color-text-foreground),6971
+--vscode-input-placeholderForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),6977
+--vscode-inputOption-activeBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),6975
+--vscode-inputOption-activeBorder,color,var(--color-border-heavy),var(--color-border-heavy),6973
+--vscode-inputOption-activeForeground,color,var(--color-text-foreground),var(--color-text-foreground),6976
+--vscode-inputOption-hoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),6974
+--vscode-inputValidation-errorBackground,color,var(--color-background-status-error),var(--color-background-status-error),6982
+--vscode-inputValidation-errorBorder,color,var(--color-border-error),var(--color-border-error),6983
+--vscode-inputValidation-infoBackground,color,var(--color-background-accent),var(--color-background-accent),6978
+--vscode-inputValidation-infoBorder,color,var(--color-border-focus),var(--color-border-focus),6979
+--vscode-inputValidation-warningBackground,color,var(--color-background-status-warning),var(--color-background-status-warning),6980
+--vscode-inputValidation-warningBorder,color,var(--color-border-warning),var(--color-border-warning),6981
+--vscode-interactive-activeCodeBorder,color,var(--color-border-heavy),var(--color-border-heavy),7469
+--vscode-interactive-inactiveCodeBorder,color,var(--color-border-heavy),var(--color-border-heavy),7470
+--vscode-keybindingLabel-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7006
+--vscode-keybindingLabel-border,color,var(--color-border),var(--color-border),7008
+--vscode-keybindingLabel-bottomBorder,color,var(--color-border),var(--color-border),7009
+--vscode-keybindingLabel-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7007
+--vscode-keybindingTable-headerBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7436
+--vscode-keybindingTable-rowsBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7437
+--vscode-list-activeSelectionBackground,color,var(--color-background-button-secondary),var(--color-background-button-secondary),7012
+--vscode-list-activeSelectionForeground,color,var(--color-text-foreground),var(--color-text-foreground),7013
+--vscode-list-activeSelectionIconForeground,color,var(--color-icon-primary),var(--color-icon-primary),7014
+--vscode-list-deemphasizedForeground,color,var(--color-text-foreground),var(--color-text-foreground),7029
+--vscode-list-dropBackground,color,var(--color-background-button-secondary-active),var(--color-background-button-secondary-active),7017
+--vscode-list-dropBetweenBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7018
+--vscode-list-errorForeground,color,var(--color-text-error),var(--color-text-error),7022
+--vscode-list-filterMatchBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),7028
+--vscode-list-focusAndSelectionOutline,color,var(--color-border-focus),var(--color-border-focus),7011
+--vscode-list-focusHighlightForeground,color,var(--color-text-foreground),var(--color-text-foreground),7020
+--vscode-list-focusOutline,color,var(--color-border-focus),var(--color-border-focus),7010
+--vscode-list-highlightForeground,color,var(--color-text-foreground),var(--color-text-foreground),7019
+--vscode-list-hoverBackground,color,var(--color-background-button-secondary-hover),var(--color-background-button-secondary-hover),7016
+--vscode-list-inactiveSelectionBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7015
+--vscode-list-invalidItemForeground,color,var(--color-text-error),var(--color-text-error),7021
+--vscode-list-warningForeground,color,var(--color-text-warning),var(--color-text-warning),7023
+--vscode-listFilterWidget-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7024
+--vscode-listFilterWidget-noMatchesOutline,color,var(--color-border),var(--color-border),7026
+--vscode-listFilterWidget-outline,color,var(--color-border),var(--color-border),7025
+--vscode-listFilterWidget-shadow,color,var(--color-border-light),var(--color-border-light),7027
+--vscode-menu-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7040
+--vscode-menu-border,color,var(--color-border),var(--color-border),7038
+--vscode-menu-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7039
+--vscode-menu-selectionBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7042
+--vscode-menu-selectionForeground,color,var(--color-text-button-primary),var(--color-text-button-primary),7041
+--vscode-menu-separatorBackground,color,var(--color-border),var(--color-border),7043
+--vscode-menubar-selectionBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7317
+--vscode-menubar-selectionForeground,color,var(--color-text-foreground),var(--color-text-foreground),7316
+--vscode-merge-commonContentBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),6943
+--vscode-merge-commonHeaderBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),6942
+--vscode-merge-currentContentBackground,color,var(--color-background-status-success),var(--color-background-status-success),6939
+--vscode-merge-currentHeaderBackground,color,var(--color-background-status-success),var(--color-background-status-success),6938
+--vscode-merge-incomingContentBackground,color,var(--color-background-accent),var(--color-background-accent),6941
+--vscode-merge-incomingHeaderBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),6940
+--vscode-minimap-errorHighlight,color,var(--color-text-accent),var(--color-text-accent),6957
+--vscode-minimap-findMatchHighlight,color,var(--color-text-accent),var(--color-text-accent),6952
+--vscode-minimap-foregroundOpacity,color,var(--color-text-foreground),var(--color-text-foreground),6958
+--vscode-minimap-infoHighlight,color,var(--color-text-accent),var(--color-text-accent),6955
+--vscode-minimap-selectionHighlight,color,var(--color-text-accent),var(--color-text-accent),6954
+--vscode-minimap-selectionOccurrenceHighlight,color,var(--color-text-accent),var(--color-text-accent),6953
+--vscode-minimap-warningHighlight,color,var(--color-text-accent),var(--color-text-accent),6956
+--vscode-minimapGutter-addedBackground,color,var(--color-background-status-success),var(--color-background-status-success),7348
+--vscode-minimapGutter-deletedBackground,color,var(--color-background-status-error),var(--color-background-status-error),7349
+--vscode-minimapGutter-modifiedBackground,color,var(--color-background-status-warning),var(--color-background-status-warning),7347
+--vscode-minimapSlider-activeBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),6961
+--vscode-minimapSlider-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),6959
+--vscode-minimapSlider-hoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),6960
+--vscode-multiDiffEditor-background,color,var(--color-background-surface),var(--color-background-surface),7467
+--vscode-multiDiffEditor-border,color,var(--color-border),var(--color-border),7468
+--vscode-multiDiffEditor-headerBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7466
+--vscode-notebook-cellBorderColor,color,var(--color-border),var(--color-border),7440
+--vscode-notebook-cellEditorBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7457
+--vscode-notebook-cellInsertionIndicator,color,var(--color-accent-blue),var(--color-accent-blue),7452
+--vscode-notebook-cellStatusBarItemHoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7451
+--vscode-notebook-cellToolbarSeparator,color,var(--color-border-light),var(--color-border-light),7446
+--vscode-notebook-editorBackground,color,var(--color-background-surface),var(--color-background-surface),7458
+--vscode-notebook-focusedCellBorder,color,var(--color-border-focus),var(--color-border-focus),7449
+--vscode-notebook-focusedEditorBorder,color,var(--color-border-focus),var(--color-border-focus),7441
+--vscode-notebook-inactiveFocusedCellBorder,color,var(--color-border-focus),var(--color-border-focus),7450
+--vscode-notebook-selectedCellBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7447
+--vscode-notebook-selectedCellBorder,color,var(--color-border),var(--color-border),7448
+--vscode-notebook-symbolHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7456
+--vscode-notebookEditorOverviewRuler-runningCellForeground,color,var(--color-text-foreground),var(--color-text-foreground),7443
+--vscode-notebookScrollbarSlider-activeBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7455
+--vscode-notebookScrollbarSlider-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7453
+--vscode-notebookScrollbarSlider-hoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7454
+--vscode-notebookStatusErrorIcon-foreground,color,var(--color-icon-error),var(--color-icon-error),7444
+--vscode-notebookStatusRunningIcon-foreground,color,var(--color-icon-primary),var(--color-icon-primary),7445
+--vscode-notebookStatusSuccessIcon-foreground,color,var(--color-icon-success),var(--color-icon-success),7442
+--vscode-notificationCenter-border,color,var(--color-border),var(--color-border),7326
+--vscode-notificationCenterHeader-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7332
+--vscode-notificationCenterHeader-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7331
+--vscode-notificationLink-foreground,color,var(--color-text-accent),var(--color-text-accent),7330
+--vscode-notifications-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7329
+--vscode-notifications-border,color,var(--color-border),var(--color-border),7333
+--vscode-notifications-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7328
+--vscode-notificationsErrorIcon-foreground,color,var(--color-icon-error),var(--color-icon-error),7334
+--vscode-notificationsInfoIcon-foreground,color,var(--color-icon-accent),var(--color-icon-accent),7336
+--vscode-notificationsWarningIcon-foreground,color,var(--color-icon-warning),var(--color-icon-warning),7335
+--vscode-notificationToast-border,color,var(--color-border),var(--color-border),7327
+--vscode-panel-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7236
+--vscode-panel-border,color,var(--color-border),var(--color-border),7237
+--vscode-panel-dropBorder,color,var(--color-border),var(--color-border),7242
+--vscode-panelInput-border,color,var(--color-border),var(--color-border),7241
+--vscode-panelSection-border,color,var(--color-border),var(--color-border),7245
+--vscode-panelSection-dropBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7243
+--vscode-panelSectionHeader-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7244
+--vscode-panelStickyScroll-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7246
+--vscode-panelStickyScroll-shadow,color,var(--color-border-light),var(--color-border-light),7247
+--vscode-panelTitle-activeBorder,color,var(--color-border-heavy),var(--color-border-heavy),7240
+--vscode-panelTitle-activeForeground,color,var(--color-text-foreground),var(--color-text-foreground),7238
+--vscode-panelTitle-inactiveForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7239
+--vscode-peekView-border,color,var(--color-border),var(--color-border),7151
+--vscode-peekViewEditor-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7157
+--vscode-peekViewEditor-matchHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7161
+--vscode-peekViewEditorGutter-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7158
+--vscode-peekViewEditorStickyScroll-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7159
+--vscode-peekViewResult-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7152
+--vscode-peekViewResult-fileForeground,color,var(--color-text-foreground),var(--color-text-foreground),7154
+--vscode-peekViewResult-lineForeground,color,var(--color-text-foreground),var(--color-text-foreground),7153
+--vscode-peekViewResult-matchHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7160
+--vscode-peekViewResult-selectionBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7155
+--vscode-peekViewResult-selectionForeground,color,var(--color-text-foreground),var(--color-text-foreground),7156
+--vscode-peekViewTitle-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7148
+--vscode-peekViewTitleDescription-foreground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7150
+--vscode-peekViewTitleLabel-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7149
+--vscode-pickerGroup-border,color,var(--color-border),var(--color-border),7048
+--vscode-pickerGroup-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7047
+--vscode-ports-iconRunningProcessForeground,color,var(--color-icon-primary),var(--color-icon-primary),7413
+--vscode-problemsErrorIcon-foreground,color,var(--color-icon-error),var(--color-icon-error),6949
+--vscode-problemsInfoIcon-foreground,color,var(--color-icon-accent),var(--color-icon-accent),6951
+--vscode-problemsWarningIcon-foreground,color,var(--color-icon-warning),var(--color-icon-warning),6950
+--vscode-profileBadge-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7287
+--vscode-profileBadge-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7288
+--vscode-profiles-sashBorder,color,var(--color-border),var(--color-border),7572
+--vscode-progressBar-background,color,var(--color-background-accent-active),var(--color-background-accent-active),6881
+--vscode-quickInput-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7044
+--vscode-quickInput-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7045
+--vscode-quickInputList-focusBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7051
+--vscode-quickInputList-focusForeground,color,var(--color-text-foreground),var(--color-text-foreground),7049
+--vscode-quickInputList-focusIconForeground,color,var(--color-icon-primary),var(--color-icon-primary),7050
+--vscode-quickInputTitle-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7046
+--vscode-radio-activeBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),6997
+--vscode-radio-activeBorder,color,var(--color-border-heavy),var(--color-border-heavy),6998
+--vscode-radio-activeForeground,color,var(--color-text-foreground),var(--color-text-foreground),6996
+--vscode-radio-inactiveBorder,color,var(--color-border-heavy),var(--color-border-heavy),6999
+--vscode-radio-inactiveHoverBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7000
+--vscode-sash-hoverBorder,color,var(--color-border),var(--color-border),6870
+--vscode-scmGraph-foreground1,color,var(--color-text-foreground),var(--color-text-foreground),7396
+--vscode-scmGraph-foreground2,color,var(--color-text-foreground),var(--color-text-foreground),7397
+--vscode-scmGraph-foreground3,color,var(--color-text-foreground),var(--color-text-foreground),7398
+--vscode-scmGraph-foreground4,color,var(--color-text-foreground),var(--color-text-foreground),7399
+--vscode-scmGraph-foreground5,color,var(--color-text-foreground),var(--color-text-foreground),7400
+--vscode-scmGraph-historyItemBaseRefColor,color,var(--color-text-foreground),var(--color-text-foreground),7390
+--vscode-scmGraph-historyItemHoverAdditionsForeground,color,var(--color-text-foreground),var(--color-text-foreground),7394
+--vscode-scmGraph-historyItemHoverDefaultLabelBackground,color,var(--color-background-accent),var(--color-background-accent),7392
+--vscode-scmGraph-historyItemHoverDefaultLabelForeground,color,var(--color-text-accent),var(--color-text-accent),7391
+--vscode-scmGraph-historyItemHoverDeletionsForeground,color,var(--color-text-foreground),var(--color-text-foreground),7395
+--vscode-scmGraph-historyItemHoverLabelForeground,color,var(--color-text-foreground),var(--color-text-foreground),7393
+--vscode-scmGraph-historyItemRefColor,color,var(--color-text-foreground),var(--color-text-foreground),7388
+--vscode-scmGraph-historyItemRemoteRefColor,color,var(--color-text-foreground),var(--color-text-foreground),7389
+--vscode-scrollbar-shadow,color,var(--color-border-light),var(--color-border-light),6877
+--vscode-scrollbarSlider-activeBackground,color,var(--color-border-heavy),var(--color-border-heavy),6880
+--vscode-scrollbarSlider-background,color,var(--color-border),var(--color-border),6878
+--vscode-scrollbarSlider-hoverBackground,color,var(--color-border-heavy),var(--color-border-heavy),6879
+--vscode-search-resultsInfoForeground,color,var(--color-text-accent),var(--color-text-accent),7052
+--vscode-searchEditor-findMatchBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7053
+--vscode-searchEditor-textInputBorder,color,var(--color-border),var(--color-border),7501
+--vscode-settings-checkboxBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7424
+--vscode-settings-checkboxBorder,color,var(--color-border),var(--color-border),7426
+--vscode-settings-checkboxForeground,color,var(--color-text-foreground),var(--color-text-foreground),7425
+--vscode-settings-dropdownBackground,color,var(--color-background-elevated-primary-opaque),var(--color-background-elevated-primary-opaque),7420
+--vscode-settings-dropdownBorder,color,var(--color-border),var(--color-border),7422
+--vscode-settings-dropdownForeground,color,var(--color-text-foreground),var(--color-text-foreground),7421
+--vscode-settings-dropdownListBorder,color,var(--color-border),var(--color-border),7423
+--vscode-settings-focusedRowBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7433
+--vscode-settings-focusedRowBorder,color,var(--color-border-focus),var(--color-border-focus),7435
+--vscode-settings-headerBorder,color,var(--color-border),var(--color-border),7418
+--vscode-settings-headerForeground,color,var(--color-text-foreground),var(--color-text-foreground),7415
+--vscode-settings-modifiedItemIndicator,color,var(--color-accent-orange),var(--color-accent-orange),7417
+--vscode-settings-numberInputBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7430
+--vscode-settings-numberInputBorder,color,var(--color-border),var(--color-border),7432
+--vscode-settings-numberInputForeground,color,var(--color-text-foreground),var(--color-text-foreground),7431
+--vscode-settings-rowHoverBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7434
+--vscode-settings-sashBorder,color,var(--color-border),var(--color-border),7419
+--vscode-settings-settingsHeaderHoverForeground,color,var(--color-text-foreground),var(--color-text-foreground),7416
+--vscode-settings-textInputBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7427
+--vscode-settings-textInputBorder,color,var(--color-border),var(--color-border),7429
+--vscode-settings-textInputForeground,color,var(--color-text-foreground),var(--color-text-foreground),7428
+--vscode-sideBar-background,color,var(--color-background-surface),var(--color-background-surface),7299
+--vscode-sideBar-border,color,var(--color-border),var(--color-border),7301
+--vscode-sideBar-dropBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7304
+--vscode-sideBar-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7300
+--vscode-sideBarActivityBarTop-border,color,var(--color-border),var(--color-border),7308
+--vscode-sideBarSectionHeader-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7305
+--vscode-sideBarSectionHeader-border,color,var(--color-border),var(--color-border),7307
+--vscode-sideBarSectionHeader-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7306
+--vscode-sideBarStickyScroll-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7309
+--vscode-sideBarStickyScroll-shadow,color,var(--color-border-light),var(--color-border-light),7310
+--vscode-sideBarTitle-background,color,var(--color-background-surface),var(--color-background-surface),7302
+--vscode-sideBarTitle-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7303
+--vscode-sideBySideEditor-horizontalBorder,color,var(--color-border),var(--color-border),7234
+--vscode-sideBySideEditor-verticalBorder,color,var(--color-border),var(--color-border),7235
+--vscode-simpleFindWidget-sashBorder,color,var(--color-border),var(--color-border),7414
+--vscode-statusBar-background,color,var(--color-background-surface),var(--color-background-surface),7253
+--vscode-statusBar-border,color,var(--color-border),var(--color-border),7255
+--vscode-statusBar-debuggingBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7506
+--vscode-statusBar-debuggingBorder,color,var(--color-border),var(--color-border),7508
+--vscode-statusBar-debuggingForeground,color,var(--color-text-foreground),var(--color-text-foreground),7507
+--vscode-statusBar-focusBorder,color,var(--color-border-focus),var(--color-border-focus),7256
+--vscode-statusBar-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7251
+--vscode-statusBar-noFolderBackground,color,var(--color-background-surface),var(--color-background-surface),7254
+--vscode-statusBar-noFolderBorder,color,var(--color-border),var(--color-border),7257
+--vscode-statusBar-noFolderForeground,color,var(--color-text-foreground),var(--color-text-foreground),7252
+--vscode-statusBarItem-activeBackground,color,var(--color-background-button-secondary-active),var(--color-background-button-secondary-active),7258
+--vscode-statusBarItem-compactHoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7262
+--vscode-statusBarItem-errorBackground,color,var(--color-background-status-error),var(--color-background-status-error),7267
+--vscode-statusBarItem-errorForeground,color,var(--color-text-error),var(--color-text-error),7268
+--vscode-statusBarItem-errorHoverBackground,color,var(--color-background-status-error),var(--color-background-status-error),7270
+--vscode-statusBarItem-errorHoverForeground,color,var(--color-text-error),var(--color-text-error),7269
+--vscode-statusBarItem-focusBorder,color,var(--color-border-focus),var(--color-border-focus),7259
+--vscode-statusBarItem-hoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7260
+--vscode-statusBarItem-hoverForeground,color,var(--color-text-foreground),var(--color-text-foreground),7261
+--vscode-statusBarItem-offlineBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7293
+--vscode-statusBarItem-offlineForeground,color,var(--color-text-foreground),var(--color-text-foreground),7294
+--vscode-statusBarItem-offlineHoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7296
+--vscode-statusBarItem-offlineHoverForeground,color,var(--color-text-foreground),var(--color-text-foreground),7295
+--vscode-statusBarItem-prominentBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7264
+--vscode-statusBarItem-prominentForeground,color,var(--color-text-foreground),var(--color-text-foreground),7263
+--vscode-statusBarItem-prominentHoverBackground,color,var(--color-background-button-secondary-hover),var(--color-background-button-secondary-hover),7266
+--vscode-statusBarItem-prominentHoverForeground,color,var(--color-text-foreground),var(--color-text-foreground),7265
+--vscode-statusBarItem-remoteBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7289
+--vscode-statusBarItem-remoteForeground,color,var(--color-text-foreground),var(--color-text-foreground),7290
+--vscode-statusBarItem-remoteHoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7292
+--vscode-statusBarItem-remoteHoverForeground,color,var(--color-text-foreground),var(--color-text-foreground),7291
+--vscode-statusBarItem-warningBackground,color,var(--color-background-status-warning),var(--color-background-status-warning),7271
+--vscode-statusBarItem-warningForeground,color,var(--color-text-warning),var(--color-text-warning),7272
+--vscode-statusBarItem-warningHoverBackground,color,var(--color-background-status-warning),var(--color-background-status-warning),7274
+--vscode-statusBarItem-warningHoverForeground,color,var(--color-text-warning),var(--color-text-warning),7273
+--vscode-symbolIcon-arrayForeground,color,var(--color-accent-green),var(--color-accent-green),7115
+--vscode-symbolIcon-booleanForeground,color,var(--color-accent-green),var(--color-accent-green),7116
+--vscode-symbolIcon-classForeground,color,var(--color-accent-orange),var(--color-accent-orange),7117
+--vscode-symbolIcon-colorForeground,color,var(--color-icon-primary),var(--color-icon-primary),7118
+--vscode-symbolIcon-constantForeground,color,var(--color-icon-primary),var(--color-icon-primary),7119
+--vscode-symbolIcon-constructorForeground,color,var(--color-accent-purple),var(--color-accent-purple),7120
+--vscode-symbolIcon-enumeratorForeground,color,var(--color-accent-orange),var(--color-accent-orange),7121
+--vscode-symbolIcon-enumeratorMemberForeground,color,var(--color-accent-orange),var(--color-accent-orange),7122
+--vscode-symbolIcon-eventForeground,color,var(--color-accent-orange),var(--color-accent-orange),7123
+--vscode-symbolIcon-fieldForeground,color,var(--color-accent-blue),var(--color-accent-blue),7124
+--vscode-symbolIcon-fileForeground,color,var(--color-icon-primary),var(--color-icon-primary),7125
+--vscode-symbolIcon-folderForeground,color,var(--color-icon-primary),var(--color-icon-primary),7126
+--vscode-symbolIcon-functionForeground,color,var(--color-accent-purple),var(--color-accent-purple),7127
+--vscode-symbolIcon-interfaceForeground,color,var(--color-accent-orange),var(--color-accent-orange),7128
+--vscode-symbolIcon-keyForeground,color,var(--color-accent-blue),var(--color-accent-blue),7129
+--vscode-symbolIcon-keywordForeground,color,var(--color-accent-blue),var(--color-accent-blue),7130
+--vscode-symbolIcon-methodForeground,color,var(--color-accent-purple),var(--color-accent-purple),7131
+--vscode-symbolIcon-moduleForeground,color,var(--color-accent-orange),var(--color-accent-orange),7132
+--vscode-symbolIcon-namespaceForeground,color,var(--color-accent-orange),var(--color-accent-orange),7133
+--vscode-symbolIcon-nullForeground,color,var(--color-icon-primary),var(--color-icon-primary),7134
+--vscode-symbolIcon-numberForeground,color,var(--color-accent-green),var(--color-accent-green),7135
+--vscode-symbolIcon-objectForeground,color,var(--color-accent-orange),var(--color-accent-orange),7136
+--vscode-symbolIcon-operatorForeground,color,var(--color-icon-primary),var(--color-icon-primary),7137
+--vscode-symbolIcon-packageForeground,color,var(--color-accent-orange),var(--color-accent-orange),7138
+--vscode-symbolIcon-propertyForeground,color,var(--color-accent-blue),var(--color-accent-blue),7139
+--vscode-symbolIcon-referenceForeground,color,var(--color-accent-blue),var(--color-accent-blue),7140
+--vscode-symbolIcon-snippetForeground,color,var(--color-icon-primary),var(--color-icon-primary),7141
+--vscode-symbolIcon-stringForeground,color,var(--color-accent-green),var(--color-accent-green),7142
+--vscode-symbolIcon-structForeground,color,var(--color-accent-orange),var(--color-accent-orange),7143
+--vscode-symbolIcon-textForeground,color,var(--color-icon-primary),var(--color-icon-primary),7144
+--vscode-symbolIcon-typeParameterForeground,color,var(--color-icon-primary),var(--color-icon-primary),7145
+--vscode-symbolIcon-unitForeground,color,var(--color-icon-primary),var(--color-icon-primary),7146
+--vscode-symbolIcon-variableForeground,color,var(--color-accent-blue),var(--color-accent-blue),7147
+--vscode-tab-activeBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7202
+--vscode-tab-activeBorder,color,var(--color-border-heavy),var(--color-border-heavy),7214
+--vscode-tab-activeBorderTop,color,var(--color-border-heavy),var(--color-border-heavy),7216
+--vscode-tab-activeForeground,color,var(--color-text-foreground),var(--color-text-foreground),7206
+--vscode-tab-activeModifiedBorder,color,var(--color-border-heavy),var(--color-border-heavy),7222
+--vscode-tab-border,color,var(--color-border),var(--color-border),7212
+--vscode-tab-dragAndDropBorder,color,var(--color-border),var(--color-border),7221
+--vscode-tab-hoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7210
+--vscode-tab-inactiveBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7204
+--vscode-tab-inactiveForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7207
+--vscode-tab-inactiveModifiedBorder,color,var(--color-border-heavy),var(--color-border-heavy),7223
+--vscode-tab-lastPinnedBorder,color,var(--color-border),var(--color-border),7213
+--vscode-tab-selectedBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7219
+--vscode-tab-selectedBorderTop,color,var(--color-border),var(--color-border),7218
+--vscode-tab-selectedForeground,color,var(--color-text-foreground),var(--color-text-foreground),7220
+--vscode-tab-unfocusedActiveBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7203
+--vscode-tab-unfocusedActiveBorder,color,var(--color-border-focus),var(--color-border-focus),7215
+--vscode-tab-unfocusedActiveBorderTop,color,var(--color-border-focus),var(--color-border-focus),7217
+--vscode-tab-unfocusedActiveForeground,color,var(--color-text-foreground),var(--color-text-foreground),7208
+--vscode-tab-unfocusedActiveModifiedBorder,color,var(--color-border-focus),var(--color-border-focus),7224
+--vscode-tab-unfocusedHoverBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7211
+--vscode-tab-unfocusedInactiveBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7205
+--vscode-tab-unfocusedInactiveForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7209
+--vscode-tab-unfocusedInactiveModifiedBorder,color,var(--color-border-focus),var(--color-border-focus),7225
+--vscode-terminal-ansiBlack,color,#fff,#fff | #000 | var(--color-text-foreground-tertiary),4288
+--vscode-terminal-ansiBlue,color,#3d8dff,#3d8dff | #001bcb | var(--color-accent-blue),4292
+--vscode-terminal-ansiBrightBlack,color,#000,#000 | var(--color-text-foreground-secondary),4296
+--vscode-terminal-ansiBrightBlue,color,#006aff,#006aff | var(--color-accent-blue),4300
+--vscode-terminal-ansiBrightCyan,color,#20b8ff,#20b8ff | var(--color-accent-blue),4302
+--vscode-terminal-ansiBrightGreen,color,#59d24e,#59d24e | var(--color-accent-green),4298
+--vscode-terminal-ansiBrightMagenta,color,#9840ff,#9840ff | var(--color-accent-purple),4301
+--vscode-terminal-ansiBrightRed,color,#f44a4c,#f44a4c | var(--color-accent-red),4297
+--vscode-terminal-ansiBrightWhite,color,#828282,#828282 | var(--color-text-foreground),4303
+--vscode-terminal-ansiBrightYellow,color,#f87915,#f87915 | var(--color-accent-yellow),4299
+--vscode-terminal-ansiCyan,color,#6dcbf4,#6dcbf4 | #0071ea | var(--color-accent-blue),4294
+--vscode-terminal-ansiGreen,color,#85df7b,#85df7b | #008809 | var(--color-accent-green),4290
+--vscode-terminal-ansiMagenta,color,#b06dff,#b06dff | #751ed9 | var(--color-accent-purple),4293
+--vscode-terminal-ansiRed,color,#f67576,#f67576 | #d53538 | var(--color-accent-red),4289
+--vscode-terminal-ansiWhite,color,#999,#999 | #666 | var(--color-text-foreground),4295
+--vscode-terminal-ansiYellow,color,#fa994c,#fa994c | #bd5800 | var(--color-accent-yellow),4291
+--vscode-terminal-background,color,var(--color-background-surface-under),var(--color-background-surface-under),7360
+--vscode-terminal-border,color,var(--color-border),var(--color-border),7369
+--vscode-terminal-dropBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7375
+--vscode-terminal-findMatchBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),7371
+--vscode-terminal-findMatchHighlightBackground,color,var(--color-background-accent-active),var(--color-background-accent-active),7373
+--vscode-terminal-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7361
+--vscode-terminal-hoverHighlightBackground,color,var(--color-background-accent-hover),var(--color-background-accent-hover),7372
+--vscode-terminal-inactiveSelectionBackground,color,var(--color-simple-scrim),var(--color-simple-scrim),7364
+--vscode-terminal-initialHintForeground,color,var(--color-text-accent),var(--color-text-accent),7377
+--vscode-terminal-selectionBackground,color,var(--color-simple-scrim),var(--color-simple-scrim),7363
+--vscode-terminalCommandDecoration-defaultBackground,color,var(--color-decoration-unchanged),var(--color-decoration-unchanged),7365
+--vscode-terminalCommandDecoration-errorBackground,color,var(--color-decoration-unchanged),var(--color-decoration-unchanged),7367
+--vscode-terminalCommandDecoration-successBackground,color,var(--color-decoration-unchanged),var(--color-decoration-unchanged),7366
+--vscode-terminalCommandGuide-foreground,color,var(--color-text-accent),var(--color-text-accent),7570
+--vscode-terminalCursor-foreground,color,var(--color-text-foreground),var(--color-text-foreground),7362
+--vscode-terminalOverviewRuler-border,color,var(--color-border),var(--color-border),7370
+--vscode-terminalOverviewRuler-cursorForeground,color,var(--color-text-foreground),var(--color-text-foreground),7368
+--vscode-terminalOverviewRuler-findMatchForeground,color,var(--color-text-foreground),var(--color-text-foreground),7374
+--vscode-terminalStickyScrollHover-background,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7569
+--vscode-testing-coverCountBadgeBackground,color,var(--color-background-status-success),var(--color-background-status-success),7489
+--vscode-testing-coverCountBadgeForeground,color,var(--color-text-success),var(--color-text-success),7490
+--vscode-testing-coveredBackground,color,var(--color-background-status-success),var(--color-background-status-success),7482
+--vscode-testing-coveredBorder,color,var(--color-border),var(--color-border),7483
+--vscode-testing-coveredGutterBackground,color,var(--color-background-status-success),var(--color-background-status-success),7484
+--vscode-testing-iconErrored,color,var(--color-icon-error),var(--color-icon-error),7472
+--vscode-testing-iconFailed,color,var(--color-icon-error),var(--color-icon-error),7471
+--vscode-testing-iconPassed,color,var(--color-icon-success),var(--color-icon-success),7473
+--vscode-testing-iconQueued,color,var(--color-icon-accent),var(--color-icon-accent),7475
+--vscode-testing-iconSkipped,color,var(--color-icon-tertiary),var(--color-icon-tertiary),7477
+--vscode-testing-iconUnset,color,var(--color-icon-tertiary),var(--color-icon-tertiary),7476
+--vscode-testing-messagePeekBorder,color,var(--color-border),var(--color-border),7479
+--vscode-testing-messagePeekHeaderBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7481
+--vscode-testing-peekBorder,color,var(--color-border),var(--color-border),7478
+--vscode-testing-peekHeaderBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7480
+--vscode-testing-runAction,color,var(--color-icon-success),var(--color-icon-success),7474
+--vscode-testing-uncoveredBackground,color,var(--color-background-status-success),var(--color-background-status-success),7486
+--vscode-testing-uncoveredBorder,color,var(--color-border),var(--color-border),7487
+--vscode-testing-uncoveredBranchBackground,color,var(--color-background-status-success),var(--color-background-status-success),7485
+--vscode-testing-uncoveredGutterBackground,color,var(--color-background-status-success),var(--color-background-status-success),7488
+--vscode-textBlockQuote-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),6867
+--vscode-textBlockQuote-border,color,var(--color-border),var(--color-border),6868
+--vscode-textCodeBlock-background,color,var(--color-border),var(--color-border),6869
+--vscode-textLink-activeForeground,color,var(--color-text-accent),var(--color-text-accent),6863
+--vscode-textLink-foreground,color,var(--color-text-accent),var(--color-text-accent),6862
+--vscode-textPreformat-background,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),6866
+--vscode-textPreformat-foreground,color,var(--color-text-foreground),var(--color-text-foreground),6865
+--vscode-textSeparator-foreground,color,var(--color-text-foreground),var(--color-text-foreground),6864
+--vscode-titleBar-activeBackground,color,var(--color-background-surface),var(--color-background-surface),7313
+--vscode-titleBar-activeForeground,color,var(--color-text-foreground),var(--color-text-foreground),7311
+--vscode-titleBar-border,color,var(--color-border),var(--color-border),7315
+--vscode-titleBar-inactiveBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7314
+--vscode-titleBar-inactiveForeground,color,var(--color-text-foreground-tertiary),var(--color-text-foreground-tertiary),7312
+--vscode-toolbar-activeBackground,color,var(--color-background-button-secondary-active),var(--color-background-button-secondary-active),6932
+--vscode-toolbar-hoverBackground,color,var(--color-background-button-secondary-hover),var(--color-background-button-secondary-hover),6931
+--vscode-tree-inactiveIndentGuidesStroke,color,var(--color-border-light),var(--color-border-light),7031
+--vscode-tree-indentGuidesStroke,color,var(--color-border-light),var(--color-border-light),7030
+--vscode-tree-tableColumnsBorder,color,var(--color-border),var(--color-border),7032
+--vscode-tree-tableOddRowsBackground,color,var(--color-background-elevated-secondary),var(--color-background-elevated-secondary),7033
+--vscode-walkThrough-embeddedEditorBackground,color,var(--color-background-elevated-primary),var(--color-background-elevated-primary),7571
+--vscode-widget-border,color,var(--color-border),var(--color-border),6930
+--vscode-widget-shadow,color,var(--color-border-light),var(--color-border-light),6929
+--white,color,#fff,#fff,1001
+--yellow-300,color,#ffd240,#ffd240,1019
+--yellow-400,color,#ffc300,#ffc300,1020
