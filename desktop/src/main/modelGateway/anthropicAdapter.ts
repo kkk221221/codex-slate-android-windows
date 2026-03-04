@@ -9,6 +9,7 @@ const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 const DEFAULT_ANTHROPIC_VERSION = "2023-06-01";
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_OUTPUT_TOKENS = 2_048;
+const DEFAULT_MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 interface AnthropicContentText {
   type: "text";
@@ -211,7 +212,154 @@ function parseDataUrl(dataUrl: string): { mediaType: string; base64Data: string 
   };
 }
 
-function mapMessageContent(content: unknown): AnthropicInputContent[] {
+function normalizeImageUrl(value: unknown): string | null {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (isRecord(value) && typeof value.url === "string") {
+    const trimmed = value.url.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  return null;
+}
+
+function inferImageMediaTypeFromUrl(url: URL): string | null {
+  const pathname = url.pathname.toLowerCase();
+  if (pathname.endsWith(".png")) {
+    return "image/png";
+  }
+  if (pathname.endsWith(".jpg") || pathname.endsWith(".jpeg")) {
+    return "image/jpeg";
+  }
+  if (pathname.endsWith(".webp")) {
+    return "image/webp";
+  }
+  if (pathname.endsWith(".gif")) {
+    return "image/gif";
+  }
+  return null;
+}
+
+function parseContentTypeHeader(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  const normalized = value.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!normalized.startsWith("image/")) {
+    return null;
+  }
+  return normalized;
+}
+
+async function resolveAnthropicImage(
+  imageUrl: string,
+  fetchFn: typeof fetch,
+  timeoutMs: number,
+  maxImageBytes: number,
+  signal?: AbortSignal,
+): Promise<AnthropicContentImage> {
+  const parsedDataUrl = parseDataUrl(imageUrl);
+  if (parsedDataUrl) {
+    return {
+      type: "image",
+      source: {
+        type: "base64",
+        media_type: parsedDataUrl.mediaType,
+        data: parsedDataUrl.base64Data,
+      },
+    };
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(imageUrl);
+  } catch {
+    throw new AnthropicAdapterError(400, "Invalid image_url for anthropic input");
+  }
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw new AnthropicAdapterError(400, "Only data: or http(s) image_url are supported for anthropic input");
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const abortFromExternal = () => controller.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+    } else {
+      signal.addEventListener("abort", abortFromExternal, { once: true });
+    }
+  }
+
+  try {
+    const response = await fetchFn(parsedUrl.toString(), {
+      method: "GET",
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new AnthropicAdapterError(
+        400,
+        `Failed to fetch image_url for anthropic input (${response.status})`,
+      );
+    }
+
+    const declaredLength = Number(response.headers.get("content-length") ?? "");
+    if (Number.isFinite(declaredLength) && declaredLength > maxImageBytes) {
+      throw new AnthropicAdapterError(
+        400,
+        `image_url exceeds maximum size (${declaredLength} > ${maxImageBytes})`,
+      );
+    }
+
+    const contentType = parseContentTypeHeader(response.headers.get("content-type"));
+    const mediaType = contentType ?? inferImageMediaTypeFromUrl(parsedUrl);
+    if (!mediaType) {
+      throw new AnthropicAdapterError(400, "image_url must point to an image/* resource");
+    }
+
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > maxImageBytes) {
+      throw new AnthropicAdapterError(
+        400,
+        `image_url exceeds maximum size (${bytes.length} > ${maxImageBytes})`,
+      );
+    }
+
+    return {
+      type: "image",
+      source: {
+        type: "base64",
+        media_type: mediaType,
+        data: bytes.toString("base64"),
+      },
+    };
+  } catch (error) {
+    if (error instanceof AnthropicAdapterError) {
+      throw error;
+    }
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new AnthropicAdapterError(400, "Timed out fetching image_url for anthropic input");
+    }
+    throw new AnthropicAdapterError(
+      400,
+      error instanceof Error ? error.message : "Failed to fetch image_url for anthropic input",
+    );
+  } finally {
+    clearTimeout(timeout);
+    if (signal) {
+      signal.removeEventListener("abort", abortFromExternal);
+    }
+  }
+}
+
+async function mapMessageContent(
+  content: unknown,
+  fetchFn: typeof fetch,
+  timeoutMs: number,
+  maxImageBytes: number,
+  signal?: AbortSignal,
+): Promise<AnthropicInputContent[]> {
   if (!Array.isArray(content)) {
     return [];
   }
@@ -224,25 +372,24 @@ function mapMessageContent(content: unknown): AnthropicInputContent[] {
       mapped.push({ type: "text", text: item.text });
       continue;
     }
-    if (item.type === "input_image" && typeof item.image_url === "string") {
-      const parsedDataUrl = parseDataUrl(item.image_url);
-      if (!parsedDataUrl) {
-        throw new AnthropicAdapterError(400, "Only data URL images are supported for anthropic input");
+    if (item.type === "input_image") {
+      const imageUrl = normalizeImageUrl(item.image_url);
+      if (!imageUrl) {
+        throw new AnthropicAdapterError(400, "input_image.image_url must be a string or {url}");
       }
-      mapped.push({
-        type: "image",
-        source: {
-          type: "base64",
-          media_type: parsedDataUrl.mediaType,
-          data: parsedDataUrl.base64Data,
-        },
-      });
+      mapped.push(await resolveAnthropicImage(imageUrl, fetchFn, timeoutMs, maxImageBytes, signal));
     }
   }
   return mapped;
 }
 
-function toAnthropicMessages(input: unknown): AnthropicMessage[] {
+async function toAnthropicMessages(
+  input: unknown,
+  fetchFn: typeof fetch,
+  timeoutMs: number,
+  maxImageBytes: number,
+  signal?: AbortSignal,
+): Promise<AnthropicMessage[]> {
   if (!Array.isArray(input)) {
     return [];
   }
@@ -255,7 +402,7 @@ function toAnthropicMessages(input: unknown): AnthropicMessage[] {
 
     if (item.type === "message") {
       const role = item.role === "assistant" ? "assistant" : "user";
-      const content = mapMessageContent(item.content);
+      const content = await mapMessageContent(item.content, fetchFn, timeoutMs, maxImageBytes, signal);
       if (content.length > 0) {
         messages.push({ role, content });
       }
@@ -411,6 +558,11 @@ function resolveAnthropicConfig(options: AnthropicAdapterOptions) {
   const maxOutputTokens = Number.isFinite(maxOutputTokensFromEnv) && maxOutputTokensFromEnv > 0
     ? Math.floor(maxOutputTokensFromEnv)
     : DEFAULT_MAX_OUTPUT_TOKENS;
+  const maxImageBytesFromEnv = Number(process.env.ANTHROPIC_MAX_IMAGE_BYTES ?? "");
+  const maxImageBytes =
+    Number.isFinite(maxImageBytesFromEnv) && maxImageBytesFromEnv > 0
+      ? Math.floor(maxImageBytesFromEnv)
+      : options.maxImageBytes ?? DEFAULT_MAX_IMAGE_BYTES;
   const fetchFn = options.fetchFn ?? fetch;
   return {
     baseUrl: baseUrl.replace(/\/+$/, ""),
@@ -418,17 +570,28 @@ function resolveAnthropicConfig(options: AnthropicAdapterOptions) {
     version,
     timeoutMs,
     maxOutputTokens,
+    maxImageBytes,
     fetchFn,
   };
 }
 
-function buildAnthropicBody(
+async function buildAnthropicBody(
   model: GatewayModel,
   request: ResponsesCreateRequest,
+  fetchFn: typeof fetch,
+  timeoutMs: number,
   maxOutputTokens: number,
+  maxImageBytes: number,
   stream: boolean,
+  signal?: AbortSignal,
 ) {
-  const messages = toAnthropicMessages(request.input);
+  const messages = await toAnthropicMessages(
+    request.input,
+    fetchFn,
+    timeoutMs,
+    maxImageBytes,
+    signal,
+  );
   const tools = toAnthropicTools(request.tools);
   const toolChoice = toAnthropicToolChoice(request.tool_choice, tools.length > 0);
 
@@ -546,7 +709,18 @@ export function createAnthropicAdapter(options: AnthropicAdapterOptions = {}): A
             "x-api-key": config.apiKey,
             "anthropic-version": config.version,
           },
-          body: JSON.stringify(buildAnthropicBody(model, request, config.maxOutputTokens, false)),
+          body: JSON.stringify(
+            await buildAnthropicBody(
+              model,
+              request,
+              config.fetchFn,
+              config.timeoutMs,
+              config.maxOutputTokens,
+              config.maxImageBytes,
+              false,
+              controller.signal,
+            ),
+          ),
           signal: controller.signal,
         });
 
@@ -605,7 +779,18 @@ export function createAnthropicAdapter(options: AnthropicAdapterOptions = {}): A
             "x-api-key": config.apiKey,
             "anthropic-version": config.version,
           },
-          body: JSON.stringify(buildAnthropicBody(model, request, config.maxOutputTokens, true)),
+          body: JSON.stringify(
+            await buildAnthropicBody(
+              model,
+              request,
+              config.fetchFn,
+              config.timeoutMs,
+              config.maxOutputTokens,
+              config.maxImageBytes,
+              true,
+              controller.signal,
+            ),
+          ),
           signal: controller.signal,
         });
 

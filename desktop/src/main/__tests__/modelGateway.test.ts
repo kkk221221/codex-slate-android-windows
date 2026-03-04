@@ -17,6 +17,11 @@ let activeOpenAiMock: {
   requests: Array<{ headers: Record<string, string>; body: Record<string, unknown> }>;
   stop(): Promise<void>;
 } | null = null;
+let activeImageMock: {
+  url: string;
+  requests: string[];
+  stop(): Promise<void>;
+} | null = null;
 
 afterEach(async () => {
   if (activeGateway) {
@@ -30,6 +35,10 @@ afterEach(async () => {
   if (activeOpenAiMock) {
     await activeOpenAiMock.stop();
     activeOpenAiMock = null;
+  }
+  if (activeImageMock) {
+    await activeImageMock.stop();
+    activeImageMock = null;
   }
 });
 
@@ -209,6 +218,56 @@ async function startOpenAiMock(
     },
   };
   activeOpenAiMock = mock;
+  return mock;
+}
+
+async function startImageMock(options?: { contentType?: string; bytes?: Buffer }) {
+  const requests: string[] = [];
+  const contentType = options?.contentType ?? "image/png";
+  const bytes =
+    options?.bytes ??
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2l0AAAAASUVORK5CYII=",
+      "base64",
+    );
+  const server = createServer((req, res) => {
+    requests.push(req.url ?? "/");
+    if (req.method !== "GET" || req.url !== "/img.png") {
+      res.statusCode = 404;
+      res.end("not found");
+      return;
+    }
+    res.statusCode = 200;
+    res.setHeader("content-type", contentType);
+    res.setHeader("content-length", String(bytes.length));
+    res.end(bytes);
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  const address = server.address();
+  if (typeof address !== "object" || address === null) {
+    throw new Error("Failed to start image mock server");
+  }
+
+  const mock = {
+    url: `http://127.0.0.1:${address.port}`,
+    requests,
+    async stop() {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
+      });
+    },
+  };
+  activeImageMock = mock;
   return mock;
 }
 
@@ -577,6 +636,85 @@ describe("model gateway integration", () => {
     expect(upstream.requests[0].headers["anthropic-version"]).toBe("2023-06-01");
     expect(upstream.requests[0].body.model).toBe("claude-sonnet-4-5");
     expect(upstream.requests[0].body.system).toBe("be concise");
+  });
+
+  it("anthropic adapter fetches http(s) input_image and forwards as base64 image content", async () => {
+    const imageMock = await startImageMock();
+    const upstream = await startAnthropicMock([
+      {
+        body: {
+          id: "msg_with_image",
+          content: [{ type: "text", text: "image received" }],
+          usage: { input_tokens: 12, output_tokens: 4 },
+        },
+      },
+    ]);
+    const gateway = await startGateway({ anthropicBaseUrl: upstream.url });
+
+    const response = await postResponses(
+      gateway,
+      {
+        model: "anthropic:claude-sonnet-4-5",
+        input: [
+          {
+            type: "message",
+            role: "user",
+            content: [
+              { type: "input_text", text: "describe this image" },
+              { type: "input_image", image_url: `${imageMock.url}/img.png` },
+            ],
+          },
+        ],
+      },
+      { session_id: SESSION_ID },
+    );
+    expect(response.status).toBe(200);
+
+    const upstreamBody = upstream.requests[0].body;
+    const messages = upstreamBody.messages as Array<Record<string, unknown>>;
+    const content = messages[0].content as Array<Record<string, unknown>>;
+    expect(content[1].type).toBe("image");
+    const source = content[1].source as Record<string, unknown>;
+    expect(source.type).toBe("base64");
+    expect(source.media_type).toBe("image/png");
+    expect(typeof source.data).toBe("string");
+    expect((source.data as string).length).toBeGreaterThan(10);
+    expect(imageMock.requests).toContain("/img.png");
+  });
+
+  it("anthropic adapter accepts input_image.image_url as object with url", async () => {
+    const imageMock = await startImageMock();
+    const upstream = await startAnthropicMock([
+      {
+        body: {
+          id: "msg_with_image_obj",
+          content: [{ type: "text", text: "ok" }],
+          usage: { input_tokens: 6, output_tokens: 2 },
+        },
+      },
+    ]);
+    const gateway = await startGateway({ anthropicBaseUrl: upstream.url });
+
+    const response = await postResponses(
+      gateway,
+      {
+        model: "anthropic:claude-sonnet-4-5",
+        input: [
+          {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_image", image_url: { url: `${imageMock.url}/img.png` } }],
+          },
+        ],
+      },
+      { session_id: SESSION_ID },
+    );
+    expect(response.status).toBe(200);
+    const messages = upstream.requests[0].body.messages as Array<Record<string, unknown>>;
+    const content = messages[0].content as Array<Record<string, unknown>>;
+    const source = (content[0].source ?? {}) as Record<string, unknown>;
+    expect(content[0].type).toBe("image");
+    expect(source.media_type).toBe("image/png");
   });
 
   it("anthropic tool_use maps to function_call and function_call_output maps to tool_result", async () => {

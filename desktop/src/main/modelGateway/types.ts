@@ -91,6 +91,7 @@ export interface AnthropicAdapterOptions {
   apiKey?: string;
   version?: string;
   timeoutMs?: number;
+  maxImageBytes?: number;
   fetchFn?: typeof fetch;
 }
 
