@@ -10,6 +10,7 @@ import type { GatewayModel, ModelGatewayOptions, ModelGatewayServer, ResponsesCr
 const MAX_REQUEST_BODY_BYTES = 2 * 1024 * 1024;
 const SESSION_ID_HEADER = "session_id";
 const TURN_STATE_HEADER = "x-codex-turn-state";
+const ANTHROPIC_COMPATIBLE_VENDORS = new Set(["anthropic", "deepseek", "glm"]);
 
 class HttpError extends Error {
   readonly status: number;
@@ -51,6 +52,10 @@ function normalizeVendorEnvToken(vendor: string): string {
   return vendor.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
+function isAnthropicCompatibleVendor(vendor: string): boolean {
+  return ANTHROPIC_COMPATIBLE_VENDORS.has(vendor);
+}
+
 function resolveResponsesCompatibleUpstream(vendor: string): { baseUrl: string; apiKey: string } {
   const token = normalizeVendorEnvToken(vendor);
   const baseUrl = process.env[`CODEX_VENDOR_${token}_BASE_URL`]?.trim() ?? "";
@@ -62,6 +67,38 @@ function resolveResponsesCompatibleUpstream(vendor: string): { baseUrl: string; 
     throw new HttpError(503, `CODEX_VENDOR_${token}_API_KEY is required for ${vendor} models`);
   }
   return { baseUrl: baseUrl.replace(/\/+$/, ""), apiKey };
+}
+
+function resolveVendorAnthropicUpstream(
+  vendor: string,
+): { baseUrl: string; apiKey: string; version?: string } {
+  const token = normalizeVendorEnvToken(vendor);
+  const baseUrl =
+    process.env[`CODEX_VENDOR_${token}_ANTHROPIC_BASE_URL`]?.trim() ??
+    process.env[`CODEX_VENDOR_${token}_BASE_URL`]?.trim() ??
+    "";
+  const apiKey =
+    process.env[`CODEX_VENDOR_${token}_ANTHROPIC_API_KEY`]?.trim() ??
+    process.env[`CODEX_VENDOR_${token}_API_KEY`]?.trim() ??
+    "";
+  const version = process.env[`CODEX_VENDOR_${token}_ANTHROPIC_VERSION`]?.trim() ?? "";
+  if (!baseUrl) {
+    throw new HttpError(
+      503,
+      `CODEX_VENDOR_${token}_ANTHROPIC_BASE_URL (or CODEX_VENDOR_${token}_BASE_URL) is required for ${vendor} models`,
+    );
+  }
+  if (!apiKey) {
+    throw new HttpError(
+      503,
+      `CODEX_VENDOR_${token}_ANTHROPIC_API_KEY (or CODEX_VENDOR_${token}_API_KEY) is required for ${vendor} models`,
+    );
+  }
+  return {
+    baseUrl: baseUrl.replace(/\/+$/, ""),
+    apiKey,
+    ...(version ? { version } : {}),
+  };
 }
 
 async function invokeResponsesCompatibleOnce(
@@ -542,11 +579,11 @@ function eventsFromOutputItems(items: readonly unknown[]): GatewayEvent[] {
 async function executeModelRequest(
   model: GatewayModel,
   request: ResponsesCreateRequest,
-  anthropicAdapter: ReturnType<typeof createAnthropicAdapter>,
+  resolveAnthropicAdapterForModel: (model: GatewayModel) => ReturnType<typeof createAnthropicAdapter>,
   openaiAdapter: ReturnType<typeof createOpenAiAdapter>,
 ): Promise<ModelExecutionResult> {
-  if (model.vendor === "anthropic") {
-    const adapterResult = await anthropicAdapter.invoke(model, request);
+  if (isAnthropicCompatibleVendor(model.vendor)) {
+    const adapterResult = await resolveAnthropicAdapterForModel(model).invoke(model, request);
     return {
       outputItems: adapterResult.outputItems,
       usage: adapterResult.usage,
@@ -688,7 +725,25 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
   const pendingConfirmationsByTurn = new Map<string, PendingConfirmationTurn>();
   const lastModelBySession = new Map<string, string>();
   const anthropicAdapter = createAnthropicAdapter(options.anthropic ?? {});
+  const vendorAnthropicAdapters = new Map<string, ReturnType<typeof createAnthropicAdapter>>();
   const openaiAdapter = createOpenAiAdapter(options.openai ?? {});
+
+  function resolveAnthropicAdapterForModel(model: GatewayModel): ReturnType<typeof createAnthropicAdapter> {
+    if (model.vendor === "anthropic") {
+      return anthropicAdapter;
+    }
+    const cached = vendorAnthropicAdapters.get(model.vendor);
+    if (cached) {
+      return cached;
+    }
+    const resolved = resolveVendorAnthropicUpstream(model.vendor);
+    const created = createAnthropicAdapter({
+      ...(options.anthropic ?? {}),
+      ...resolved,
+    });
+    vendorAnthropicAdapters.set(model.vendor, created);
+    return created;
+  }
 
   const server = createServer(async (request, response) => {
     try {
@@ -735,7 +790,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
               return;
             }
 
-            if (isStream && pending.toModel.vendor === "anthropic") {
+            if (isStream && isAnthropicCompatibleVendor(pending.toModel.vendor)) {
               const writer = beginSseStream(response, turnContext.turnState);
               writer.write(createResponseCreatedEvent(responseId));
               const abort = new AbortController();
@@ -746,7 +801,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
                   responseId,
                   pending.toModel,
                   execRequest,
-                  anthropicAdapter,
+                  resolveAnthropicAdapterForModel(pending.toModel),
                   { signal: abort.signal },
                 );
               } catch (error) {
@@ -774,7 +829,12 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
               return;
             }
 
-            const execution = await executeModelRequest(pending.toModel, execRequest, anthropicAdapter, openaiAdapter);
+            const execution = await executeModelRequest(
+              pending.toModel,
+              execRequest,
+              resolveAnthropicAdapterForModel,
+              openaiAdapter,
+            );
             events.push(...eventsFromOutputItems(execution.outputItems));
             events.push(createResponseDoneEvent(responseId, execution.usage));
             sendResponsesPayload(
@@ -873,7 +933,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
           return;
         }
 
-        if (isStream && route.model.vendor !== "anthropic") {
+        if (isStream && !isAnthropicCompatibleVendor(route.model.vendor)) {
           await streamResponsesCompatiblePassthrough(
             response,
             turnContext.turnState,
@@ -884,7 +944,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
           return;
         }
 
-        if (isStream && route.model.vendor === "anthropic") {
+        if (isStream && isAnthropicCompatibleVendor(route.model.vendor)) {
           const writer = beginSseStream(response, turnContext.turnState);
           writer.write(createResponseCreatedEvent(responseId));
           const abort = new AbortController();
@@ -895,7 +955,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
               responseId,
               route.model,
               parsedRequest,
-              anthropicAdapter,
+              resolveAnthropicAdapterForModel(route.model),
               { signal: abort.signal },
             );
           } catch (error) {
@@ -912,7 +972,12 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
           return;
         }
 
-        const execution = await executeModelRequest(route.model, parsedRequest, anthropicAdapter, openaiAdapter);
+        const execution = await executeModelRequest(
+          route.model,
+          parsedRequest,
+          resolveAnthropicAdapterForModel,
+          openaiAdapter,
+        );
         events.push(...eventsFromOutputItems(execution.outputItems));
         events.push(createResponseDoneEvent(responseId, execution.usage));
         sendResponsesPayload(
@@ -981,6 +1046,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
   async function stop(): Promise<void> {
     pendingConfirmationsByTurn.clear();
     lastModelBySession.clear();
+    vendorAnthropicAdapters.clear();
     if (!server.listening) {
       return;
     }

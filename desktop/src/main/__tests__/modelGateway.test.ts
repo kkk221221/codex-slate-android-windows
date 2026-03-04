@@ -5,6 +5,20 @@ import { createModelGatewayServer } from "../modelGateway";
 import type { ModelGatewayServer } from "../modelGateway";
 
 const SESSION_ID = "sess_model_gateway_test";
+const TEMP_VENDOR_ENV_KEYS = [
+  "CODEX_VENDOR_DEEPSEEK_ANTHROPIC_BASE_URL",
+  "CODEX_VENDOR_DEEPSEEK_ANTHROPIC_API_KEY",
+  "CODEX_VENDOR_DEEPSEEK_ANTHROPIC_VERSION",
+  "CODEX_VENDOR_DEEPSEEK_BASE_URL",
+  "CODEX_VENDOR_DEEPSEEK_API_KEY",
+  "CODEX_VENDOR_GLM_ANTHROPIC_BASE_URL",
+  "CODEX_VENDOR_GLM_ANTHROPIC_API_KEY",
+  "CODEX_VENDOR_GLM_ANTHROPIC_VERSION",
+  "CODEX_VENDOR_GLM_BASE_URL",
+  "CODEX_VENDOR_GLM_API_KEY",
+  "CODEX_VENDOR_QWEN_BASE_URL",
+  "CODEX_VENDOR_QWEN_API_KEY",
+] as const;
 
 let activeGateway: ModelGatewayServer | null = null;
 let activeAnthropicMock: {
@@ -40,14 +54,26 @@ afterEach(async () => {
     await activeImageMock.stop();
     activeImageMock = null;
   }
+  for (const key of TEMP_VENDOR_ENV_KEYS) {
+    delete process.env[key];
+  }
 });
 
-async function startGateway(options?: { anthropicBaseUrl?: string; openaiBaseUrl?: string }): Promise<ModelGatewayServer> {
+async function startGateway(options?: {
+  anthropicBaseUrl?: string;
+  openaiBaseUrl?: string;
+  models?: Array<{
+    id: string;
+    supportsTools: boolean;
+    displayName?: string;
+    priority?: number;
+  }>;
+}): Promise<ModelGatewayServer> {
   const openaiUpstream = options?.openaiBaseUrl
     ? { url: options.openaiBaseUrl, requests: [] as Array<{ headers: Record<string, string>; body: Record<string, unknown> }>, stop: async () => {} }
     : await startOpenAiMock([]);
   const gateway = createModelGatewayServer({
-    models: [
+    models: options?.models ?? [
       {
         id: "openai:gpt-5",
         supportsTools: true,
@@ -845,6 +871,108 @@ describe("model gateway integration", () => {
 
     expect(upstream.requests).toHaveLength(1);
     expect(upstream.requests[0].body.model).toBe("claude-sonnet-4-5");
+  });
+
+  it("deepseek vendor routes through anthropic-compatible /v1/messages adapter", async () => {
+    const upstream = await startAnthropicMock([
+      {
+        body: {
+          id: "msg_deepseek_1",
+          content: [{ type: "text", text: "deepseek anthropic ok" }],
+          usage: { input_tokens: 5, output_tokens: 4 },
+        },
+      },
+    ]);
+    process.env.CODEX_VENDOR_DEEPSEEK_ANTHROPIC_BASE_URL = upstream.url;
+    process.env.CODEX_VENDOR_DEEPSEEK_ANTHROPIC_API_KEY = "deepseek-key";
+
+    const gateway = await startGateway({
+      models: [
+        { id: "deepseek:deepseek-chat", supportsTools: true, displayName: "DeepSeek Chat", priority: 1 },
+      ],
+    });
+
+    const response = await postResponses(
+      gateway,
+      {
+        model: "deepseek:deepseek-chat",
+        input: userInput(),
+      },
+      { session_id: SESSION_ID },
+    );
+    expect(response.status).toBe(200);
+    expect(upstream.requests).toHaveLength(1);
+    expect(upstream.requests[0].body.model).toBe("deepseek-chat");
+    expect(upstream.requests[0].headers["x-api-key"]).toBe("deepseek-key");
+  });
+
+  it("glm vendor routes through anthropic-compatible /v1/messages adapter", async () => {
+    const upstream = await startAnthropicMock([
+      {
+        body: {
+          id: "msg_glm_1",
+          content: [{ type: "text", text: "glm anthropic ok" }],
+          usage: { input_tokens: 4, output_tokens: 3 },
+        },
+      },
+    ]);
+    process.env.CODEX_VENDOR_GLM_ANTHROPIC_BASE_URL = upstream.url;
+    process.env.CODEX_VENDOR_GLM_ANTHROPIC_API_KEY = "glm-key";
+
+    const gateway = await startGateway({
+      models: [{ id: "glm:glm-5", supportsTools: true, displayName: "GLM-5", priority: 1 }],
+    });
+
+    const response = await postResponses(
+      gateway,
+      {
+        model: "glm:glm-5",
+        input: userInput(),
+      },
+      { session_id: SESSION_ID },
+    );
+    expect(response.status).toBe(200);
+    expect(upstream.requests).toHaveLength(1);
+    expect(upstream.requests[0].body.model).toBe("glm-5");
+    expect(upstream.requests[0].headers["x-api-key"]).toBe("glm-key");
+  });
+
+  it("qwen vendor keeps OpenAI-compatible /v1/responses passthrough", async () => {
+    const qwenUpstream = await startOpenAiMock([
+      {
+        body: {
+          id: "resp_qwen_1",
+          model: "qwen-max",
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              content: [{ type: "output_text", text: "qwen responses ok" }],
+            },
+          ],
+          usage: { input_tokens: 2, output_tokens: 2, total_tokens: 4 },
+        },
+      },
+    ]);
+    process.env.CODEX_VENDOR_QWEN_BASE_URL = qwenUpstream.url;
+    process.env.CODEX_VENDOR_QWEN_API_KEY = "qwen-key";
+
+    const gateway = await startGateway({
+      models: [{ id: "qwen:qwen-max", supportsTools: true, displayName: "Qwen Max", priority: 1 }],
+    });
+
+    const response = await postResponses(
+      gateway,
+      {
+        model: "qwen:qwen-max",
+        input: userInput(),
+      },
+      { session_id: SESSION_ID },
+    );
+    expect(response.status).toBe(200);
+    expect(qwenUpstream.requests).toHaveLength(1);
+    expect(qwenUpstream.requests[0].body.model).toBe("qwen-max");
+    expect(qwenUpstream.requests[0].headers.authorization).toBe("Bearer qwen-key");
   });
 
   it("anthropic upstream 401 maps to gateway 401", async () => {
