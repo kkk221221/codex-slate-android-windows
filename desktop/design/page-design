@@ -1,0 +1,340 @@
+﻿Codex 桌面端页面设计（功能优先）
+==========================
+
+范围
+----
+本文档是“按页面拆分”的设计说明，出发点是功能层（`codex app-server` + IPC + 逻辑/状态层）以及当前 Pencil 原型文件。
+
+- 原型文件：`codex-full/desktop/design/prototype.pen`
+- 目前 Pencil 里已有的页面：
+- Session Screen (Prototype)：`P8dIt`
+- Settings Screen (Prototype)：`BK5vn`
+
+目标
+----
+定义规范的页面清单，并为每个页面明确：
+- 页面目的（用户在这里要完成什么）
+- 数据依赖（请求、通知、serverRequest）
+- 状态归属（哪个 state slice 是权威真源）
+- 关键 UI 区域与关键状态（loading/empty/error/running/approval）
+- Pencil 落地建议（需要新增哪些 frame、哪些变体需要复制）
+
+非目标
+------
+本文不试图锁定最终的字体/颜色/token。像素级视觉对齐另行处理。
+
+
+系统面（参考）
+------------
+
+视图侧可用的功能 API（preload 暴露）：
+- `desktop/src/preload/index.ts` 中的 `window.codex.*`
+- `desktop/src/main/ipcSecurity.ts` 对请求做 allowlist + sender 校验
+- `desktop/src/main/index.ts` 拉起 `codex app-server` 并桥接协议
+
+从后端流入前端的两类通道：
+- `notification`（推送流）：`window.codex.onNotification(fn)`
+- `serverRequest`（必须 ACK 的反向请求）：`window.codex.onServerRequest(fn)` + `resolveServerRequest/rejectServerRequest`
+
+逻辑状态层参考（当你绑定自建 React UI 时用这套作为真源）：
+- `desktop/src/logic/state/appTypes.ts`（AppState）
+- `desktop/src/logic/state/appReducer.ts`
+- `desktop/src/logic/state/eventFlow.ts`（notification -> state）
+- `desktop/src/logic/state/protocol/validatedIngress.ts`（fail-closed 入口校验）
+
+
+规范页面清单（Canonical Inventory）
+--------------------------------
+
+核心页面：
+1. 会话页（Session：Threads + Transcript + Composer）
+2. 设置页（Settings：Config + Account + Integrations + Local Controls）
+
+辅助页面（以 modal/drawer/overlay 形式存在，但仍按“页面”对待以便设计与验收）：
+3. 审批中心（Approval Center：队列 + 分类型详情）
+4. 文件查找（File Finder：fuzzy file search modal）
+5. Git Review / Diff Viewer
+6. Apps & Data Controls
+7. Skills Library
+8. MCP Servers（状态 + OAuth 流程）
+9. Account / Login
+10. 首次启动 / 初始化 / 错误恢复
+11. Console / Debug（logs、events、protocol inspector）
+
+备注：
+- 当前 Electron 版本主要由 vendor webview 渲染；未来自建 UI 可以以本清单作为 route map。
+- Pencil 建议为每个页面、每个关键状态变体分别做独立 frame（loading/empty/error/running），避免含糊。
+
+
+共享布局原语（Shared Primitives）
+-------------------------------
+
+应用壳（App Shell，长期存在）：
+- 左侧边栏：导航 + thread tree + 快捷操作
+- 主内容区：页面内容（session 或 settings）
+- 全局覆盖层：命令面板 / modal / toast
+
+状态驱动的通用组件（多个页面都必须可复用）：
+- Loading Boundary（建议做到“区块级”）：spinner + 可预测的文案
+- Empty Boundary：明确空态解释 + 主 CTA
+- Error Boundary：错误信息 + Retry + 可选 Details
+- Running Boundary（turn running）：禁用冲突操作，暴露 interrupt/steer
+
+
+页面规格（Page Specs）
+===================
+
+1）会话页（Session）
+------------------
+
+目的
+- 主工作台：选 thread、看 transcript、发起 turn、消费 tool stream、处理审批。
+
+后端依赖
+- Requests：
+- `thread/list`（分页 cursor）
+- `thread/read`（includeTurns=true 用于 hydrate）
+- `thread/start`（创建 ephemeral thread）
+- `thread/resume`（persistExtendedHistory=true）
+- `thread/fork`、`thread/archive`、`thread/unarchive`、`thread/rollback`
+- `turn/start`、`turn/steer`、`turn/interrupt`
+- `command/exec`（仅通过 dynamic tool 路径触发）
+- Notifications（子集）：
+- `thread/*`：status/name/archive/unarchive
+- `turn/*`：started/completed/plan/diff
+- `item/*`：started/completed + deltas
+- ServerRequests：
+- 审批：`item/commandExecution/requestApproval`、`item/fileChange/requestApproval`、`item/tool/requestUserInput`
+- review 审批：`applyPatchApproval`、`execCommandApproval`
+- 动态工具：`item/tool/call`（逻辑层自动 resolve）
+
+状态真源（canonical ownership）
+- Thread 列表与选择：`AppState.session.threads`、`selectedThreadId`、`threadId`
+- Transcript：`AppState.session.transcript`、`liveAssistantMarkdown`、`liveReasoningMarkdown`
+- Tool 时间线：`AppState.session.toolEvents`
+- 运行态：`running`、`activeTurnId`、`turnStatus`、`interrupting`、`steering`
+- 审批队列：`approvals[]`
+
+UI 区域
+- Sidebar（threads）：
+- New thread
+- 顶部导航项（Automations、Skills，可能跳转）
+- Folder + ThreadItem（右侧对齐 meta/time、+/-, actions）
+- Main（transcript）：
+- 欢迎/空态（未选 thread 或 transcript 为空）
+- transcript 列表（消息 + streaming delta）
+- tool stream timeline（可为侧栏或 inline block）
+- plan + diff 摘要（存在时展示）
+- Composer：
+- prompt 输入
+- run/send 主动作
+- running 期间 steer + interrupt 控件
+- Approvals：
+- inline approval card 或右侧 drawer（取决于壳布局）
+
+关键状态（每个都应有独立 Pencil 变体）
+- Threads：loading / error（sidebar）
+- Thread 已选但 hydrate：loading / error（main）
+- Turn running：streaming delta + interrupt/steer 可用
+- 有 pending approvals：审批区域可见
+- 丢弃 orphan 通知：只在 debug surface 显示（见 Console）
+
+Pencil 映射
+- 已有页面：`P8dIt`
+- 已有 sidebar：`hkET9`（作为壳保留）
+- Pencil TODO：
+- 明确补齐 loading/error/running 的页面变体
+- 增加“Approval Drawer”变体（即使默认折叠）
+
+
+2）设置页（Settings）
+-------------------
+
+目的
+- 配置 Codex 行为、集成、安全策略、以及本地 workspace 控制台能力。
+
+后端依赖
+- Requests：
+- `config/read`、`configRequirements/read`、`config/batchWrite`、`config/mcpServer/reload`
+- `model/list`
+- `mcpServerStatus/list`、`mcpServer/oauth/login`
+- `skills/list`、`skills/config/write`
+- `app/list`
+- `account/read`、`account/rateLimits/read`、`account/login/start/cancel`、`account/logout`、`getAuthStatus`
+- Desktop-local（main IPC）：
+- `settings:agents:read/write`
+- `settings:remoteSsh:read/write`
+- `settings:localEnvironments:list/read/write`
+- `settings:worktreeKeepCount:read/write`
+- `settings:paths:read`
+
+状态真源（canonical ownership）
+- `AppState.settings`（loading/saving/error/saveNote、config、requirements、draft）
+- `AppState.settingsDomain`（子域）
+
+设置域（domains）
+- General：开发者指令、verbosity 默认、safety 开关
+- Models：模型列表 + 选择/路由
+- MCP Servers：状态列表 + OAuth 登录
+- Skills：列表 + 启用/配置
+- Apps & Data Controls：apps 列表 + archived threads 控制
+- Account：auth 状态、login/logout、rate limits
+- Local：workspace paths、local environments、worktree keep count
+- Remote：remote SSH 配置
+
+关键状态
+- 设置全局 load error + retry
+- 域级别错误（OAuth 失败、config validation warnings）
+- saving optimistic 状态 + final save note
+
+Pencil 映射
+- 已有页面：`BK5vn`
+- Pencil TODO：
+- Settings Nav 扩展为真实 section 列表（上述 domains）
+- 每个 domain 的 body 增加 empty/loading/error 变体
+
+
+3）审批中心（Approval Center，Overlay / Drawer）
+-----------------------------------------------
+
+目的
+- 提供统一的审批处理入口与一致的交互（队列、详情、提交决策）。
+
+涉及的 serverRequest
+- `item/commandExecution/requestApproval`
+- `item/fileChange/requestApproval`
+- `item/tool/requestUserInput`
+- `applyPatchApproval`
+- `execCommandApproval`
+
+状态真源
+- `AppState.session.approvals[]`
+
+UI 需求
+- 队列列表（按 createdAt 排序）
+- 按类型的详情视图
+- 决策输入映射到后端枚举（accept/decline/approved/denied/toolInput:...）
+
+Pencil 备注
+- 优先做“挂在 Session 的 drawer”，再做全屏 modal 变体。
+
+
+4）文件查找（File Finder，Fuzzy Search Modal）
+---------------------------------------------
+
+目的
+- 快速搜索文件并跳转到 review/diff 或作为上下文注入。
+
+后端依赖
+- request：`fuzzyFileSearch`
+- notifications：`fuzzyFileSearch/sessionUpdated`、`fuzzyFileSearch/sessionCompleted`
+
+状态真源
+- 更适合做成 UI ephemeral state + 最新 session payload（当前 `AppState` 未显式建模）。
+
+Pencil 备注
+- modal：search 输入 + 结果列表 + 键盘提示行。
+
+
+5）Git Review / Diff Viewer
+---------------------------
+
+目的
+- 展示结构化 diff（可选 rich preview：image/pdf），并承接 apply/exec 类 review 审批。
+
+后端依赖
+- request：`gitDiffToRemote`（如果启用）
+- notifications：`turn/diff/updated`
+- serverRequest：`applyPatchApproval`、`execCommandApproval`
+
+状态真源
+- `AppState.session.turnDiff` + 与 fileChange 相关的 toolEvents
+
+Pencil 备注
+- 做成主内容区独立页面 frame，并提供从 session 进入的 overlay 过渡。
+
+
+6）Apps & Data Controls
+----------------------
+
+目的
+- 管理应用集成与数据控制（包括 archived threads 的操作入口）。
+
+后端依赖
+- `app/list` + `app/list/updated`
+- `thread/archive/unarchive`（数据控制的动作）
+
+Pencil 备注
+- 作为 Settings domain 页面，同时可选做一个 sidebar 可直达的独立页面。
+
+
+7）Skills Library
+----------------
+
+目的
+- 浏览 skills、安装/启用、编辑配置。
+
+后端依赖
+- `skills/list`、`skills/config/write`
+
+Pencil 备注
+- 既可作为 sidebar “Skills” 直达页，也可作为 Settings domain。
+
+
+8）MCP Servers
+-------------
+
+目的
+- 查看 MCP server 连接状态，处理 OAuth 登录流程，刷新配置。
+
+后端依赖
+- `mcpServerStatus/list`
+- `mcpServer/oauth/login`
+- `config/mcpServer/reload`
+- notifications：`mcpServer/oauthLogin/completed`
+
+Pencil 备注
+- Settings domain 页面：Connect CTA + status table。
+
+
+9）Account / Login
+-----------------
+
+目的
+- 展示 auth 状态，发起/取消登录，退出登录，展示 rate limits。
+
+后端依赖
+- `account/login/start`、`account/login/cancel`、`account/logout`
+- `account/read`、`account/rateLimits/read`
+- notifications：`authStatusChange`、`account/login/completed`
+- serverRequest：`account/chatgptAuthTokens/refresh`（逻辑层自动 resolve）
+
+Pencil 备注
+- Settings domain：明确的 auth banners（已登录/未登录/错误/刷新中）。
+
+
+10）首次启动 / 初始化 / 错误恢复
+------------------------------
+
+目的
+- 解释“连接中”、缺少配置、后端不可用等，并给出可执行的恢复动作。
+
+依赖
+- `initialize` request + `initialized` notify
+- main/app-server client 报错与重连状态
+
+Pencil 备注
+- 全屏 blocking 状态：initializing、fatal error、reconnecting。
+
+
+11）Console / Debug
+------------------
+
+目的
+- 查看 logs、原始 notification、serverRequest、被丢弃的 ingress（orphan/version/schema）等。
+
+状态真源
+- `AppState.logs`（以及未来可能需要的 raw event buffer，目前未建模）。
+
+Pencil 备注
+- 可隐藏在 hotkey 后；设计为带筛选/复制/导出能力的面板。
