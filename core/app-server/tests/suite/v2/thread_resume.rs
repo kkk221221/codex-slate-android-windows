@@ -657,11 +657,12 @@ async fn thread_resume_rejoins_running_thread_even_with_override_mismatch() -> R
 
 #[tokio::test]
 async fn thread_resume_replays_pending_command_execution_request_approval() -> Result<()> {
+    let python = crate::suite::python_exe();
     let responses = vec![
         create_final_assistant_message_sse_response("seeded")?,
         create_shell_command_sse_response(
             vec![
-                "python3".to_string(),
+                python.to_string(),
                 "-c".to_string(),
                 "print(42)".to_string(),
             ],

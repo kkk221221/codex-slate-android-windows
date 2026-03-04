@@ -212,7 +212,8 @@ tmp_path.replace(payload_path)
         &server.uri(),
         "never",
         &format!(
-            "notify = [\"python3\", {}]",
+            "notify = [\"{}\", {}]",
+            crate::suite::python_exe(),
             toml_basic_string(notify_script)
         ),
     )?;

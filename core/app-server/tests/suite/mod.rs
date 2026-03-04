@@ -14,3 +14,11 @@ mod set_default_model;
 mod user_agent;
 mod user_info;
 mod v2;
+
+pub(crate) fn python_exe() -> &'static str {
+    if cfg!(windows) {
+        "python"
+    } else {
+        "python3"
+    }
+}

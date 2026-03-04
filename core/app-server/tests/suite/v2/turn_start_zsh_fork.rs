@@ -171,10 +171,11 @@ async fn turn_start_shell_zsh_fork_exec_approval_decline_v2() -> Result<()> {
     };
     eprintln!("using zsh path for zsh-fork test: {}", zsh_path.display());
 
+    let python = crate::suite::python_exe();
     let responses = vec![
         create_shell_command_sse_response(
             vec![
-                "python3".to_string(),
+                python.to_string(),
                 "-c".to_string(),
                 "print(42)".to_string(),
             ],
@@ -307,9 +308,10 @@ async fn turn_start_shell_zsh_fork_exec_approval_cancel_v2() -> Result<()> {
     };
     eprintln!("using zsh path for zsh-fork test: {}", zsh_path.display());
 
+    let python = crate::suite::python_exe();
     let responses = vec![create_shell_command_sse_response(
         vec![
-            "python3".to_string(),
+            python.to_string(),
             "-c".to_string(),
             "print(42)".to_string(),
         ],

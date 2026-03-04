@@ -995,10 +995,11 @@ async fn turn_start_exec_approval_toggle_v2() -> Result<()> {
 
     // Mock server: first turn requests a shell call (elicitation), then completes.
     // Second turn same, but we'll set approval_policy=never to avoid elicitation.
+    let python = crate::suite::python_exe();
     let responses = vec![
         create_shell_command_sse_response(
             vec![
-                "python3".to_string(),
+                python.to_string(),
                 "-c".to_string(),
                 "print(42)".to_string(),
             ],
@@ -1009,7 +1010,7 @@ async fn turn_start_exec_approval_toggle_v2() -> Result<()> {
         create_final_assistant_message_sse_response("done 1")?,
         create_shell_command_sse_response(
             vec![
-                "python3".to_string(),
+                python.to_string(),
                 "-c".to_string(),
                 "print(42)".to_string(),
             ],
@@ -1155,10 +1156,11 @@ async fn turn_start_exec_approval_decline_v2() -> Result<()> {
     let workspace = tmp.path().join("workspace");
     std::fs::create_dir(&workspace)?;
 
+    let python = crate::suite::python_exe();
     let responses = vec![
         create_shell_command_sse_response(
             vec![
-                "python3".to_string(),
+                python.to_string(),
                 "-c".to_string(),
                 "print(42)".to_string(),
             ],
