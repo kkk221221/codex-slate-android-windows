@@ -10,6 +10,8 @@ export default tseslint.config(
       "dist/**",
       "node_modules/**",
       ".codex-full-runtime/**",
+      "out/**",
+      "tmp-*.mjs",
       "src/protocol/**",
       "vendor/**",
     ],

@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:vendor": "electron-vite dev",
+    "m0:extract": "node ./scripts/m0/extractVendorBaseline.mjs",
     "build": "pnpm check:vendor-lock && electron-vite build",
     "vendor:sync": "node ./scripts/replica/syncVendorWebview.mjs",
     "package": "pnpm check:release-env && pnpm package:prepare-backend && electron-builder --config electron-builder.yml --publish never",

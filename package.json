@@ -7,9 +7,19 @@
     "pnpm": ">=10"
   },
   "scripts": {
-    "dev": "pnpm -C desktop dev",
-    "build": "pnpm -C desktop build",
-    "lint": "pnpm -C desktop lint"
+    "dev": "corepack pnpm -C desktop dev",
+    "build": "corepack pnpm -C desktop build",
+    "package:smoke": "corepack pnpm -C desktop package:smoke",
+    "package:desktop": "corepack pnpm -C desktop package",
+    "lint": "corepack pnpm -C desktop lint",
+    "check:m1": "corepack pnpm -C desktop check:m1",
+    "check:baseline-hashes": "corepack pnpm -C desktop check:baseline-hashes",
+    "check:replica-style": "corepack pnpm -C desktop check:replica-style",
+    "check:csv-paths": "corepack pnpm -C desktop check:csv-paths",
+    "check:m2": "corepack pnpm -C desktop check:m2",
+    "test:unit": "corepack pnpm -C desktop test:unit",
+    "test:e2e": "corepack pnpm -C desktop test:e2e",
+    "test:visual": "corepack pnpm -C desktop test:visual",
+    "ci:frontend-replication": "corepack pnpm check:m1 && corepack pnpm check:csv-paths && corepack pnpm lint && corepack pnpm test:unit && corepack pnpm test:e2e && corepack pnpm test:visual"
   }
 }
-
