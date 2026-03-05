@@ -70,7 +70,7 @@ export function useTurnLifecycle({
           thread: toThreadListEntry(response.thread),
         });
         dispatch({
-          type: "session/thread",
+          type: "session/newThread/reset",
           threadId,
         });
       }
@@ -81,6 +81,13 @@ export function useTurnLifecycle({
         ...(state.session.startDraft.cwd !== null ? { cwd: state.session.startDraft.cwd } : {}),
         ...(state.session.startDraft.model !== null ? { model: state.session.startDraft.model } : {}),
         ...(state.session.startDraft.effort !== null ? { effort: state.session.startDraft.effort } : {}),
+        ...(state.session.startDraft.summary !== null ? { summary: state.session.startDraft.summary } : {}),
+        ...(state.session.startDraft.personality !== null
+          ? { personality: state.session.startDraft.personality }
+          : {}),
+        ...(state.session.startDraft.outputSchema !== null
+          ? { outputSchema: state.session.startDraft.outputSchema }
+          : {}),
         ...(state.session.startDraft.collaborationMode !== null
           ? { collaborationMode: state.session.startDraft.collaborationMode }
           : {}),
@@ -114,6 +121,9 @@ export function useTurnLifecycle({
     state.session.startDraft.collaborationMode,
     state.session.startDraft.cwd,
     state.session.startDraft.effort,
+    state.session.startDraft.outputSchema,
+    state.session.startDraft.personality,
+    state.session.startDraft.summary,
     state.session.startDraft.model,
     state.session.startDraft.sandboxPolicy,
     state.session.threadId,

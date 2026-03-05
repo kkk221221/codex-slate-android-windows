@@ -5,7 +5,6 @@ import type {
   AppState,
   SessionPanelTab,
   SessionTurnStartDraft,
-  UnsupportedSessionCapability,
 } from "../appTypes";
 import { validateNotificationIngress } from "../protocol/validatedIngress";
 import { useApprovalLifecycle, type ApprovalLifecycleApi } from "./useApprovalLifecycle";
@@ -24,7 +23,6 @@ export interface SessionUiStateApi {
   resetTurnStartDraft: () => void;
   setPanelOpen: (open: boolean) => void;
   selectPanelTab: (tab: SessionPanelTab) => void;
-  failClosedCapability: (capability: UnsupportedSessionCapability, reason: string) => void;
 }
 
 export type SessionControllerApi = ThreadLifecycleApi &
@@ -57,14 +55,6 @@ export function useSessionController({
 
   const selectPanelTab = useCallback((tab: SessionPanelTab) => {
     dispatch({ type: "session/panel/tab", tab });
-  }, [dispatch]);
-
-  const failClosedCapability = useCallback((capability: UnsupportedSessionCapability, reason: string) => {
-    dispatch({
-      type: "session/capability/failClosed",
-      capability,
-      reason,
-    });
   }, [dispatch]);
 
   useEffect(() => {
@@ -121,6 +111,5 @@ export function useSessionController({
     resetTurnStartDraft,
     setPanelOpen,
     selectPanelTab,
-    failClosedCapability,
   };
 }

@@ -274,6 +274,11 @@ export function handleServerNotification(notification: AppServerNotification, di
       });
       break;
     case "thread/closed":
+      dispatch({
+        type: "session/thread/closed",
+        threadId: notification.params.threadId,
+      });
+      break;
     case "thread/tokenUsage/updated":
     case "thread/compacted":
     case "app/list/updated":

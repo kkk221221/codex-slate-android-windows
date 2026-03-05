@@ -4,9 +4,13 @@ import type { RequestId } from "../../../protocol/RequestId";
 import type { ApplyPatchApprovalParams } from "../../../protocol/ApplyPatchApprovalParams";
 import type { CommandExecutionApprovalDecision } from "../../../protocol/v2/CommandExecutionApprovalDecision";
 import type { CommandExecutionRequestApprovalParams } from "../../../protocol/v2/CommandExecutionRequestApprovalParams";
+import type { DynamicToolCallParams } from "../../../protocol/v2/DynamicToolCallParams";
 import type { ExecCommandApprovalParams } from "../../../protocol/ExecCommandApprovalParams";
 import type { FileChangeApprovalDecision } from "../../../protocol/v2/FileChangeApprovalDecision";
 import type { FileChangeRequestApprovalParams } from "../../../protocol/v2/FileChangeRequestApprovalParams";
+import type { JsonValue } from "../../../protocol/serde_json/JsonValue";
+import type { Personality } from "../../../protocol/Personality";
+import type { ReasoningSummary } from "../../../protocol/ReasoningSummary";
 import type { ReviewDecision } from "../../../protocol/ReviewDecision";
 import type { Thread } from "../../../protocol/v2/Thread";
 import type { ToolRequestUserInputParams } from "../../../protocol/v2/ToolRequestUserInputParams";
@@ -149,6 +153,13 @@ export interface ToolInputApprovalRequest extends ApprovalRequestBase {
   selectedDecision: ApprovalDecisionInput | null;
 }
 
+export interface DynamicToolApprovalRequest extends ApprovalRequestBase {
+  kind: "dynamicTool";
+  params: DynamicToolCallParams;
+  availableDecisions: Array<"accept" | "decline" | "cancel">;
+  selectedDecision: ApprovalDecisionInput | null;
+}
+
 export interface ApplyPatchApprovalRequest extends ApprovalRequestBase {
   kind: "applyPatch";
   params: ApplyPatchApprovalParams;
@@ -165,6 +176,7 @@ export type PendingApprovalRequest =
   | CommandApprovalRequest
   | FileApprovalRequest
   | ToolInputApprovalRequest
+  | DynamicToolApprovalRequest
   | ApplyPatchApprovalRequest
   | ExecCommandApprovalRequest;
 export type ApprovalDecisionValue =
@@ -179,13 +191,15 @@ export interface SessionTurnStartDraft {
   model: string | null;
   cwd: string | null;
   effort: ReasoningEffort | null;
+  summary: ReasoningSummary | null;
+  personality: Personality | null;
+  outputSchema: JsonValue | null;
   collaborationMode: CollaborationMode | null;
   approvalPolicy: AskForApproval | null;
   sandboxPolicy: SandboxPolicy | null;
 }
 
 export type SessionPanelTab = "toolEvents" | "plan" | "diff";
-export type UnsupportedSessionCapability = "threadFolder" | "realtimeMic";
 
 export interface SessionGitWorkerState {
   requestingByMethod: Record<string, boolean>;
@@ -355,12 +369,8 @@ export type AppAction =
   | { type: "session/newThread/reset"; threadId: string | null }
   | { type: "session/panel/open"; open: boolean }
   | { type: "session/panel/tab"; tab: SessionPanelTab }
-  | {
-      type: "session/capability/failClosed";
-      capability: UnsupportedSessionCapability;
-      reason: string;
-    }
   | { type: "session/thread"; threadId: string | null }
+  | { type: "session/thread/closed"; threadId: string }
   | { type: "session/thread/select"; threadId: string | null }
   | { type: "session/threads/load/start" }
   | { type: "session/threads/load/success"; threads: ThreadListEntry[] }
@@ -526,6 +536,9 @@ export const INITIAL_APP_STATE: AppState = {
       model: null,
       cwd: null,
       effort: null,
+      summary: null,
+      personality: null,
+      outputSchema: null,
       collaborationMode: null,
       approvalPolicy: null,
       sandboxPolicy: null,

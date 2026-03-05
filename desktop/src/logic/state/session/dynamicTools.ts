@@ -8,6 +8,8 @@ export const DEFAULT_DYNAMIC_TOOLS: DynamicToolSpec[] = [
       type: "object",
       properties: {
         command: { type: "string" },
+        cwd: { type: "string" },
+        timeoutMs: { type: "integer", minimum: 1 },
       },
       required: ["command"],
       additionalProperties: false,

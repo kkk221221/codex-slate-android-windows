@@ -25,6 +25,7 @@ export interface ApprovalLifecycleApi {
 }
 
 const TOOL_OUTPUT_LIMIT = 32_000;
+const DYNAMIC_TOOL_APPROVAL_DECISIONS = ["accept", "decline", "cancel"] as const;
 
 function makeUnsupportedMethodError(method: string): ServerRequestError {
   return {
@@ -111,6 +112,22 @@ function toApprovalRequest(request: AppServerRequest): PendingApprovalRequest | 
         params: request.params,
         selectedDecision: null,
       };
+    case "item/tool/call":
+      return {
+        kind: "dynamicTool",
+        id: `approval-${request.id}`,
+        requestId: request.id,
+        threadId: request.params.threadId,
+        turnId: request.params.turnId,
+        itemId: request.params.callId,
+        createdAt,
+        submitting: false,
+        submitted: false,
+        error: null,
+        params: request.params,
+        availableDecisions: [...DYNAMIC_TOOL_APPROVAL_DECISIONS],
+        selectedDecision: null,
+      };
     case "applyPatchApproval":
       return {
         kind: "applyPatch",
@@ -189,7 +206,20 @@ function buildReviewDecision(decision: ApprovalDecisionInput) {
     case "abort":
       return decision;
     default:
-      return "approved";
+      return "abort";
+  }
+}
+
+function buildDynamicToolDecision(decision: ApprovalDecisionInput): "accept" | "decline" | "cancel" {
+  switch (decision) {
+    case "accept":
+      return "accept";
+    case "decline":
+      return "decline";
+    case "cancel":
+      return "cancel";
+    default:
+      return "cancel";
   }
 }
 
@@ -210,6 +240,12 @@ function makeRequestFromApproval(approval: PendingApprovalRequest): AppServerReq
     case "toolInput":
       return {
         method: "item/tool/requestUserInput",
+        id: approval.requestId,
+        params: approval.params,
+      };
+    case "dynamicTool":
+      return {
+        method: "item/tool/call",
         id: approval.requestId,
         params: approval.params,
       };
@@ -363,6 +399,18 @@ async function resolveDynamicToolCall(request: AppServerRequest): Promise<void> 
   }
 }
 
+async function resolveDynamicToolCallApproval(
+  request: ServerRequestPayload<"item/tool/call">,
+  decision: ApprovalDecisionInput,
+): Promise<ServerRequestResult<"item/tool/call">> {
+  const mapped = buildDynamicToolDecision(decision);
+  if (mapped === "accept") {
+    return executeDynamicToolCall(request);
+  }
+  const label = mapped === "decline" ? "declined" : "cancelled";
+  return makeToolTextResult(`Dynamic tool call ${label} by user.`, false);
+}
+
 async function resolveChatGptAuthRefresh(request: AppServerRequest): Promise<void> {
   if (request.method !== "account/chatgptAuthTokens/refresh") {
     return;
@@ -409,6 +457,18 @@ export function useApprovalLifecycle({
           request.method === "applyPatchApproval" ||
           request.method === "execCommandApproval"
         ) {
+          requestMapRef.current.set(request.id, request);
+          const approval = toApprovalRequest(request);
+          if (approval) {
+            dispatch({
+              type: "session/approval/enqueue",
+              approval,
+            });
+            return;
+          }
+        }
+
+        if (request.method === "item/tool/call" && request.params.tool === "desktop.execCommand") {
           requestMapRef.current.set(request.id, request);
           const approval = toApprovalRequest(request);
           if (approval) {
@@ -477,6 +537,12 @@ export function useApprovalLifecycle({
               throw new Error("tool input decision must start with toolInput:");
             }
             result = buildToolInputResponse(decision);
+            break;
+          case "dynamicTool":
+            result = await resolveDynamicToolCallApproval(
+              request as ServerRequestPayload<"item/tool/call">,
+              decision,
+            );
             break;
           case "applyPatch":
             result = { decision: buildReviewDecision(decision) };

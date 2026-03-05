@@ -360,6 +360,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             model: null,
             cwd: null,
             effort: null,
+            summary: null,
+            personality: null,
+            outputSchema: null,
             collaborationMode: null,
             approvalPolicy: null,
             sandboxPolicy: null,
@@ -411,14 +414,6 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         session: { ...state.session, panelOpen: true, panelTab: action.tab },
       };
-    case "session/capability/failClosed":
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          error: `[${action.capability}] ${action.reason}`,
-        },
-      };
     case "session/thread":
       return {
         ...state,
@@ -428,6 +423,36 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           selectedThreadId: action.threadId ?? state.session.selectedThreadId,
         },
       };
+    case "session/thread/closed": {
+      const activeThreadClosed = state.session.threadId === action.threadId;
+      const selectedThreadClosed = state.session.selectedThreadId === action.threadId;
+      const fallbackSelection = selectedThreadClosed
+        ? state.session.threads.find((thread) => thread.id !== action.threadId)?.id ?? null
+        : state.session.selectedThreadId;
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          threads: state.session.threads.map((thread) =>
+            thread.id === action.threadId
+              ? { ...thread, status: { type: "notLoaded" } }
+              : thread,
+          ),
+          selectedThreadId: fallbackSelection,
+          ...(activeThreadClosed
+            ? {
+                threadId: null,
+                activeTurnId: null,
+                turnStatus: "idle",
+                running: false,
+                interrupting: false,
+                steering: false,
+                approvals: [],
+              }
+            : {}),
+        },
+      };
+    }
     case "session/thread/select":
       return {
         ...state,
