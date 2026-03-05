@@ -456,5 +456,34 @@ describe("appReducer session", () => {
       type: "notLoaded",
     });
   });
+
+  it("upserts model reroute events by thread+turn", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/model/rerouted",
+      event: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        fromModel: "deepseek:chat",
+        toModel: "anthropic:claude-3-7-sonnet-latest",
+        reason: "highRiskCyberActivity",
+      },
+    });
+    expect(state.session.modelReroutes).toHaveLength(1);
+    expect(state.session.modelReroutes[0]?.fromModel).toBe("deepseek:chat");
+
+    state = appReducer(state, {
+      type: "session/model/rerouted",
+      event: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        fromModel: "deepseek:chat",
+        toModel: "openai:gpt-5-mini",
+        reason: "highRiskCyberActivity",
+      },
+    });
+    expect(state.session.modelReroutes).toHaveLength(1);
+    expect(state.session.modelReroutes[0]?.toModel).toBe("openai:gpt-5-mini");
+  });
 });
 

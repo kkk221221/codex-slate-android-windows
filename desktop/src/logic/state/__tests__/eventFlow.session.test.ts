@@ -338,6 +338,67 @@ describe("eventFlow session notification mapping", () => {
     );
   });
 
+  it("maps app-list, warnings, notices and reroute notifications into state actions", () => {
+    const appActions = dispatchActions({
+      method: "app/list/updated",
+      params: {
+        data: [
+          {
+            id: "app-1",
+            name: "Browser",
+            description: null,
+            logoUrl: null,
+            logoUrlDark: null,
+            distributionChannel: null,
+            branding: null,
+            appMetadata: null,
+            labels: null,
+            installUrl: null,
+            isAccessible: true,
+            isEnabled: true,
+          },
+        ],
+      },
+    } as unknown as AppServerNotification);
+    const appList = findAction(appActions, "settings/apps/listUpdated");
+    expect(appList?.apps[0]?.id).toBe("app-1");
+    expect(typeof appList?.timestamp).toBe("number");
+
+    const warningActions = dispatchActions({
+      method: "configWarning",
+      params: {
+        summary: "Invalid config",
+        details: "unknown model",
+        path: "config.toml",
+      },
+    } as unknown as AppServerNotification);
+    const warning = findAction(warningActions, "settings/configWarning/upsert");
+    expect(warning?.warning.summary).toBe("Invalid config");
+
+    const noticeActions = dispatchActions({
+      method: "deprecationNotice",
+      params: {
+        summary: "old config key",
+        details: "use new key",
+      },
+    } as unknown as AppServerNotification);
+    const notice = findAction(noticeActions, "settings/deprecationNotice/upsert");
+    expect(notice?.notice.summary).toBe("old config key");
+
+    const rerouteActions = dispatchActions({
+      method: "model/rerouted",
+      params: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        fromModel: "deepseek:chat",
+        toModel: "openai:gpt-5-mini",
+        reason: "highRiskCyberActivity",
+      },
+    } as unknown as AppServerNotification);
+    const reroute = findAction(rerouteActions, "session/model/rerouted");
+    expect(reroute?.event.toModel).toBe("openai:gpt-5-mini");
+  });
+
   it("maps reasoning summary part and raw response notifications into explicit log labels", () => {
     expectLogLabel(
       {

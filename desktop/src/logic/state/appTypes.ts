@@ -13,6 +13,10 @@ import type { Personality } from "../../../protocol/Personality";
 import type { ReasoningSummary } from "../../../protocol/ReasoningSummary";
 import type { ReviewDecision } from "../../../protocol/ReviewDecision";
 import type { Thread } from "../../../protocol/v2/Thread";
+import type { AppInfo } from "../../../protocol/v2/AppInfo";
+import type { ConfigWarningNotification } from "../../../protocol/v2/ConfigWarningNotification";
+import type { DeprecationNoticeNotification } from "../../../protocol/v2/DeprecationNoticeNotification";
+import type { ModelReroutedNotification } from "../../../protocol/v2/ModelReroutedNotification";
 import type { ToolRequestUserInputParams } from "../../../protocol/v2/ToolRequestUserInputParams";
 import type { TurnPlanStep } from "../../../protocol/v2/TurnPlanStep";
 import type { TurnStatus } from "../../../protocol/v2/TurnStatus";
@@ -240,6 +244,7 @@ export interface SessionState {
   agentsRegistry: Record<string, AgentRegistryEntry>;
   agentsByParentThread: Record<string, string[]>;
   collabLinks: Record<string, CollabLinkEntry>;
+  modelReroutes: ModelReroutedNotification[];
   approvals: PendingApprovalRequest[];
   git: SessionGitWorkerState;
 }
@@ -338,6 +343,10 @@ export interface SettingsState {
   config: Config | null;
   requirements: ConfigRequirements | null;
   developerInstructionsDraft: string;
+  configWarnings: ConfigWarningNotification[];
+  deprecationNotices: DeprecationNoticeNotification[];
+  appsCatalog: AppInfo[];
+  appsCatalogUpdatedAt: number | null;
   mcp: McpSettingsState;
   skills: SkillsSettingsState;
   accountRateLimits: AccountRateLimitsState;
@@ -415,6 +424,7 @@ export type AppAction =
   | { type: "session/agent/final"; threadId: string; turnId: string; text: string }
   | { type: "session/reasoning/final"; threadId: string; turnId: string; text: string }
   | { type: "session/toolEvent/add"; event: ToolEventEntry }
+  | { type: "session/model/rerouted"; event: ModelReroutedNotification }
   | { type: "session/interrupt/start" }
   | { type: "session/interrupt/end" }
   | { type: "session/steer/start" }
@@ -442,6 +452,9 @@ export type AppAction =
   | { type: "settings/save/start" }
   | { type: "settings/save/success"; note: string; savedValue: string }
   | { type: "settings/save/error"; error: string }
+  | { type: "settings/configWarning/upsert"; warning: ConfigWarningNotification }
+  | { type: "settings/deprecationNotice/upsert"; notice: DeprecationNoticeNotification }
+  | { type: "settings/apps/listUpdated"; apps: AppInfo[]; timestamp: number }
   | { type: "settings/mcp/load/start" }
   | {
       type: "settings/mcp/load/success";
@@ -556,6 +569,7 @@ export const INITIAL_APP_STATE: AppState = {
     agentsRegistry: {},
     agentsByParentThread: {},
     collabLinks: {},
+    modelReroutes: [],
     approvals: [],
     git: {
       requestingByMethod: {},
@@ -576,6 +590,10 @@ export const INITIAL_APP_STATE: AppState = {
     config: null,
     requirements: null,
     developerInstructionsDraft: "",
+    configWarnings: [],
+    deprecationNotices: [],
+    appsCatalog: [],
+    appsCatalogUpdatedAt: null,
     mcp: {
       loading: false,
       reloading: false,

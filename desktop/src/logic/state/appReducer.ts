@@ -4,6 +4,8 @@ import { INITIAL_APP_STATE } from "./appTypes";
 const MAX_LOGS = 500;
 const MAX_TOOL_EVENTS = 500;
 const MAX_COLLAB_LINKS = 500;
+const MAX_MODEL_REROUTES = 200;
+const MAX_SETTINGS_NOTICE_ITEMS = 200;
 
 function appendTranscriptEntry(
   transcript: TranscriptEntry[],
@@ -185,6 +187,26 @@ function mergeUniqueStrings(values: string[]): string[] {
     merged.push(value);
   }
   return merged;
+}
+
+function withTailLimit<T>(items: T[], limit: number): T[] {
+  return items.length > limit ? items.slice(items.length - limit) : items;
+}
+
+function configWarningKey(warning: AppState["settings"]["configWarnings"][number]): string {
+  return JSON.stringify({
+    summary: warning.summary,
+    details: warning.details,
+    path: warning.path ?? null,
+    range: warning.range ?? null,
+  });
+}
+
+function deprecationNoticeKey(notice: AppState["settings"]["deprecationNotices"][number]): string {
+  return JSON.stringify({
+    summary: notice.summary,
+    details: notice.details,
+  });
 }
 
 function fallbackAgentStatus(
@@ -746,6 +768,24 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           },
         };
       }
+    case "session/model/rerouted": {
+      const existingIndex = state.session.modelReroutes.findIndex(
+        (item) => item.threadId === action.event.threadId && item.turnId === action.event.turnId,
+      );
+      const next =
+        existingIndex >= 0
+          ? state.session.modelReroutes.map((item, index) =>
+              index === existingIndex ? action.event : item,
+            )
+          : [...state.session.modelReroutes, action.event];
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          modelReroutes: withTailLimit(next, MAX_MODEL_REROUTES),
+        },
+      };
+    }
     case "session/interrupt/start":
       return {
         ...state,
@@ -1005,6 +1045,53 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...state.settings,
           saving: false,
           error: action.error,
+        },
+      };
+    case "settings/configWarning/upsert": {
+      const key = configWarningKey(action.warning);
+      const existingIndex = state.settings.configWarnings.findIndex(
+        (item) => configWarningKey(item) === key,
+      );
+      const next =
+        existingIndex >= 0
+          ? state.settings.configWarnings.map((item, index) =>
+              index === existingIndex ? action.warning : item,
+            )
+          : [...state.settings.configWarnings, action.warning];
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          configWarnings: withTailLimit(next, MAX_SETTINGS_NOTICE_ITEMS),
+        },
+      };
+    }
+    case "settings/deprecationNotice/upsert": {
+      const key = deprecationNoticeKey(action.notice);
+      const existingIndex = state.settings.deprecationNotices.findIndex(
+        (item) => deprecationNoticeKey(item) === key,
+      );
+      const next =
+        existingIndex >= 0
+          ? state.settings.deprecationNotices.map((item, index) =>
+              index === existingIndex ? action.notice : item,
+            )
+          : [...state.settings.deprecationNotices, action.notice];
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          deprecationNotices: withTailLimit(next, MAX_SETTINGS_NOTICE_ITEMS),
+        },
+      };
+    }
+    case "settings/apps/listUpdated":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          appsCatalog: [...action.apps],
+          appsCatalogUpdatedAt: action.timestamp,
         },
       };
     case "settings/mcp/load/start":

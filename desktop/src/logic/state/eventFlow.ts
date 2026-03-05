@@ -281,14 +281,10 @@ export function handleServerNotification(notification: AppServerNotification, di
       break;
     case "thread/tokenUsage/updated":
     case "thread/compacted":
-    case "app/list/updated":
     case "account/login/completed":
     case "account/updated":
     case "loginChatGptComplete":
     case "authStatusChange":
-    case "configWarning":
-    case "deprecationNotice":
-    case "model/rerouted":
     case "item/reasoning/summaryPartAdded":
     case "rawResponseItem/completed":
     case "thread/realtime/started":
@@ -301,6 +297,31 @@ export function handleServerNotification(notification: AppServerNotification, di
     case "sessionConfigured":
     case "fuzzyFileSearch/sessionUpdated":
     case "fuzzyFileSearch/sessionCompleted":
+      break;
+    case "app/list/updated":
+      dispatch({
+        type: "settings/apps/listUpdated",
+        apps: notification.params.data,
+        timestamp: Date.now(),
+      });
+      break;
+    case "configWarning":
+      dispatch({
+        type: "settings/configWarning/upsert",
+        warning: notification.params,
+      });
+      break;
+    case "deprecationNotice":
+      dispatch({
+        type: "settings/deprecationNotice/upsert",
+        notice: notification.params,
+      });
+      break;
+    case "model/rerouted":
+      dispatch({
+        type: "session/model/rerouted",
+        event: notification.params,
+      });
       break;
     case "account/rateLimits/updated":
       dispatch({

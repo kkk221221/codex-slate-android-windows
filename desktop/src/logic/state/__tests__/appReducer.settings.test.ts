@@ -251,5 +251,66 @@ describe("appReducer settings", () => {
     });
     expect(state.settings.accountRateLimits.rateLimitsByLimitId.codex?.limitName).toBe("Codex");
   });
+
+  it("tracks app-list updates and warning/notice streams", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "settings/apps/listUpdated",
+      apps: [
+        {
+          id: "app-1",
+          name: "Browser",
+          description: "web app",
+          logoUrl: null,
+          logoUrlDark: null,
+          distributionChannel: null,
+          branding: null,
+          appMetadata: null,
+          labels: null,
+          installUrl: null,
+          isAccessible: true,
+          isEnabled: true,
+        },
+      ],
+      timestamp: 12345,
+    });
+    expect(state.settings.appsCatalog).toHaveLength(1);
+    expect(state.settings.appsCatalog[0]?.id).toBe("app-1");
+    expect(state.settings.appsCatalogUpdatedAt).toBe(12345);
+
+    state = appReducer(state, {
+      type: "settings/configWarning/upsert",
+      warning: {
+        summary: "Invalid model",
+        details: "Unknown vendor",
+        path: "config.toml",
+      },
+    });
+    state = appReducer(state, {
+      type: "settings/configWarning/upsert",
+      warning: {
+        summary: "Invalid model",
+        details: "Unknown vendor",
+        path: "config.toml",
+      },
+    });
+    expect(state.settings.configWarnings).toHaveLength(1);
+
+    state = appReducer(state, {
+      type: "settings/deprecationNotice/upsert",
+      notice: {
+        summary: "wire_api=chat is deprecated",
+        details: "Use responses",
+      },
+    });
+    state = appReducer(state, {
+      type: "settings/deprecationNotice/upsert",
+      notice: {
+        summary: "wire_api=chat is deprecated",
+        details: "Use responses",
+      },
+    });
+    expect(state.settings.deprecationNotices).toHaveLength(1);
+  });
 });
 
