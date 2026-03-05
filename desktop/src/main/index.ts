@@ -52,7 +52,7 @@ type PendingRequest = {
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const SERVER_REQUEST_UNAVAILABLE_ERROR_CODE = -32_000;
 const REQUEST_TIMEOUT_MS: Partial<Record<AppServerMethod, number>> = {
-  initialize: 15_000,
+  initialize: 60_000,
   "thread/start": 20_000,
   "turn/start": 20_000,
 };
@@ -755,30 +755,6 @@ function validateExternalUrl(url: string): URL {
   }
 
   return parsed;
-}
-
-function resolveVendorWebviewIndexPath(): string {
-  const candidates = [
-    resolve(process.resourcesPath, "vendor", "original-webview", "index.html"),
-    resolve(app.getAppPath(), "vendor", "original-webview", "index.html"),
-    resolve(__dirname, "../../vendor/original-webview/index.html"),
-    resolve(__dirname, "../vendor/original-webview/index.html"),
-    resolve(process.cwd(), "desktop/vendor/original-webview/index.html"),
-    resolve(process.cwd(), "vendor/original-webview/index.html"),
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  throw new Error(
-    `Vendor webview index not found. Checked:\n${candidates.map((item) => `- ${item}`).join("\n")}`,
-  );
-}
-
-function resolveTrustedVendorRendererUrl(): string {
-  const vendorIndexPath = resolveVendorWebviewIndexPath();
-  return pathToFileURL(vendorIndexPath).toString();
 }
 
 function resolveReplicaRendererIndexPath(): string {
@@ -2933,10 +2909,7 @@ class AppServerClient {
 }
 
 let mainWindow: BrowserWindow | null = null;
-// UI is intentionally disabled while we rebuild the visualization layer.
-// We keep main/preload/logic + model gateway functional, but reject any server
-// requests that require user interaction.
-const UI_ENABLED = false;
+const UI_ENABLED = true;
 const client = new AppServerClient();
 const IS_VITEST = process.env.VITEST === "true";
 if (!IS_VITEST) {
@@ -2949,7 +2922,7 @@ if (!IS_VITEST) {
 }
 
 async function createWindow() {
-  const trustedRendererUrl = "about:blank";
+  const trustedRendererUrl = pathToFileURL(resolveReplicaRendererIndexPath()).toString();
   mainWindow = new BrowserWindow({
     width: 1180,
     height: 760,

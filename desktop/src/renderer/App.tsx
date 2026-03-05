@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { ReasoningEffort } from "../protocol/ReasoningEffort";
 import {
   AppStoreProvider,
   parseErrorMessage,
@@ -12,6 +13,21 @@ const CLIENT_INFO = {
   version: "0.1.0",
 } as const;
 
+const INIT_MAX_ATTEMPTS = 3;
+const INIT_RETRY_DELAY_MS = 1_500;
+const EFFORT_OPTIONS: ReasoningEffort[] = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+];
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function formatTimestamp(timestamp: number): string {
   try {
     return new Intl.DateTimeFormat(undefined, {
@@ -23,13 +39,35 @@ function formatTimestamp(timestamp: number): string {
   }
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
+}
+
+function extractDiffStats(value: unknown): { added: number; removed: number } {
+  const record = asRecord(value);
+  if (!record) {
+    return { added: 0, removed: 0 };
+  }
+  const statsRecord = asRecord(record.localUncommittedDiffStats);
+  if (!statsRecord) {
+    return { added: 0, removed: 0 };
+  }
+  const rawAdded = statsRecord.linesAdded;
+  const rawRemoved = statsRecord.linesRemoved;
+  const added = typeof rawAdded === "number" && Number.isFinite(rawAdded) ? rawAdded : 0;
+  const removed = typeof rawRemoved === "number" && Number.isFinite(rawRemoved) ? rawRemoved : 0;
+  return { added, removed };
+}
+
 function SessionApp() {
   const { state, dispatch } = useAppStore();
   const ready = state.connection === "ready";
   const controller = useSessionController({ state, dispatch, ready });
-  const [initializing, setInitializing] = useState(false);
+  const [workspaceCwd, setWorkspaceCwd] = useState<string | null>(null);
   const mountedRef = useRef(false);
-  const threadsLoadedRef = useRef(false);
   const hydratedThreadRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -43,32 +81,60 @@ function SessionApp() {
       return;
     }
 
-    setInitializing(true);
     dispatch({ type: "init/start" });
 
     void (async () => {
-      try {
-        await window.codex.initialize(CLIENT_INFO, {
-          capabilities: { experimentalApi: true },
-        });
-        dispatch({ type: "init/success" });
-      } catch (error) {
-        dispatch({ type: "init/error", error: parseErrorMessage(error) });
-      } finally {
-        setInitializing(false);
+      let lastError: unknown = null;
+      for (let attempt = 1; attempt <= INIT_MAX_ATTEMPTS; attempt += 1) {
+        try {
+          await window.codex.initialize(CLIENT_INFO, {
+            capabilities: { experimentalApi: true },
+          });
+          dispatch({ type: "init/success" });
+          return;
+        } catch (error) {
+          lastError = error;
+          if (attempt < INIT_MAX_ATTEMPTS) {
+            await sleep(INIT_RETRY_DELAY_MS * attempt);
+          }
+        }
       }
+      dispatch({
+        type: "init/error",
+        error: `Initialize failed after ${INIT_MAX_ATTEMPTS} attempts: ${parseErrorMessage(lastError)}`,
+      });
     })();
   }, [dispatch]);
 
   useEffect(() => {
-    if (!ready || threadsLoadedRef.current) {
+    if (!ready) {
       return;
     }
-    threadsLoadedRef.current = true;
     void controller.loadThreads({ includeArchived: state.session.showArchivedThreads });
   }, [controller, ready, state.session.showArchivedThreads]);
 
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
+    void (async () => {
+      try {
+        const paths = await window.codex.readWorkspacePaths();
+        setWorkspaceCwd(paths.cwd);
+      } catch {
+        setWorkspaceCwd(null);
+      }
+    })();
+  }, [ready]);
+
   const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
+  const selectedThread = useMemo(() => {
+    if (!selectedThreadId) {
+      return null;
+    }
+    return state.session.threads.find((thread) => thread.id === selectedThreadId) ?? null;
+  }, [selectedThreadId, state.session.threads]);
+  const currentCwd = selectedThread?.cwd ?? workspaceCwd;
 
   useEffect(() => {
     if (!ready || !selectedThreadId || hydratedThreadRef.current === selectedThreadId) {
@@ -78,18 +144,82 @@ function SessionApp() {
     void controller.hydrateThread(selectedThreadId);
   }, [controller, ready, selectedThreadId]);
 
-  const selectedThread = useMemo(() => {
-    if (!selectedThreadId) {
-      return null;
+  useEffect(() => {
+    if (!ready || !currentCwd) {
+      return;
     }
-    return state.session.threads.find((thread) => thread.id === selectedThreadId) ?? null;
-  }, [selectedThreadId, state.session.threads]);
+    void controller.refreshSyncedBranchState(currentCwd).catch((error) => {
+      dispatch({
+        type: "session/error",
+        error: parseErrorMessage(error),
+      });
+    });
+  }, [controller, currentCwd, dispatch, ready, selectedThreadId]);
+
+  const diffStats = extractDiffStats(state.session.git.lastSyncedBranchState);
+  const gitBusy =
+    Boolean(state.session.git.requestingByMethod["synced-branch-state"]) ||
+    Boolean(state.session.git.requestingByMethod.commit) ||
+    Boolean(state.session.git.requestingByMethod["create-worktree"]);
+  const gitError =
+    state.session.git.errorByMethod["synced-branch-state"] ??
+    state.session.git.errorByMethod.commit ??
+    state.session.git.errorByMethod["create-worktree"] ??
+    null;
 
   const onPromptKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       void controller.runTurn();
     }
+  };
+
+  const onRefreshGit = () => {
+    if (!currentCwd) {
+      dispatch({ type: "session/error", error: "No cwd available for git refresh" });
+      return;
+    }
+    void controller.refreshSyncedBranchState(currentCwd).catch((error) => {
+      dispatch({ type: "session/error", error: parseErrorMessage(error) });
+    });
+  };
+
+  const onCommit = () => {
+    if (!currentCwd) {
+      dispatch({ type: "session/error", error: "No cwd available for commit" });
+      return;
+    }
+    const message = window.prompt("Commit message", "chore: update");
+    if (!message) {
+      return;
+    }
+    void controller
+      .commitChanges({
+        cwd: currentCwd,
+        message,
+        includeUnstaged: true,
+      })
+      .then(() => controller.refreshSyncedBranchState(currentCwd))
+      .catch((error) => {
+        dispatch({ type: "session/error", error: parseErrorMessage(error) });
+      });
+  };
+
+  const onCreateWorktree = () => {
+    if (!currentCwd) {
+      dispatch({ type: "session/error", error: "No cwd available for worktree create" });
+      return;
+    }
+    void controller
+      .createWorktree({ cwd: currentCwd })
+      .then(() => controller.refreshSyncedBranchState(currentCwd))
+      .catch((error) => {
+        dispatch({ type: "session/error", error: parseErrorMessage(error) });
+      });
+  };
+
+  const toggleArchived = (value: boolean) => {
+    dispatch({ type: "session/threads/showArchived", value });
   };
 
   return (
@@ -99,6 +229,22 @@ function SessionApp() {
           <button type="button" className="btn btn--ghost" onClick={() => void controller.startNewThreadNow()}>
             New Thread
           </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            disabled={!ready}
+            onClick={() => void controller.loadThreads({ includeArchived: state.session.showArchivedThreads })}
+          >
+            Refresh
+          </button>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={state.session.showArchivedThreads}
+              onChange={(event) => toggleArchived(event.target.checked)}
+            />
+            <span>Archived</span>
+          </label>
         </div>
 
         <div className="thread-pane__list">
@@ -115,13 +261,14 @@ function SessionApp() {
                 type="button"
                 className={`thread-row${active ? " is-active" : ""}`}
                 onClick={() => {
+                  dispatch({ type: "session/thread/select", threadId: thread.id });
                   dispatch({ type: "session/thread", threadId: thread.id });
-                  hydratedThreadRef.current = thread.id;
-                  void controller.hydrateThread(thread.id);
                 }}
               >
                 <span className="thread-row__title">{label}</span>
-                <span className="thread-row__meta">{formatTimestamp(thread.updatedAt)}</span>
+                <span className="thread-row__meta">
+                  {formatTimestamp(thread.updatedAt)} {thread.archived ? "archived" : ""}
+                </span>
               </button>
             );
           })}
@@ -130,14 +277,88 @@ function SessionApp() {
 
       <main className="session-pane">
         <header className="session-pane__header">
-          <h1>{selectedThread?.name ?? "Session"}</h1>
-          <span className="muted">
-            {initializing ? "Initializing..." : state.connection}
-          </span>
+          <div className="session-pane__title">
+            <h1>{selectedThread?.name ?? "Session"}</h1>
+            <span className="muted">
+              {state.connection}
+            </span>
+          </div>
+          <div className="toolbar">
+            <button type="button" className="btn" disabled={!ready || !currentCwd || gitBusy} onClick={onRefreshGit}>
+              Open
+            </button>
+            <button type="button" className="btn" disabled={!ready || !currentCwd || gitBusy} onClick={onCommit}>
+              Commit
+            </button>
+            <button type="button" className="btn" disabled={!ready || !currentCwd || gitBusy} onClick={onCreateWorktree}>
+              +
+            </button>
+            <span className="diff-stats">+{diffStats.added} -{diffStats.removed}</span>
+          </div>
         </header>
+
+        <section className="session-actions">
+          <button
+            type="button"
+            className="btn"
+            disabled={!ready || !selectedThreadId}
+            onClick={() => void controller.hydrateThread(selectedThreadId)}
+          >
+            Reload
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!ready || !selectedThreadId}
+            onClick={() => {
+              const nextName = window.prompt("Thread name", selectedThread?.name ?? "");
+              if (!nextName) return;
+              void controller.renameSelectedThread(nextName);
+            }}
+          >
+            Rename
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!ready || !selectedThreadId}
+            onClick={() => void controller.forkSelectedThread()}
+          >
+            Fork
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!ready || !selectedThreadId}
+            onClick={() => void controller.compactSelectedThread()}
+          >
+            Compact
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!ready || !selectedThreadId}
+            onClick={() => void controller.rollbackSelectedThread()}
+          >
+            Rollback
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!ready || !selectedThreadId}
+            onClick={() =>
+              void (selectedThread?.archived
+                ? controller.unarchiveSelectedThread()
+                : controller.archiveSelectedThread())
+            }
+          >
+            {selectedThread?.archived ? "Unarchive" : "Archive"}
+          </button>
+        </section>
 
         <section className="transcript">
           {state.session.error ? <p className="error">{state.session.error}</p> : null}
+          {gitError ? <p className="error">{gitError}</p> : null}
 
           {state.session.transcript.length === 0 ? (
             <p className="muted">No transcript yet.</p>
@@ -165,18 +386,52 @@ function SessionApp() {
         </section>
 
         <footer className="composer">
-          <div className="composer__row">
-            <label htmlFor="model-input">Model</label>
-            <input
-              id="model-input"
-              value={state.session.startDraft.model ?? ""}
-              placeholder="Optional model id"
-              onChange={(event) =>
-                controller.updateTurnStartDraft({
-                  model: event.target.value.trim() || null,
-                })
-              }
-            />
+          <div className="composer-grid">
+            <div className="composer__row">
+              <label htmlFor="model-input">Model</label>
+              <input
+                id="model-input"
+                value={state.session.startDraft.model ?? ""}
+                placeholder="vendor:model"
+                onChange={(event) =>
+                  controller.updateTurnStartDraft({
+                    model: event.target.value.trim() || null,
+                  })
+                }
+              />
+            </div>
+            <div className="composer__row">
+              <label htmlFor="cwd-input">Cwd</label>
+              <input
+                id="cwd-input"
+                value={state.session.startDraft.cwd ?? ""}
+                placeholder={currentCwd ?? "Workspace cwd"}
+                onChange={(event) =>
+                  controller.updateTurnStartDraft({
+                    cwd: event.target.value.trim() || null,
+                  })
+                }
+              />
+            </div>
+            <div className="composer__row">
+              <label htmlFor="effort-select">Effort</label>
+              <select
+                id="effort-select"
+                value={state.session.startDraft.effort ?? ""}
+                onChange={(event) =>
+                  controller.updateTurnStartDraft({
+                    effort: (event.target.value || null) as ReasoningEffort | null,
+                  })
+                }
+              >
+                <option value="">Default</option>
+                {EFFORT_OPTIONS.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <textarea
@@ -189,6 +444,14 @@ function SessionApp() {
           />
 
           <div className="composer__actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={!ready}
+              onClick={() => controller.resetTurnStartDraft()}
+            >
+              Reset Draft
+            </button>
             <button
               type="button"
               className="btn btn--primary"

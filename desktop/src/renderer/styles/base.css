@@ -19,7 +19,7 @@ body,
 
 .renderer-shell {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 300px 1fr;
   height: 100%;
   background: #0e1016;
 }
@@ -35,6 +35,16 @@ body,
 .thread-pane__header {
   padding: 12px;
   border-bottom: 1px solid #272d3a;
+  display: grid;
+  gap: 8px;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #9ba9c2;
+  font-size: 12px;
 }
 
 .thread-pane__list {
@@ -78,7 +88,7 @@ body,
 .session-pane {
   min-width: 0;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto auto 1fr auto;
 }
 
 .session-pane__header {
@@ -90,10 +100,35 @@ body,
   border-bottom: 1px solid #272d3a;
 }
 
+.session-pane__title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .session-pane__header h1 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diff-stats {
+  font-size: 13px;
+  color: #9ba9c2;
+}
+
+.session-actions {
+  border-bottom: 1px solid #272d3a;
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .transcript {
@@ -146,6 +181,12 @@ body,
   gap: 10px;
 }
 
+.composer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .composer__row {
   display: flex;
   align-items: center;
@@ -155,6 +196,7 @@ body,
 }
 
 .composer__row input,
+.composer__row select,
 .composer__prompt {
   background: #111722;
   color: #e7ebf4;
@@ -163,8 +205,9 @@ body,
   padding: 8px 10px;
 }
 
-.composer__row input {
-  width: 260px;
+.composer__row input,
+.composer__row select {
+  width: 100%;
 }
 
 .composer__prompt {
@@ -214,10 +257,10 @@ body,
   color: #ff8f8f;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .renderer-shell {
     grid-template-columns: 1fr;
-    grid-template-rows: 200px 1fr;
+    grid-template-rows: 240px 1fr;
   }
 
   .thread-pane {
@@ -225,7 +268,7 @@ body,
     border-bottom: 1px solid #272d3a;
   }
 
-  .composer__row input {
-    width: 100%;
+  .composer-grid {
+    grid-template-columns: 1fr;
   }
 }
