@@ -1,8 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const isWin = process.platform === "win32";
+const HEARTBEAT_FILENAME = "dev-heartbeat";
 
 function runtimeRoot() {
   return process.env.CODEX_FULL_RUNTIME_DIR ?? resolve(process.cwd(), ".codex-full-runtime");
@@ -10,6 +11,28 @@ function runtimeRoot() {
 
 function pidRecordPath() {
   return join(runtimeRoot(), "desktop-main.json");
+}
+
+function heartbeatPath() {
+  return join(runtimeRoot(), HEARTBEAT_FILENAME);
+}
+
+function startHeartbeat() {
+  const root = runtimeRoot();
+  mkdirSync(root, { recursive: true });
+
+  const path = heartbeatPath();
+  const write = () => {
+    try {
+      writeFileSync(path, String(Date.now()), "utf8");
+    } catch {
+      // ignore
+    }
+  };
+
+  write();
+  const timer = setInterval(write, 1_000);
+  return () => clearInterval(timer);
 }
 
 function readPidRecord() {
@@ -107,6 +130,8 @@ async function killPreviousElectronIfAny() {
 
 await killPreviousElectronIfAny();
 
+const stopHeartbeat = startHeartbeat();
+
 const child = isWin
   ? spawn("cmd.exe", ["/d", "/s", "/c", "pnpm -s exec electron-vite dev"], {
       stdio: "inherit",
@@ -126,6 +151,7 @@ async function shutdown(reason) {
   shuttingDown = true;
 
   console.log(`[dev-single] shutdown (${reason})`);
+  stopHeartbeat();
 
   // First: kill the electron-vite process tree (which should include Electron).
   if (child.pid && isAlive(child.pid)) {
@@ -160,6 +186,7 @@ process.on("SIGTERM", () => {
 });
 
 child.on("exit", (code, signal) => {
+  stopHeartbeat();
   if (signal) {
     process.exit(1);
   }

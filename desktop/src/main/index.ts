@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 import { spawn } from "node:child_process";
-import { constants as fsConstants, createWriteStream, existsSync, mkdirSync, type WriteStream } from "node:fs";
+import { constants as fsConstants, createWriteStream, existsSync, mkdirSync, statSync, type WriteStream } from "node:fs";
 import { access, lstat, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
@@ -78,6 +78,7 @@ const CHANNEL_GIT_WORKER_FOR_VIEW = "codex_desktop:worker:git:for-view";
 const DEFAULT_BUILD_FLAVOR = app.isPackaged ? "prod" : "dev";
 const APP_SESSION_ID = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const MAIN_PID_RECORD_FILENAME = "desktop-main.json";
+const DEV_HEARTBEAT_FILENAME = "dev-heartbeat";
 const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
 const DEFAULT_FETCH_STREAM_TIMEOUT_MS = 120_000;
 const DEFAULT_GIT_TIMEOUT_MS = 15_000;
@@ -142,6 +143,33 @@ function enforceSingleInstanceOrExit() {
     if (win.isMinimized()) win.restore();
     win.focus();
   });
+}
+
+function startDevHeartbeatWatchdog() {
+  if (app.isPackaged) return;
+  if (process.env.CODEX_DESKTOP_DEV_HEARTBEAT_WATCHDOG === "0") return;
+
+  const heartbeatPath = join(resolveRuntimeRoot(), DEV_HEARTBEAT_FILENAME);
+  let misses = 0;
+
+  const timer = setInterval(() => {
+    try {
+      const st = statSync(heartbeatPath);
+      const ageMs = Date.now() - st.mtimeMs;
+      misses = ageMs > 5_000 ? misses + 1 : 0;
+    } catch {
+      misses += 1;
+    }
+
+    if (misses >= 2) {
+      console.warn(`[codex-full] dev heartbeat missing/stale; quitting to avoid orphan Electron.`);
+      clearInterval(timer);
+      app.quit();
+      setTimeout(() => process.exit(0), 2_000);
+    }
+  }, 2_000);
+
+  app.on("before-quit", () => clearInterval(timer));
 }
 
 function isJsonRpcId(value: unknown): value is JsonRpcId {
@@ -2914,6 +2942,7 @@ const IS_VITEST = process.env.VITEST === "true";
 if (!IS_VITEST) {
   enforceSingleInstanceOrExit();
   configureElectronStoragePaths();
+  startDevHeartbeatWatchdog();
   app.on("before-quit", () => {
     void removePidRecord();
   });
