@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node ./scripts/dev/runDevSingle.mjs",
+    "dev:kill": "node ./scripts/dev/killDev.mjs",
     "build": "electron-vite build",
     "package": "pnpm check:release-env && pnpm package:prepare-backend && electron-builder --config electron-builder.yml --publish never",
     "package:dir": "pnpm package:prepare-backend && electron-builder --config electron-builder.yml --dir --publish never",
