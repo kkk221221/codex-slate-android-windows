@@ -107,13 +107,18 @@ async function killPreviousElectronIfAny() {
 
 await killPreviousElectronIfAny();
 
-const pnpmBin = isWin ? "pnpm.cmd" : "pnpm";
-const child = spawn(pnpmBin, ["-s", "exec", "electron-vite", "dev"], {
-  stdio: "inherit",
-  env: process.env,
-  cwd: process.cwd(),
-  detached: !isWin,
-});
+const child = isWin
+  ? spawn("cmd.exe", ["/d", "/s", "/c", "pnpm -s exec electron-vite dev"], {
+      stdio: "inherit",
+      env: process.env,
+      cwd: process.cwd(),
+    })
+  : spawn("pnpm", ["-s", "exec", "electron-vite", "dev"], {
+      stdio: "inherit",
+      env: process.env,
+      cwd: process.cwd(),
+      detached: true,
+    });
 
 let shuttingDown = false;
 async function shutdown(reason) {
