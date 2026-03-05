@@ -2,7 +2,7 @@
 
 Maintainable Electron GUI that speaks to `codex app-server` over stdio JSONL (JSON-RPC).
 
-Current runtime policy:
-- UI runtime is vendor-only (`desktop/vendor/original-webview`).
-- Self-built replica view layer has been removed from `desktop/src/renderer`.
-- Reusable client/session logic is retained under `desktop/src/logic/state`.
+Note:
+- The visualization (UI) layer has been intentionally removed so it can be rebuilt from scratch.
+- `desktop/src/logic/state` remains as the functional/state layer for the future UI.
+- `desktop/src/main` + `desktop/src/preload` keep the app-server + model gateway runtime working.

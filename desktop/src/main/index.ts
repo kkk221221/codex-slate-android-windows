@@ -704,6 +704,24 @@ function resolveTrustedVendorRendererUrl(): string {
   return pathToFileURL(vendorIndexPath).toString();
 }
 
+function resolveReplicaRendererIndexPath(): string {
+  const candidates = [
+    resolve(process.resourcesPath, "app.asar", "dist", "renderer", "index.html"),
+    resolve(app.getAppPath(), "dist", "renderer", "index.html"),
+    resolve(__dirname, "../renderer/index.html"),
+    resolve(process.cwd(), "desktop/dist/renderer/index.html"),
+    resolve(process.cwd(), "dist/renderer/index.html"),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error(
+    `Replica renderer index not found. Checked:\n${candidates.map((item) => `- ${item}`).join("\n")}`,
+  );
+}
+
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -2817,6 +2835,10 @@ class AppServerClient {
 }
 
 let mainWindow: BrowserWindow | null = null;
+// UI is intentionally disabled while we rebuild the visualization layer.
+// We keep main/preload/logic + model gateway functional, but reject any server
+// requests that require user interaction.
+const UI_ENABLED = false;
 const client = new AppServerClient();
 const IS_VITEST = process.env.VITEST === "true";
 if (!IS_VITEST) {
@@ -2824,8 +2846,7 @@ if (!IS_VITEST) {
 }
 
 async function createWindow() {
-  const trustedRendererUrl = resolveTrustedVendorRendererUrl();
-  const vendorWebviewIndexPath = resolveVendorWebviewIndexPath();
+  const trustedRendererUrl = "about:blank";
   mainWindow = new BrowserWindow({
     width: 1180,
     height: 760,
@@ -2858,7 +2879,7 @@ async function createWindow() {
     openExternalUrlSafely(url);
   });
 
-  await mainWindow.loadFile(vendorWebviewIndexPath);
+  await mainWindow.loadURL(trustedRendererUrl);
 }
 
 if (!IS_VITEST) {
@@ -2890,10 +2911,12 @@ if (!IS_VITEST) {
   });
 
   client.onServerRequest((request) => {
-    if (!mainWindow || mainWindow.isDestroyed()) {
+    if (!UI_ENABLED || !mainWindow || mainWindow.isDestroyed()) {
       void client.rejectServerRequest(request.id, {
         code: SERVER_REQUEST_UNAVAILABLE_ERROR_CODE,
-        message: "Renderer is unavailable to handle app-server server requests",
+        message: UI_ENABLED
+          ? "Renderer is unavailable to handle app-server server requests"
+          : "UI is disabled; cannot handle app-server server requests",
       });
       return;
     }
