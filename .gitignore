@@ -14,6 +14,7 @@
 /desktop/out/
 /desktop/release/
 /desktop/.codex-full-runtime/
+/desktop/.codex/
 /desktop/tmp-*.mjs
 
 # Logs
