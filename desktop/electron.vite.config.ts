@@ -15,6 +15,11 @@ export default defineConfig({
       outDir: "dist/preload",
       rollupOptions: {
         input: resolve(__dirname, "src/preload/index.ts"),
+        output: {
+          // Preload runs as CommonJS in Electron sandbox; avoid ESM (.mjs) output.
+          format: "cjs",
+          entryFileNames: "index.cjs",
+        },
       },
     },
   },

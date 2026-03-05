@@ -722,6 +722,26 @@ function resolveReplicaRendererIndexPath(): string {
   );
 }
 
+function resolvePreloadScriptPath(): string {
+  const candidates = [
+    resolve(__dirname, "../preload/index.cjs"),
+    resolve(__dirname, "../preload/index.js"),
+    resolve(__dirname, "../preload/index.mjs"),
+    resolve(process.cwd(), "desktop/dist/preload/index.cjs"),
+    resolve(process.cwd(), "desktop/dist/preload/index.js"),
+    resolve(process.cwd(), "desktop/dist/preload/index.mjs"),
+    resolve(process.cwd(), "dist/preload/index.cjs"),
+    resolve(process.cwd(), "dist/preload/index.js"),
+    resolve(process.cwd(), "dist/preload/index.mjs"),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return candidates[0];
+}
+
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -2852,7 +2872,7 @@ async function createWindow() {
     height: 760,
     backgroundColor: "#0b0b0f",
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
+      preload: resolvePreloadScriptPath(),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -2927,22 +2947,14 @@ if (!IS_VITEST) {
     });
   });
 
-  await createWindow();
-
-  const resolveTrustedWebContents = () =>
-    mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null;
-
-  const registerSecureHandle = <Args extends unknown[], Result>(
-    channel: string,
-    handler: (event: IpcMainInvokeEvent, ...args: Args) => Promise<Result> | Result,
-  ) => {
-    secureHandle(ipcMain, channel, resolveTrustedWebContents, handler);
-  };
-
-  const isTrustedSender = (senderId: number) => {
-    const trustedWebContents = resolveTrustedWebContents();
-    return Boolean(trustedWebContents && trustedWebContents.id === senderId);
-  };
+  // Register sync IPC handlers before the BrowserWindow is created, because the preload
+  // script calls `ipcRenderer.sendSync()` during initialization.
+  const isTrustedSender = (senderId: number) =>
+    Boolean(
+      mainWindow &&
+        !mainWindow.isDestroyed() &&
+        mainWindow.webContents.id === senderId,
+    );
 
   ipcMain.on(CHANNEL_GET_SENTRY_INIT_OPTIONS, (event) => {
     if (!isTrustedSender(event.sender.id)) {
@@ -2964,6 +2976,18 @@ if (!IS_VITEST) {
     }
     event.returnValue = DEFAULT_BUILD_FLAVOR;
   });
+
+  await createWindow();
+
+  const resolveTrustedWebContents = () =>
+    mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null;
+
+  const registerSecureHandle = <Args extends unknown[], Result>(
+    channel: string,
+    handler: (event: IpcMainInvokeEvent, ...args: Args) => Promise<Result> | Result,
+  ) => {
+    secureHandle(ipcMain, channel, resolveTrustedWebContents, handler);
+  };
 
   registerSecureHandle(CHANNEL_SHOW_CONTEXT_MENU, async () => {
     return;
