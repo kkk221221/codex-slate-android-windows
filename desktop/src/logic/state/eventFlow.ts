@@ -45,6 +45,7 @@ function makeToolEvent(
   itemId: string,
   title: string,
   detail: string,
+  collab?: ToolEventEntry["collab"],
 ): ToolEventEntry {
   return {
     id: `${kind}-${threadId}-${turnId}-${itemId}-${Date.now()}`,
@@ -55,6 +56,7 @@ function makeToolEvent(
     itemId,
     title,
     detail,
+    ...(collab ? { collab } : {}),
   };
 }
 
@@ -73,7 +75,30 @@ function toThreadListEntry(thread: Thread, archived = false): ThreadListEntry {
   };
 }
 
-function summarizeThreadItemForToolEvent(item: ThreadItem): { title: string; detail: string } | null {
+function summarizeCollabAgentsState(
+  agentsStates: Extract<ThreadItem, { type: "collabAgentToolCall" }>["agentsStates"],
+): string {
+  const entries = Object.entries(agentsStates);
+  if (entries.length === 0) {
+    return "none";
+  }
+  const statusCounts = new Map<string, number>();
+  for (const [, agentState] of entries) {
+    statusCounts.set(agentState.status, (statusCounts.get(agentState.status) ?? 0) + 1);
+  }
+  return Array.from(statusCounts.entries())
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([status, count]) => `${status}=${count}`)
+    .join(", ");
+}
+
+type ToolEventSummary = {
+  title: string;
+  detail: string;
+  collab?: ToolEventEntry["collab"];
+};
+
+function summarizeThreadItemForToolEvent(item: ThreadItem): ToolEventSummary | null {
   switch (item.type) {
     case "commandExecution":
       return { title: `command: ${item.command}`, detail: item.aggregatedOutput ?? "" };
@@ -99,6 +124,30 @@ function summarizeThreadItemForToolEvent(item: ThreadItem): { title: string; det
         title: `web search: ${item.query}`,
         detail: item.action ? safeStringify(item.action) : "started",
       };
+    case "collabAgentToolCall": {
+      const prompt =
+        typeof item.prompt === "string" && item.prompt.trim().length > 0 ? item.prompt.trim() : "-";
+      const receiverSummary =
+        item.receiverThreadIds.length > 0 ? item.receiverThreadIds.join(", ") : "-";
+      return {
+        title: `collab: ${item.tool}`,
+        detail: [
+          `status=${item.status}`,
+          `sender=${item.senderThreadId}`,
+          `receivers=${receiverSummary}`,
+          `prompt=${prompt}`,
+          `agents=${summarizeCollabAgentsState(item.agentsStates)}`,
+        ].join("; "),
+        collab: {
+          senderThreadId: item.senderThreadId,
+          receiverThreadIds: [...item.receiverThreadIds],
+          tool: item.tool,
+          status: item.status,
+          prompt: item.prompt,
+          agentsStates: { ...item.agentsStates },
+        },
+      };
+    }
     default:
       return null;
   }
@@ -132,6 +181,8 @@ function summarizeNotification(notification: AppServerNotification): { label: st
       return { label: "Reasoning delta", detail };
     case "item/reasoning/summaryPartAdded":
       return { label: "Reasoning summary part added", detail };
+    case "mcpServer/oauthLogin/completed":
+      return { label: "MCP OAuth login completed", detail };
     case "app/list/updated":
       return { label: "App list updated", detail };
     case "account/login/completed":
@@ -242,6 +293,15 @@ export function handleServerNotification(notification: AppServerNotification, di
     case "sessionConfigured":
     case "fuzzyFileSearch/sessionUpdated":
     case "fuzzyFileSearch/sessionCompleted":
+      break;
+    case "mcpServer/oauthLogin/completed":
+      dispatch({
+        type: "settings/mcp/oauth/completed",
+        name: notification.params.name,
+        success: notification.params.success,
+        error: notification.params.error ?? null,
+        timestamp: Date.now(),
+      });
       break;
     case "turn/started":
       dispatch({
@@ -374,6 +434,7 @@ export function handleServerNotification(notification: AppServerNotification, di
             notification.params.item.id,
             summaryEvent.title,
             summaryEvent.detail,
+            summaryEvent.collab,
           ),
         });
       }
@@ -393,6 +454,7 @@ export function handleServerNotification(notification: AppServerNotification, di
               notification.params.item.id,
               summaryEvent.title,
               summaryEvent.detail,
+              summaryEvent.collab,
             ),
           });
         }
@@ -424,6 +486,7 @@ export function handleServerNotification(notification: AppServerNotification, di
             notification.params.item.id,
             summaryEvent.title,
             summaryEvent.detail,
+            summaryEvent.collab,
           ),
         });
       }

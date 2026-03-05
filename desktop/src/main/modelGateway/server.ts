@@ -724,9 +724,9 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
   const models = buildGatewayModels(options.models ?? DEFAULT_MODEL_CATALOG);
   const pendingConfirmationsByTurn = new Map<string, PendingConfirmationTurn>();
   const lastModelBySession = new Map<string, string>();
-  const anthropicAdapter = createAnthropicAdapter(options.anthropic ?? {});
+  let anthropicAdapter = createAnthropicAdapter(options.anthropic ?? {});
   const vendorAnthropicAdapters = new Map<string, ReturnType<typeof createAnthropicAdapter>>();
-  const openaiAdapter = createOpenAiAdapter(options.openai ?? {});
+  let openaiAdapter = createOpenAiAdapter(options.openai ?? {});
 
   function resolveAnthropicAdapterForModel(model: GatewayModel): ReturnType<typeof createAnthropicAdapter> {
     if (model.vendor === "anthropic") {
@@ -1075,6 +1075,11 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
       return `http://${host}:${this.port}`;
     },
     models,
+    reloadFromEnv() {
+      anthropicAdapter = createAnthropicAdapter(options.anthropic ?? {});
+      openaiAdapter = createOpenAiAdapter(options.openai ?? {});
+      vendorAnthropicAdapters.clear();
+    },
     start,
     stop,
     close: stop,

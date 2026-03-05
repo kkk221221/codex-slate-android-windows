@@ -10,6 +10,7 @@ import type {
   ServerRequestError,
   ServerRequestMethod,
   ServerRequestPayload,
+  ServerRequestResponseContext,
   ServerRequestResult,
 } from "../shared/appserver";
 
@@ -35,6 +36,23 @@ const workerBridges = new Map<string, ((event: unknown, payload: unknown) => voi
 
 const sentryInitOptions = ipcRenderer.sendSync(CHANNEL_GET_SENTRY_INIT_OPTIONS) ?? {};
 const buildFlavor = ipcRenderer.sendSync(CHANNEL_GET_BUILD_FLAVOR) ?? "dev";
+
+function extractServerRequestThreadId(request: AppServerRequest): string | null {
+  switch (request.method) {
+    case "item/commandExecution/requestApproval":
+    case "item/fileChange/requestApproval":
+    case "item/tool/requestUserInput":
+    case "item/tool/call":
+      return request.params.threadId;
+    case "applyPatchApproval":
+    case "execCommandApproval":
+      return request.params.conversationId;
+    case "account/chatgptAuthTokens/refresh":
+      return null;
+    default:
+      return null;
+  }
+}
 
 const electronBridge = {
   windowType: WINDOW_TYPE,
@@ -151,9 +169,21 @@ const api: CodexDesktopApi = {
   resolveServerRequest: <M extends ServerRequestMethod>(
     request: ServerRequestPayload<M>,
     result: ServerRequestResult<M>,
-  ) => ipcRenderer.invoke("appserver:serverRequest:result", request.id, result),
-  rejectServerRequest: (requestId: AppServerRequest["id"], error: ServerRequestError) =>
-    ipcRenderer.invoke("appserver:serverRequest:error", requestId, error),
+  ) =>
+    ipcRenderer.invoke(
+      "appserver:serverRequest:result",
+      request.id,
+      result,
+      {
+        method: request.method,
+        threadId: extractServerRequestThreadId(request),
+      } satisfies ServerRequestResponseContext,
+    ),
+  rejectServerRequest: (
+    requestId: AppServerRequest["id"],
+    error: ServerRequestError,
+    context?: ServerRequestResponseContext,
+  ) => ipcRenderer.invoke("appserver:serverRequest:error", requestId, error, context ?? null),
   onNotification: (fn) => {
     const handler = (_evt: unknown, payload: unknown) => fn(payload as never);
     ipcRenderer.on("appserver:notification", handler);

@@ -1,8 +1,8 @@
 ﻿import { useCallback } from "react";
-import type { DynamicToolSpec } from "../../../protocol/v2/DynamicToolSpec";
 import type { Thread } from "../../../protocol/v2/Thread";
 import { parseErrorMessage } from "../eventFlow";
 import type { AppAction, AppState, ThreadListEntry } from "../appTypes";
+import { DEFAULT_DYNAMIC_TOOLS } from "./dynamicTools";
 
 export interface UseTurnLifecycleParams {
   state: AppState;
@@ -15,45 +15,6 @@ export interface TurnLifecycleApi {
   interruptTurn: () => Promise<void>;
   steerTurn: () => Promise<void>;
 }
-
-const DEFAULT_DYNAMIC_TOOLS: DynamicToolSpec[] = [
-  {
-    name: "desktop.execCommand",
-    description: "Execute a shell command in the local desktop environment.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        command: { type: "string" },
-      },
-      required: ["command"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "desktop.openExternal",
-    description: "Open an external URL using the system browser.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        url: { type: "string" },
-      },
-      required: ["url"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "desktop.echo",
-    description: "Echo content to verify dynamic tool round-trip behavior.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        text: { type: "string" },
-      },
-      required: ["text"],
-      additionalProperties: false,
-    },
-  },
-];
 
 function toThreadListEntry(thread: Thread): ThreadListEntry {
   return {
@@ -117,6 +78,18 @@ export function useTurnLifecycle({
       const turnResponse = await window.codex.request("turn/start", {
         threadId,
         input: [asUserText(prompt)],
+        ...(state.session.startDraft.cwd !== null ? { cwd: state.session.startDraft.cwd } : {}),
+        ...(state.session.startDraft.model !== null ? { model: state.session.startDraft.model } : {}),
+        ...(state.session.startDraft.effort !== null ? { effort: state.session.startDraft.effort } : {}),
+        ...(state.session.startDraft.collaborationMode !== null
+          ? { collaborationMode: state.session.startDraft.collaborationMode }
+          : {}),
+        ...(state.session.startDraft.approvalPolicy !== null
+          ? { approvalPolicy: state.session.startDraft.approvalPolicy }
+          : {}),
+        ...(state.session.startDraft.sandboxPolicy !== null
+          ? { sandboxPolicy: state.session.startDraft.sandboxPolicy }
+          : {}),
       });
 
       dispatch({
@@ -132,7 +105,19 @@ export function useTurnLifecycle({
         error: parseErrorMessage(error),
       });
     }
-  }, [dispatch, ready, state.session.promptDraft, state.session.running, state.session.threadId]);
+  }, [
+    dispatch,
+    ready,
+    state.session.promptDraft,
+    state.session.running,
+    state.session.startDraft.approvalPolicy,
+    state.session.startDraft.collaborationMode,
+    state.session.startDraft.cwd,
+    state.session.startDraft.effort,
+    state.session.startDraft.model,
+    state.session.startDraft.sandboxPolicy,
+    state.session.threadId,
+  ]);
 
   const interruptTurn = useCallback(async () => {
     const threadId = state.session.threadId;
@@ -191,4 +176,3 @@ export function useTurnLifecycle({
     steerTurn,
   };
 }
-

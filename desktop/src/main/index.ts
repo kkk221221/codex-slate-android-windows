@@ -29,6 +29,11 @@ import {
 } from "./ipcSecurity";
 import { startModelGateway, stopModelGateway } from "./modelGateway";
 import type { ModelGatewayServer } from "./modelGateway/types";
+import {
+  parseServerRequestResponseContext,
+  PendingServerRequestRegistry,
+  type ServerRequestResponseContext,
+} from "./serverRequestBinding";
 
 type JsonRpcId = string | number;
 type JsonRpcRequest = { id: JsonRpcId; method: string; params?: unknown };
@@ -70,12 +75,19 @@ const APP_SESSION_ID = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
 const DEFAULT_FETCH_STREAM_TIMEOUT_MS = 120_000;
 const DEFAULT_GIT_TIMEOUT_MS = 15_000;
+const ALLOWED_BYOK_ENV_KEY_PATTERNS = [
+  /^OPENAI_[A-Z0-9_]+$/,
+  /^ANTHROPIC_[A-Z0-9_]+$/,
+  /^CODEX_VENDOR_[A-Z0-9_]+$/,
+];
 
 let appServerStderrStream: WriteStream | null = null;
 let modelGateway: ModelGatewayServer | null = null;
 const activeFetchRequests = new Map<string, AbortController>();
 const activeFetchStreams = new Map<string, AbortController>();
 const pendingGitWorkerRequests = new Map<string, AbortController>();
+const managedByokEnv = new Map<string, string>();
+let localEnvironmentWriteChain: Promise<void> = Promise.resolve();
 
 function isJsonRpcId(value: unknown): value is JsonRpcId {
   return typeof value === "string" || typeof value === "number";
@@ -199,6 +211,137 @@ function parseWorktreeKeepCount(value: unknown): number | null {
     return value;
   }
   return null;
+}
+
+function isAllowedByokEnvKey(key: string): boolean {
+  return ALLOWED_BYOK_ENV_KEY_PATTERNS.some((pattern) => pattern.test(key));
+}
+
+function stripInlineComment(value: string): string {
+  let inSingle = false;
+  let inDouble = false;
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index];
+    if (char === "'" && !inDouble) {
+      inSingle = !inSingle;
+      continue;
+    }
+    if (char === "\"" && !inSingle) {
+      inDouble = !inDouble;
+      continue;
+    }
+    if (char === "#" && !inSingle && !inDouble) {
+      return value.slice(0, index).trim();
+    }
+  }
+  return value.trim();
+}
+
+function unquoteTomlString(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length < 2) {
+    return trimmed;
+  }
+  const startsWithDouble = trimmed.startsWith("\"") && trimmed.endsWith("\"");
+  const startsWithSingle = trimmed.startsWith("'") && trimmed.endsWith("'");
+  if (!startsWithDouble && !startsWithSingle) {
+    return trimmed;
+  }
+  const body = trimmed.slice(1, -1);
+  if (startsWithSingle) {
+    return body;
+  }
+  return body
+    .replace(/\\n/g, "\n")
+    .replace(/\\r/g, "\r")
+    .replace(/\\t/g, "\t")
+    .replace(/\\"/g, "\"")
+    .replace(/\\\\/g, "\\");
+}
+
+function parseByokEnvFromLocalEnvironment(content: string): Map<string, string> {
+  const parsed = new Map<string, string>();
+  const lines = content.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) {
+      continue;
+    }
+    const match = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/.exec(line);
+    if (!match) {
+      continue;
+    }
+    const key = match[1];
+    if (!key || !isAllowedByokEnvKey(key)) {
+      continue;
+    }
+    const rawValue = stripInlineComment(match[2] ?? "");
+    const value = unquoteTomlString(rawValue);
+    parsed.set(key, value);
+  }
+  return parsed;
+}
+
+function snapshotManagedByokEnv(): Map<string, string | null> {
+  const snapshot = new Map<string, string | null>();
+  for (const key of managedByokEnv.keys()) {
+    snapshot.set(key, process.env[key] ?? null);
+  }
+  return snapshot;
+}
+
+function applyManagedByokEnv(nextEnv: Map<string, string>) {
+  const previousKeys = new Set(managedByokEnv.keys());
+  for (const key of previousKeys) {
+    if (!nextEnv.has(key)) {
+      delete process.env[key];
+      managedByokEnv.delete(key);
+    }
+  }
+
+  for (const [key, value] of nextEnv.entries()) {
+    process.env[key] = value;
+    managedByokEnv.set(key, value);
+  }
+}
+
+function restoreManagedByokEnv(snapshot: Map<string, string | null>) {
+  const snapshotKeys = new Set(snapshot.keys());
+  for (const key of [...managedByokEnv.keys()]) {
+    if (!snapshotKeys.has(key)) {
+      delete process.env[key];
+      managedByokEnv.delete(key);
+    }
+  }
+  for (const [key, value] of snapshot.entries()) {
+    if (value === null) {
+      delete process.env[key];
+      managedByokEnv.delete(key);
+      continue;
+    }
+    process.env[key] = value;
+    managedByokEnv.set(key, value);
+  }
+}
+
+function reloadModelGatewayFromEnv() {
+  modelGateway?.reloadFromEnv();
+}
+
+async function hydrateByokEnvOnStartup() {
+  const defaultFilePath = resolveLocalEnvironmentFilePath(DEFAULT_LOCAL_ENVIRONMENT_FILENAME);
+  const content = await readTextFileEnsuringExists(defaultFilePath, "");
+  const parsed = parseByokEnvFromLocalEnvironment(content);
+  applyManagedByokEnv(parsed);
+}
+
+function enqueueLocalEnvironmentWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = localEnvironmentWriteChain.then(task, task);
+  localEnvironmentWriteChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
 async function ensureDirectory(path: string) {
@@ -2273,7 +2416,7 @@ function resolveCodexBinary(): string {
 class AppServerClient {
   private child: ReturnType<typeof spawn> | null = null;
   private pending = new Map<JsonRpcId, PendingRequest>();
-  private pendingServerRequests = new Set<JsonRpcId>();
+  private readonly pendingServerRequests = new PendingServerRequestRegistry();
   private listeners = new Set<(n: AppServerNotification) => void>();
   private serverRequestListeners = new Set<(request: AppServerRequest) => void>();
   private nextId = 1;
@@ -2327,8 +2470,16 @@ class AppServerClient {
         if (!isJsonRpcId(requestId)) {
           return;
         }
-        this.pendingServerRequests.add(requestId);
         const request = msg as AppServerRequest;
+        try {
+          this.pendingServerRequests.register(request);
+        } catch (error) {
+          void this.rejectServerRequest(request.id, {
+            code: SERVER_REQUEST_UNAVAILABLE_ERROR_CODE,
+            message: error instanceof Error ? error.message : String(error),
+          }).catch(() => {});
+          return;
+        }
 
         let delivered = false;
         let lastDeliveryError: string | null = null;
@@ -2429,22 +2580,29 @@ class AppServerClient {
     this.pendingServerRequests.delete(requestId);
   }
 
-  async resolveServerRequest(requestId: JsonRpcId, result: unknown) {
-    await this.respondToServerRequest(requestId, { result });
+  async resolveServerRequest(
+    requestId: JsonRpcId,
+    result: unknown,
+    context?: ServerRequestResponseContext | null,
+  ) {
+    await this.respondToServerRequest(requestId, { result }, context);
   }
 
-  async rejectServerRequest(requestId: JsonRpcId, error: ServerRequestError) {
-    await this.respondToServerRequest(requestId, { error });
+  async rejectServerRequest(
+    requestId: JsonRpcId,
+    error: ServerRequestError,
+    context?: ServerRequestResponseContext | null,
+  ) {
+    await this.respondToServerRequest(requestId, { error }, context);
   }
 
   private async respondToServerRequest(
     requestId: JsonRpcId,
     payload: { result?: unknown; error?: ServerRequestError },
+    context?: ServerRequestResponseContext | null,
   ) {
     if (!this.child?.stdin) throw new Error("app-server not started");
-    if (!this.pendingServerRequests.delete(requestId)) {
-      throw new Error(`No pending server request found for id=${requestId}`);
-    }
+    this.pendingServerRequests.consume(requestId, context);
     this.child.stdin.write(`${JSON.stringify({ id: requestId, ...payload })}\n`);
   }
 
@@ -2501,6 +2659,16 @@ async function createWindow() {
 
 if (!IS_VITEST) {
   app.whenReady().then(async () => {
+  try {
+    await hydrateByokEnvOnStartup();
+  } catch (error) {
+    console.warn(
+      `[codex-full] failed to hydrate BYOK env from ${DEFAULT_LOCAL_ENVIRONMENT_FILENAME}: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+
   await client.start();
 
   client.onNotification((n) => {
@@ -2609,17 +2777,22 @@ if (!IS_VITEST) {
 
   registerSecureHandle(
     "appserver:serverRequest:result",
-    async (_evt, requestId: unknown, result: unknown): Promise<void> => {
-      await client.resolveServerRequest(parseJsonRpcId(requestId, "server request id"), result);
+    async (_evt, requestId: unknown, result: unknown, context: unknown): Promise<void> => {
+      await client.resolveServerRequest(
+        parseJsonRpcId(requestId, "server request id"),
+        result,
+        parseServerRequestResponseContext(context),
+      );
     },
   );
 
   registerSecureHandle(
     "appserver:serverRequest:error",
-    async (_evt, requestId: unknown, error: unknown): Promise<void> => {
+    async (_evt, requestId: unknown, error: unknown, context: unknown): Promise<void> => {
       await client.rejectServerRequest(
         parseJsonRpcId(requestId, "server request id"),
         parseServerRequestError(error),
+        parseServerRequestResponseContext(context),
       );
     },
   );
@@ -2735,9 +2908,41 @@ if (!IS_VITEST) {
   registerSecureHandle(
     "settings:localEnvironments:write",
     async (_evt, params: unknown): Promise<void> => {
-      const validated = parseLocalEnvironmentWriteParams(params);
-      const path = resolveLocalEnvironmentFilePath(validated.fileName);
-      await writeTextFileEnsuringParent(path, validated.content);
+      await enqueueLocalEnvironmentWrite(async () => {
+        const validated = parseLocalEnvironmentWriteParams(params);
+        const path = resolveLocalEnvironmentFilePath(validated.fileName);
+        const previousContent = await readTextFileEnsuringExists(path, "");
+        const previousManagedEnv = snapshotManagedByokEnv();
+        let wroteFile = false;
+
+        try {
+          await writeTextFileEnsuringParent(path, validated.content);
+          wroteFile = true;
+
+          if (validated.fileName === DEFAULT_LOCAL_ENVIRONMENT_FILENAME) {
+            const parsed = parseByokEnvFromLocalEnvironment(validated.content);
+            applyManagedByokEnv(parsed);
+            reloadModelGatewayFromEnv();
+          }
+        } catch (error) {
+          if (validated.fileName === DEFAULT_LOCAL_ENVIRONMENT_FILENAME) {
+            restoreManagedByokEnv(previousManagedEnv);
+            try {
+              reloadModelGatewayFromEnv();
+            } catch {
+              // ignored: preserving original error from env/write flow.
+            }
+          }
+          if (wroteFile) {
+            try {
+              await writeTextFileEnsuringParent(path, previousContent);
+            } catch {
+              // ignored: preserving original error from env/write flow.
+            }
+          }
+          throw error;
+        }
+      });
     },
   );
 

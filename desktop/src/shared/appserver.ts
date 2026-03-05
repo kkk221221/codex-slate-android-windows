@@ -150,6 +150,11 @@ export interface ServerRequestError {
   data?: unknown;
 }
 
+export interface ServerRequestResponseContext {
+  method: ServerRequestMethod;
+  threadId: string | null;
+}
+
 export interface InitializeClientInfo {
   name: ClientInfo["name"];
   title: ClientInfo["title"];
@@ -234,7 +239,11 @@ export interface CodexDesktopApi {
     request: ServerRequestPayload<M>,
     result: ServerRequestResult<M>,
   ) => Promise<void>;
-  rejectServerRequest: (requestId: ServerRequestId, error: ServerRequestError) => Promise<void>;
+  rejectServerRequest: (
+    requestId: ServerRequestId,
+    error: ServerRequestError,
+    context?: ServerRequestResponseContext,
+  ) => Promise<void>;
   onNotification: (
     fn: (notification: AppServerNotification) => void,
   ) => () => void;

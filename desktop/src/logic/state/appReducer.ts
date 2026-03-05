@@ -3,6 +3,7 @@ import { INITIAL_APP_STATE } from "./appTypes";
 
 const MAX_LOGS = 500;
 const MAX_TOOL_EVENTS = 500;
+const MAX_COLLAB_LINKS = 500;
 
 function appendTranscriptEntry(
   transcript: TranscriptEntry[],
@@ -67,8 +68,54 @@ function withToolEvent(
   toolEvents: AppState["session"]["toolEvents"],
   event: AppState["session"]["toolEvents"][number],
 ): AppState["session"]["toolEvents"] {
-  const next = [...toolEvents, annotateToolEvent(toolEvents, event)];
-  return next.length > MAX_TOOL_EVENTS ? next.slice(next.length - MAX_TOOL_EVENTS) : next;
+  const phase = tracePhaseFor(event);
+  if (phase === "delta") {
+    const next = [...toolEvents, annotateToolEvent(toolEvents, event)];
+    return next.length > MAX_TOOL_EVENTS ? next.slice(next.length - MAX_TOOL_EVENTS) : next;
+  }
+
+  const traceId = traceIdFor(event);
+  let lifecycleIndex = -1;
+  for (let index = toolEvents.length - 1; index >= 0; index -= 1) {
+    const candidate = toolEvents[index];
+    if (!candidate) {
+      continue;
+    }
+    if (traceIdFor(candidate) !== traceId) {
+      continue;
+    }
+    if (tracePhaseFor(candidate) === "delta") {
+      continue;
+    }
+    lifecycleIndex = index;
+    break;
+  }
+
+  if (lifecycleIndex < 0) {
+    const next = [...toolEvents, annotateToolEvent(toolEvents, event)];
+    return next.length > MAX_TOOL_EVENTS ? next.slice(next.length - MAX_TOOL_EVENTS) : next;
+  }
+
+  const previous = toolEvents[lifecycleIndex];
+  if (!previous) {
+    return toolEvents;
+  }
+  const previousPhase = tracePhaseFor(previous);
+  if (previousPhase === "itemCompleted" && phase === "itemStarted") {
+    return toolEvents;
+  }
+
+  const next = [...toolEvents];
+  next[lifecycleIndex] = {
+    ...event,
+    id: previous.id,
+    timestamp: previous.timestamp,
+    traceId: previous.traceId ?? traceId,
+    tracePhase: phase,
+    traceSequence: previous.traceSequence ?? 1,
+    deltaSequence: undefined,
+  };
+  return next;
 }
 
 function traceIdFor(event: ToolEventEntry): string {
@@ -118,8 +165,146 @@ function normalizeToolEvents(
   events: AppState["session"]["toolEvents"],
 ): AppState["session"]["toolEvents"] {
   return events.reduce<AppState["session"]["toolEvents"]>((acc, event) => {
-    return [...acc, annotateToolEvent(acc, event)];
+    return withToolEvent(acc, event);
   }, []);
+}
+
+type CollabObservability = Pick<
+  AppState["session"],
+  "agentsRegistry" | "agentsByParentThread" | "collabLinks"
+>;
+
+function mergeUniqueStrings(values: string[]): string[] {
+  const unique = new Set<string>();
+  const merged: string[] = [];
+  for (const value of values) {
+    if (!value || unique.has(value)) {
+      continue;
+    }
+    unique.add(value);
+    merged.push(value);
+  }
+  return merged;
+}
+
+function fallbackAgentStatus(
+  callStatus: NonNullable<ToolEventEntry["collab"]>["status"],
+  previousStatus: AppState["session"]["agentsRegistry"][string]["lastStatus"] | undefined,
+): AppState["session"]["agentsRegistry"][string]["lastStatus"] {
+  if (previousStatus) {
+    return previousStatus;
+  }
+  if (callStatus === "failed") {
+    return "errored";
+  }
+  if (callStatus === "completed") {
+    return "completed";
+  }
+  return "pendingInit";
+}
+
+function buildAgentsByParentThread(
+  agentsRegistry: AppState["session"]["agentsRegistry"],
+): AppState["session"]["agentsByParentThread"] {
+  const byParent: AppState["session"]["agentsByParentThread"] = {};
+  for (const [threadId, entry] of Object.entries(agentsRegistry)) {
+    if (!entry.parentThreadId) {
+      continue;
+    }
+    if (!byParent[entry.parentThreadId]) {
+      byParent[entry.parentThreadId] = [];
+    }
+    byParent[entry.parentThreadId]?.push(threadId);
+  }
+  for (const parentThreadId of Object.keys(byParent)) {
+    byParent[parentThreadId] = [...(byParent[parentThreadId] ?? [])].sort((left, right) =>
+      left.localeCompare(right),
+    );
+  }
+  return byParent;
+}
+
+function trimCollabLinks(
+  collabLinks: AppState["session"]["collabLinks"],
+): AppState["session"]["collabLinks"] {
+  const entries = Object.values(collabLinks);
+  if (entries.length <= MAX_COLLAB_LINKS) {
+    return collabLinks;
+  }
+  const trimmed = [...entries]
+    .sort((left, right) => right.lastUpdatedAt - left.lastUpdatedAt)
+    .slice(0, MAX_COLLAB_LINKS);
+  const next: AppState["session"]["collabLinks"] = {};
+  for (const entry of trimmed) {
+    next[entry.id] = entry;
+  }
+  return next;
+}
+
+function deriveCollabObservabilityFromToolEvents(
+  toolEvents: AppState["session"]["toolEvents"],
+): CollabObservability {
+  const agentsRegistry: AppState["session"]["agentsRegistry"] = {};
+  const collabLinks: AppState["session"]["collabLinks"] = {};
+
+  for (const event of toolEvents) {
+    const collab = event.collab;
+    if (!collab) {
+      continue;
+    }
+
+    for (const receiverThreadId of collab.receiverThreadIds) {
+      const previous = agentsRegistry[receiverThreadId];
+      const explicitState = collab.agentsStates[receiverThreadId];
+      const resolvedStatus = explicitState?.status ?? fallbackAgentStatus(collab.status, previous?.lastStatus);
+      const resolvedMessage = explicitState?.message ?? previous?.lastMessage ?? null;
+      const parentThreadId =
+        collab.tool === "spawnAgent"
+          ? collab.senderThreadId
+          : (previous?.parentThreadId ?? collab.senderThreadId);
+      const failureCount =
+        (previous?.failureCount ?? 0) +
+        (collab.status === "failed" || resolvedStatus === "errored" || resolvedStatus === "notFound"
+          ? 1
+          : 0);
+
+      agentsRegistry[receiverThreadId] = {
+        threadId: receiverThreadId,
+        parentThreadId,
+        observedByThreadIds: mergeUniqueStrings([
+          ...(previous?.observedByThreadIds ?? []),
+          collab.senderThreadId,
+        ]),
+        lastTool: collab.tool,
+        lastCallStatus: collab.status,
+        lastStatus: resolvedStatus,
+        lastMessage: resolvedMessage,
+        lastPrompt: collab.prompt ?? previous?.lastPrompt ?? null,
+        lastUpdatedAt: event.timestamp,
+        turnId: event.turnId,
+        itemId: event.itemId,
+        failureCount,
+      };
+
+      const linkId = `${collab.senderThreadId}=>${receiverThreadId}`;
+      collabLinks[linkId] = {
+        id: linkId,
+        senderThreadId: collab.senderThreadId,
+        receiverThreadId,
+        lastTool: collab.tool,
+        lastCallStatus: collab.status,
+        lastUpdatedAt: event.timestamp,
+        turnId: event.turnId,
+        itemId: event.itemId,
+      };
+    }
+  }
+
+  return {
+    agentsRegistry,
+    agentsByParentThread: buildAgentsByParentThread(agentsRegistry),
+    collabLinks: trimCollabLinks(collabLinks),
+  };
 }
 
 export function appReducer(state: AppState, action: AppAction): AppState {
@@ -155,6 +340,32 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         session: { ...state.session, promptDraft: action.prompt },
       };
+    case "session/startDraft/update":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          startDraft: {
+            ...state.session.startDraft,
+            ...action.patch,
+          },
+        },
+      };
+    case "session/startDraft/reset":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          startDraft: {
+            model: null,
+            cwd: null,
+            effort: null,
+            collaborationMode: null,
+            approvalPolicy: null,
+            sandboxPolicy: null,
+          },
+        },
+      };
     case "session/steer/draft":
       return {
         ...state,
@@ -164,6 +375,49 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         session: { ...state.session, rollbackDraft: action.value },
+      };
+    case "session/newThread/reset":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          threadId: action.threadId,
+          selectedThreadId: action.threadId,
+          activeTurnId: null,
+          turnStatus: "idle",
+          running: false,
+          error: null,
+          transcript: [],
+          liveAssistantMarkdown: "",
+          liveReasoningMarkdown: "",
+          turnPlanExplanation: null,
+          turnPlanSteps: [],
+          turnPlanDelta: "",
+          turnDiff: "",
+          toolEvents: [],
+          agentsRegistry: {},
+          agentsByParentThread: {},
+          collabLinks: {},
+          approvals: [],
+        },
+      };
+    case "session/panel/open":
+      return {
+        ...state,
+        session: { ...state.session, panelOpen: action.open },
+      };
+    case "session/panel/tab":
+      return {
+        ...state,
+        session: { ...state.session, panelOpen: true, panelTab: action.tab },
+      };
+    case "session/capability/failClosed":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          error: `[${action.capability}] ${action.reason}`,
+        },
       };
     case "session/thread":
       return {
@@ -246,26 +500,33 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         },
       };
     case "session/thread/hydrate":
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          threadId: action.threadId,
-          selectedThreadId: action.threadId,
-          activeTurnId: null,
-          turnStatus: "idle",
-          running: false,
-          error: null,
-          transcript: action.transcript,
-          toolEvents: normalizeToolEvents(action.toolEvents),
-          liveAssistantMarkdown: "",
-          liveReasoningMarkdown: "",
-          turnPlanExplanation: null,
-          turnPlanSteps: [],
-          turnPlanDelta: "",
-          turnDiff: "",
-        },
-      };
+      {
+        const normalizedToolEvents = normalizeToolEvents(action.toolEvents);
+        const collabObservability = deriveCollabObservabilityFromToolEvents(normalizedToolEvents);
+        return {
+          ...state,
+          session: {
+            ...state.session,
+            threadId: action.threadId,
+            selectedThreadId: action.threadId,
+            activeTurnId: null,
+            turnStatus: "idle",
+            running: false,
+            error: null,
+            transcript: action.transcript,
+            toolEvents: normalizedToolEvents,
+            agentsRegistry: collabObservability.agentsRegistry,
+            agentsByParentThread: collabObservability.agentsByParentThread,
+            collabLinks: collabObservability.collabLinks,
+            liveAssistantMarkdown: "",
+            liveReasoningMarkdown: "",
+            turnPlanExplanation: null,
+            turnPlanSteps: [],
+            turnPlanDelta: "",
+            turnDiff: "",
+          },
+        };
+      }
     case "session/turn/start":
       return {
         ...state,
@@ -446,13 +707,20 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         },
       };
     case "session/toolEvent/add":
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          toolEvents: withToolEvent(state.session.toolEvents, action.event),
-        },
-      };
+      {
+        const nextToolEvents = withToolEvent(state.session.toolEvents, action.event);
+        const collabObservability = deriveCollabObservabilityFromToolEvents(nextToolEvents);
+        return {
+          ...state,
+          session: {
+            ...state.session,
+            toolEvents: nextToolEvents,
+            agentsRegistry: collabObservability.agentsRegistry,
+            agentsByParentThread: collabObservability.agentsByParentThread,
+            collabLinks: collabObservability.collabLinks,
+          },
+        };
+      }
     case "session/interrupt/start":
       return {
         ...state,
@@ -533,6 +801,91 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         session: {
           ...state.session,
           approvals: state.session.approvals.filter((item) => item.requestId !== action.requestId),
+        },
+      };
+    case "session/git/requestStart":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          git: {
+            ...state.session.git,
+            requestingByMethod: {
+              ...state.session.git.requestingByMethod,
+              [action.method]: true,
+            },
+            requestIdsByMethod: {
+              ...state.session.git.requestIdsByMethod,
+              [action.method]: action.requestId,
+            },
+            errorByMethod: {
+              ...state.session.git.errorByMethod,
+              [action.method]: null,
+            },
+          },
+        },
+      };
+    case "session/git/requestSuccess":
+      if (state.session.git.requestIdsByMethod[action.method] !== action.requestId) {
+        return state;
+      }
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          git: {
+            ...state.session.git,
+            lastValuesByMethod: {
+              ...state.session.git.lastValuesByMethod,
+              [action.method]: action.value,
+            },
+            ...(action.method === "synced-branch-state"
+              ? { lastSyncedBranchState: action.value }
+              : {}),
+            lastUpdatedAt: Date.now(),
+            errorByMethod: {
+              ...state.session.git.errorByMethod,
+              [action.method]: null,
+            },
+          },
+        },
+      };
+    case "session/git/requestError":
+      if (state.session.git.requestIdsByMethod[action.method] !== action.requestId) {
+        return state;
+      }
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          git: {
+            ...state.session.git,
+            errorByMethod: {
+              ...state.session.git.errorByMethod,
+              [action.method]: action.error,
+            },
+          },
+        },
+      };
+    case "session/git/requestEnd":
+      if (state.session.git.requestIdsByMethod[action.method] !== action.requestId) {
+        return state;
+      }
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          git: {
+            ...state.session.git,
+            requestingByMethod: {
+              ...state.session.git.requestingByMethod,
+              [action.method]: false,
+            },
+            requestIdsByMethod: {
+              ...state.session.git.requestIdsByMethod,
+              [action.method]: null,
+            },
+          },
         },
       };
     case "session/error":
@@ -627,6 +980,221 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...state.settings,
           saving: false,
           error: action.error,
+        },
+      };
+    case "settings/mcp/load/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          mcp: {
+            ...state.settings.mcp,
+            loading: true,
+            error: null,
+          },
+        },
+      };
+    case "settings/mcp/load/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          mcp: {
+            ...state.settings.mcp,
+            loading: false,
+            error: null,
+            servers: action.append
+              ? [...state.settings.mcp.servers, ...action.servers]
+              : action.servers,
+            nextCursor: action.nextCursor,
+            lastLoadedAt: Date.now(),
+          },
+        },
+      };
+    case "settings/mcp/load/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          mcp: {
+            ...state.settings.mcp,
+            loading: false,
+            error: action.error,
+          },
+        },
+      };
+    case "settings/mcp/reload/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          mcp: {
+            ...state.settings.mcp,
+            reloading: true,
+            error: null,
+            saveNote: null,
+          },
+        },
+      };
+    case "settings/mcp/reload/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          mcp: {
+            ...state.settings.mcp,
+            reloading: false,
+            saveNote: action.note,
+          },
+        },
+      };
+    case "settings/mcp/reload/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          mcp: {
+            ...state.settings.mcp,
+            reloading: false,
+            error: action.error,
+          },
+        },
+      };
+    case "settings/mcp/oauth/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          mcp: {
+            ...state.settings.mcp,
+            oauthPendingByServer: {
+              ...state.settings.mcp.oauthPendingByServer,
+              [action.name]: true,
+            },
+          },
+        },
+      };
+    case "settings/mcp/oauth/completed":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          mcp: {
+            ...state.settings.mcp,
+            oauthPendingByServer: {
+              ...state.settings.mcp.oauthPendingByServer,
+              [action.name]: false,
+            },
+            oauthLatestByServer: {
+              ...state.settings.mcp.oauthLatestByServer,
+              [action.name]: {
+                name: action.name,
+                success: action.success,
+                error: action.error,
+                timestamp: action.timestamp,
+              },
+            },
+            error: action.success ? state.settings.mcp.error : (action.error ?? state.settings.mcp.error),
+          },
+        },
+      };
+    case "settings/modelsByok/load/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            loading: true,
+            error: null,
+          },
+        },
+      };
+    case "settings/modelsByok/load/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            loading: false,
+            error: null,
+            files: action.files,
+            selectedFileName: action.selectedFileName,
+            contentDraft: action.contentDraft,
+          },
+        },
+      };
+    case "settings/modelsByok/load/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            loading: false,
+            error: action.error,
+          },
+        },
+      };
+    case "settings/modelsByok/selectFile":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            selectedFileName: action.fileName,
+          },
+        },
+      };
+    case "settings/modelsByok/draft":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            contentDraft: action.contentDraft,
+          },
+        },
+      };
+    case "settings/modelsByok/save/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            saving: true,
+            error: null,
+          },
+        },
+      };
+    case "settings/modelsByok/save/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            saving: false,
+            selectedFileName: action.fileName,
+            contentDraft: action.contentDraft,
+            lastAppliedAt: Date.now(),
+          },
+        },
+      };
+    case "settings/modelsByok/save/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            saving: false,
+            error: action.error,
+          },
         },
       };
     default:

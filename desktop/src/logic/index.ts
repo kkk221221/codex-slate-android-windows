@@ -5,3 +5,5 @@ export * from "./state/session/useSessionController";
 export * from "./state/session/useThreadLifecycle";
 export * from "./state/session/useTurnLifecycle";
 export * from "./state/session/useApprovalLifecycle";
+export * from "./state/session/useGitWorker";
+export * from "./state/settings/useSettingsController";

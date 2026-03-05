@@ -117,6 +117,7 @@ export interface ModelGatewayServer {
   readonly port: number;
   readonly url: string;
   readonly models: GatewayModel[];
+  reloadFromEnv(): void;
   start(): Promise<void>;
   stop(): Promise<void>;
   close(): Promise<void>;

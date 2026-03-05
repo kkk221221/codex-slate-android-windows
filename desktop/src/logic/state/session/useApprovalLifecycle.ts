@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useRef } from "react";
 import type {
   AppServerRequest,
+  ServerRequestResponseContext,
   ServerRequestPayload,
   ServerRequestResult,
   ServerRequestError,
@@ -31,6 +32,35 @@ function makeUnsupportedMethodError(method: string): ServerRequestError {
     message: "Unsupported server request method",
     data: { method },
   };
+}
+
+function toServerRequestResponseContext(request: AppServerRequest): ServerRequestResponseContext {
+  switch (request.method) {
+    case "item/commandExecution/requestApproval":
+    case "item/fileChange/requestApproval":
+    case "item/tool/requestUserInput":
+    case "item/tool/call":
+      return {
+        method: request.method,
+        threadId: request.params.threadId,
+      };
+    case "applyPatchApproval":
+    case "execCommandApproval":
+      return {
+        method: request.method,
+        threadId: request.params.conversationId,
+      };
+    case "account/chatgptAuthTokens/refresh":
+      return {
+        method: request.method,
+        threadId: null,
+      };
+    default:
+      return {
+        method: request.method,
+        threadId: null,
+      };
+  }
 }
 
 function toApprovalRequest(request: AppServerRequest): PendingApprovalRequest | null {
@@ -403,6 +433,7 @@ export function useApprovalLifecycle({
         await window.codex.rejectServerRequest(
           request.id,
           makeUnsupportedMethodError((request as { method: string }).method),
+          toServerRequestResponseContext(request),
         );
       } catch (error) {
         await window.codex.rejectServerRequest(
@@ -411,6 +442,7 @@ export function useApprovalLifecycle({
             code: -32000,
             message: parseErrorMessage(error),
           },
+          toServerRequestResponseContext(request),
         );
       }
     });

@@ -77,6 +77,23 @@ function makeToolEvent(
   };
 }
 
+function summarizeCollabAgentsState(
+  agentsStates: Extract<ThreadItem, { type: "collabAgentToolCall" }>["agentsStates"],
+): string {
+  const entries = Object.entries(agentsStates);
+  if (entries.length === 0) {
+    return "none";
+  }
+  const statusCounts = new Map<string, number>();
+  for (const [, agentState] of entries) {
+    statusCounts.set(agentState.status, (statusCounts.get(agentState.status) ?? 0) + 1);
+  }
+  return Array.from(statusCounts.entries())
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([status, count]) => `${status}=${count}`)
+    .join(", ");
+}
+
 function toolEventFromItem(
   threadId: string,
   turnId: string,
@@ -134,6 +151,38 @@ function toolEventFromItem(
         item.action ? JSON.stringify(item.action) : item.query,
         index,
       );
+    case "collabAgentToolCall": {
+      const prompt =
+        typeof item.prompt === "string" && item.prompt.trim().length > 0 ? item.prompt.trim() : "-";
+      const receiverSummary =
+        item.receiverThreadIds.length > 0 ? item.receiverThreadIds.join(", ") : "-";
+      const event = makeToolEvent(
+        item.status === "inProgress" ? "itemStarted" : "itemCompleted",
+        threadId,
+        turnId,
+        item.id,
+        `collab: ${item.tool}`,
+        [
+          `status=${item.status}`,
+          `sender=${item.senderThreadId}`,
+          `receivers=${receiverSummary}`,
+          `prompt=${prompt}`,
+          `agents=${summarizeCollabAgentsState(item.agentsStates)}`,
+        ].join("; "),
+        index,
+      );
+      return {
+        ...event,
+        collab: {
+          senderThreadId: item.senderThreadId,
+          receiverThreadIds: [...item.receiverThreadIds],
+          tool: item.tool,
+          status: item.status,
+          prompt: item.prompt,
+          agentsStates: { ...item.agentsStates },
+        },
+      };
+    }
     default:
       return null;
   }

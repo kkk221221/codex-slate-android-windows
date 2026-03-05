@@ -12,6 +12,15 @@ import type { Thread } from "../../../protocol/v2/Thread";
 import type { ToolRequestUserInputParams } from "../../../protocol/v2/ToolRequestUserInputParams";
 import type { TurnPlanStep } from "../../../protocol/v2/TurnPlanStep";
 import type { TurnStatus } from "../../../protocol/v2/TurnStatus";
+import type { CollabAgentState } from "../../../protocol/v2/CollabAgentState";
+import type { CollabAgentStatus } from "../../../protocol/v2/CollabAgentStatus";
+import type { CollabAgentTool } from "../../../protocol/v2/CollabAgentTool";
+import type { CollabAgentToolCallStatus } from "../../../protocol/v2/CollabAgentToolCallStatus";
+import type { AskForApproval } from "../../../protocol/v2/AskForApproval";
+import type { SandboxPolicy } from "../../../protocol/v2/SandboxPolicy";
+import type { CollaborationMode } from "../../../protocol/CollaborationMode";
+import type { ReasoningEffort } from "../../../protocol/ReasoningEffort";
+import type { McpServerStatus } from "../../../protocol/v2/McpServerStatus";
 
 export type PageId = "session" | "settings";
 export type ConnectionState = "idle" | "initializing" | "ready" | "error";
@@ -70,6 +79,42 @@ export interface ToolEventEntry {
   tracePhase?: ToolEventTracePhase;
   traceSequence?: number;
   deltaSequence?: number;
+  collab?: CollabToolEventMetadata;
+}
+
+export interface CollabToolEventMetadata {
+  senderThreadId: string;
+  receiverThreadIds: string[];
+  tool: CollabAgentTool;
+  status: CollabAgentToolCallStatus;
+  prompt: string | null;
+  agentsStates: Record<string, CollabAgentState>;
+}
+
+export interface AgentRegistryEntry {
+  threadId: string;
+  parentThreadId: string | null;
+  observedByThreadIds: string[];
+  lastTool: CollabAgentTool;
+  lastCallStatus: CollabAgentToolCallStatus;
+  lastStatus: CollabAgentStatus;
+  lastMessage: string | null;
+  lastPrompt: string | null;
+  lastUpdatedAt: number;
+  turnId: string;
+  itemId: string;
+  failureCount: number;
+}
+
+export interface CollabLinkEntry {
+  id: string;
+  senderThreadId: string;
+  receiverThreadId: string;
+  lastTool: CollabAgentTool;
+  lastCallStatus: CollabAgentToolCallStatus;
+  lastUpdatedAt: number;
+  turnId: string;
+  itemId: string;
 }
 
 interface ApprovalRequestBase {
@@ -128,6 +173,27 @@ export type ApprovalDecisionValue =
   | "submit";
 export type ApprovalDecisionInput = Extract<ApprovalDecisionValue, string>;
 
+export interface SessionTurnStartDraft {
+  model: string | null;
+  cwd: string | null;
+  effort: ReasoningEffort | null;
+  collaborationMode: CollaborationMode | null;
+  approvalPolicy: AskForApproval | null;
+  sandboxPolicy: SandboxPolicy | null;
+}
+
+export type SessionPanelTab = "toolEvents" | "plan" | "diff";
+export type UnsupportedSessionCapability = "threadFolder" | "realtimeMic";
+
+export interface SessionGitWorkerState {
+  requestingByMethod: Record<string, boolean>;
+  requestIdsByMethod: Record<string, string | null>;
+  errorByMethod: Record<string, string | null>;
+  lastValuesByMethod: Record<string, unknown>;
+  lastSyncedBranchState: unknown | null;
+  lastUpdatedAt: number | null;
+}
+
 export interface SessionState {
   threadId: string | null;
   selectedThreadId: string | null;
@@ -142,6 +208,9 @@ export interface SessionState {
   rollbackDraft: string;
   interrupting: boolean;
   steering: boolean;
+  panelOpen: boolean;
+  panelTab: SessionPanelTab;
+  startDraft: SessionTurnStartDraft;
   running: boolean;
   error: string | null;
   transcript: TranscriptEntry[];
@@ -152,7 +221,45 @@ export interface SessionState {
   turnPlanDelta: string;
   turnDiff: string;
   toolEvents: ToolEventEntry[];
+  agentsRegistry: Record<string, AgentRegistryEntry>;
+  agentsByParentThread: Record<string, string[]>;
+  collabLinks: Record<string, CollabLinkEntry>;
   approvals: PendingApprovalRequest[];
+  git: SessionGitWorkerState;
+}
+
+export interface McpOauthCompletion {
+  name: string;
+  success: boolean;
+  error: string | null;
+  timestamp: number;
+}
+
+export interface McpSettingsState {
+  loading: boolean;
+  reloading: boolean;
+  error: string | null;
+  saveNote: string | null;
+  servers: McpServerStatus[];
+  nextCursor: string | null;
+  oauthPendingByServer: Record<string, boolean>;
+  oauthLatestByServer: Record<string, McpOauthCompletion>;
+  lastLoadedAt: number | null;
+}
+
+export interface LocalEnvironmentStateFile {
+  fileName: string;
+  isDefault: boolean;
+}
+
+export interface ModelByokSettingsState {
+  loading: boolean;
+  saving: boolean;
+  error: string | null;
+  files: LocalEnvironmentStateFile[];
+  selectedFileName: string;
+  contentDraft: string;
+  lastAppliedAt: number | null;
 }
 
 export interface SettingsState {
@@ -165,6 +272,8 @@ export interface SettingsState {
   config: Config | null;
   requirements: ConfigRequirements | null;
   developerInstructionsDraft: string;
+  mcp: McpSettingsState;
+  modelsByok: ModelByokSettingsState;
 }
 
 export interface AppState {
@@ -185,8 +294,18 @@ export type AppAction =
   | { type: "init/success" }
   | { type: "init/error"; error: string }
   | { type: "session/prompt"; prompt: string }
+  | { type: "session/startDraft/update"; patch: Partial<SessionTurnStartDraft> }
+  | { type: "session/startDraft/reset" }
   | { type: "session/steer/draft"; value: string }
   | { type: "session/rollback/draft"; value: string }
+  | { type: "session/newThread/reset"; threadId: string | null }
+  | { type: "session/panel/open"; open: boolean }
+  | { type: "session/panel/tab"; tab: SessionPanelTab }
+  | {
+      type: "session/capability/failClosed";
+      capability: UnsupportedSessionCapability;
+      reason: string;
+    }
   | { type: "session/thread"; threadId: string | null }
   | { type: "session/thread/select"; threadId: string | null }
   | { type: "session/threads/load/start" }
@@ -241,6 +360,10 @@ export type AppAction =
   | { type: "session/approval/submitted"; approvalId: string }
   | { type: "session/approval/error"; approvalId: string; error: string }
   | { type: "session/approval/resolved"; requestId: RequestId }
+  | { type: "session/git/requestStart"; method: string; requestId: string }
+  | { type: "session/git/requestSuccess"; method: string; requestId: string; value: unknown }
+  | { type: "session/git/requestError"; method: string; requestId: string; error: string }
+  | { type: "session/git/requestEnd"; method: string; requestId: string }
   | { type: "session/error"; error: string; threadId?: string }
   | { type: "settings/load/start" }
   | {
@@ -254,7 +377,39 @@ export type AppAction =
   | { type: "settings/draft"; value: string }
   | { type: "settings/save/start" }
   | { type: "settings/save/success"; note: string; savedValue: string }
-  | { type: "settings/save/error"; error: string };
+  | { type: "settings/save/error"; error: string }
+  | { type: "settings/mcp/load/start" }
+  | {
+      type: "settings/mcp/load/success";
+      servers: McpServerStatus[];
+      nextCursor: string | null;
+      append: boolean;
+    }
+  | { type: "settings/mcp/load/error"; error: string }
+  | { type: "settings/mcp/reload/start" }
+  | { type: "settings/mcp/reload/success"; note: string | null }
+  | { type: "settings/mcp/reload/error"; error: string }
+  | { type: "settings/mcp/oauth/start"; name: string }
+  | {
+      type: "settings/mcp/oauth/completed";
+      name: string;
+      success: boolean;
+      error: string | null;
+      timestamp: number;
+    }
+  | { type: "settings/modelsByok/load/start" }
+  | {
+      type: "settings/modelsByok/load/success";
+      files: LocalEnvironmentStateFile[];
+      selectedFileName: string;
+      contentDraft: string;
+    }
+  | { type: "settings/modelsByok/load/error"; error: string }
+  | { type: "settings/modelsByok/selectFile"; fileName: string }
+  | { type: "settings/modelsByok/draft"; contentDraft: string }
+  | { type: "settings/modelsByok/save/start" }
+  | { type: "settings/modelsByok/save/success"; fileName: string; contentDraft: string }
+  | { type: "settings/modelsByok/save/error"; error: string };
 
 export const INITIAL_APP_STATE: AppState = {
   page: "session",
@@ -276,6 +431,16 @@ export const INITIAL_APP_STATE: AppState = {
     rollbackDraft: "1",
     interrupting: false,
     steering: false,
+    panelOpen: false,
+    panelTab: "toolEvents",
+    startDraft: {
+      model: null,
+      cwd: null,
+      effort: null,
+      collaborationMode: null,
+      approvalPolicy: null,
+      sandboxPolicy: null,
+    },
     running: false,
     error: null,
     transcript: [],
@@ -286,7 +451,18 @@ export const INITIAL_APP_STATE: AppState = {
     turnPlanDelta: "",
     turnDiff: "",
     toolEvents: [],
+    agentsRegistry: {},
+    agentsByParentThread: {},
+    collabLinks: {},
     approvals: [],
+    git: {
+      requestingByMethod: {},
+      requestIdsByMethod: {},
+      errorByMethod: {},
+      lastValuesByMethod: {},
+      lastSyncedBranchState: null,
+      lastUpdatedAt: null,
+    },
   },
   settings: {
     loading: false,
@@ -298,6 +474,26 @@ export const INITIAL_APP_STATE: AppState = {
     config: null,
     requirements: null,
     developerInstructionsDraft: "",
+    mcp: {
+      loading: false,
+      reloading: false,
+      error: null,
+      saveNote: null,
+      servers: [],
+      nextCursor: null,
+      oauthPendingByServer: {},
+      oauthLatestByServer: {},
+      lastLoadedAt: null,
+    },
+    modelsByok: {
+      loading: false,
+      saving: false,
+      error: null,
+      files: [],
+      selectedFileName: "default.toml",
+      contentDraft: "",
+      lastAppliedAt: null,
+    },
   },
 };
 
