@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
+import type { CollaborationMode } from "../protocol/CollaborationMode";
 import type { ReasoningEffort } from "../protocol/ReasoningEffort";
 import {
   AppStoreProvider,
@@ -6,6 +7,10 @@ import {
   useAppStore,
   useSessionController,
 } from "../logic";
+import { SessionComposer } from "./components/session/SessionComposer";
+import { SessionSidebar } from "./components/session/SessionSidebar";
+import { SessionToolbar } from "./components/session/SessionToolbar";
+import { SessionTranscript } from "./components/session/SessionTranscript";
 
 const CLIENT_INFO = {
   name: "codex-full",
@@ -15,28 +20,10 @@ const CLIENT_INFO = {
 
 const INIT_MAX_ATTEMPTS = 3;
 const INIT_RETRY_DELAY_MS = 1_500;
-const EFFORT_OPTIONS: ReasoningEffort[] = [
-  "none",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-];
+const EFFORT_CYCLE: ReasoningEffort[] = ["minimal", "low", "medium", "high", "xhigh", "none"];
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function formatTimestamp(timestamp: number): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(timestamp));
-  } catch {
-    return new Date(timestamp).toLocaleTimeString();
-  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -62,25 +49,48 @@ function extractDiffStats(value: unknown): { added: number; removed: number } {
   return { added, removed };
 }
 
+function modeLabel(mode: CollaborationMode | null): string {
+  return mode?.mode === "plan" ? "Plan" : "Code";
+}
+
+function nextMode(current: CollaborationMode | null, model: string, effort: ReasoningEffort | null): CollaborationMode {
+  const mode = current?.mode === "plan" ? "default" : "plan";
+  return {
+    mode,
+    settings: {
+      model,
+      reasoning_effort: effort,
+      developer_instructions: null,
+    },
+  };
+}
+
+function nextEffort(current: ReasoningEffort | null): ReasoningEffort {
+  const base = current ?? "medium";
+  const idx = EFFORT_CYCLE.indexOf(base);
+  if (idx < 0) {
+    return "medium";
+  }
+  return EFFORT_CYCLE[(idx + 1) % EFFORT_CYCLE.length] ?? "medium";
+}
+
 function SessionApp() {
   const { state, dispatch } = useAppStore();
   const ready = state.connection === "ready";
   const controller = useSessionController({ state, dispatch, ready });
-  const [workspaceCwd, setWorkspaceCwd] = useState<string | null>(null);
   const mountedRef = useRef(false);
   const hydratedThreadRef = useRef<string | null>(null);
+  const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
 
   useEffect(() => {
     if (mountedRef.current) {
       return;
     }
     mountedRef.current = true;
-
     if (!window.codex?.initialize) {
       dispatch({ type: "init/error", error: "window.codex.initialize is unavailable" });
       return;
     }
-
     dispatch({ type: "init/start" });
 
     void (async () => {
@@ -114,29 +124,6 @@ function SessionApp() {
   }, [controller, ready, state.session.showArchivedThreads]);
 
   useEffect(() => {
-    if (!ready) {
-      return;
-    }
-    void (async () => {
-      try {
-        const paths = await window.codex.readWorkspacePaths();
-        setWorkspaceCwd(paths.cwd);
-      } catch {
-        setWorkspaceCwd(null);
-      }
-    })();
-  }, [ready]);
-
-  const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
-  const selectedThread = useMemo(() => {
-    if (!selectedThreadId) {
-      return null;
-    }
-    return state.session.threads.find((thread) => thread.id === selectedThreadId) ?? null;
-  }, [selectedThreadId, state.session.threads]);
-  const currentCwd = selectedThread?.cwd ?? workspaceCwd;
-
-  useEffect(() => {
     if (!ready || !selectedThreadId || hydratedThreadRef.current === selectedThreadId) {
       return;
     }
@@ -144,15 +131,20 @@ function SessionApp() {
     void controller.hydrateThread(selectedThreadId);
   }, [controller, ready, selectedThreadId]);
 
+  const selectedThread = useMemo(() => {
+    if (!selectedThreadId) {
+      return null;
+    }
+    return state.session.threads.find((thread) => thread.id === selectedThreadId) ?? null;
+  }, [selectedThreadId, state.session.threads]);
+  const currentCwd = selectedThread?.cwd ?? null;
+
   useEffect(() => {
     if (!ready || !currentCwd) {
       return;
     }
     void controller.refreshSyncedBranchState(currentCwd).catch((error) => {
-      dispatch({
-        type: "session/error",
-        error: parseErrorMessage(error),
-      });
+      dispatch({ type: "session/error", error: parseErrorMessage(error) });
     });
   }, [controller, currentCwd, dispatch, ready, selectedThreadId]);
 
@@ -218,258 +210,89 @@ function SessionApp() {
       });
   };
 
-  const toggleArchived = (value: boolean) => {
-    dispatch({ type: "session/threads/showArchived", value });
+  const onToggleArchiveSelected = () => {
+    if (!selectedThreadId) {
+      return;
+    }
+    if (selectedThread?.archived) {
+      void controller.unarchiveSelectedThread();
+      return;
+    }
+    void controller.archiveSelectedThread();
+  };
+
+  const onCycleMode = () => {
+    const model = state.session.startDraft.model ?? "gpt-5.2-codex";
+    controller.updateTurnStartDraft({
+      collaborationMode: nextMode(state.session.startDraft.collaborationMode, model, state.session.startDraft.effort),
+    });
+  };
+
+  const onCycleEffort = () => {
+    controller.updateTurnStartDraft({
+      effort: nextEffort(state.session.startDraft.effort),
+    });
   };
 
   return (
-    <div className="renderer-shell">
-      <aside className="thread-pane">
-        <div className="thread-pane__header">
-          <button type="button" className="btn btn--ghost" onClick={() => void controller.startNewThreadNow()}>
-            New Thread
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            disabled={!ready}
-            onClick={() => void controller.loadThreads({ includeArchived: state.session.showArchivedThreads })}
-          >
-            Refresh
-          </button>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={state.session.showArchivedThreads}
-              onChange={(event) => toggleArchived(event.target.checked)}
-            />
-            <span>Archived</span>
-          </label>
-        </div>
+    <div className="session-layout">
+      <SessionSidebar
+        threads={state.session.threads}
+        selectedThreadId={selectedThreadId}
+        loading={state.session.threadsLoading}
+        error={state.session.threadsError}
+        showArchived={state.session.showArchivedThreads}
+        onToggleArchived={(value) => dispatch({ type: "session/threads/showArchived", value })}
+        onStartNewThread={() => void controller.startNewThreadNow()}
+        onRefreshThreads={() => void controller.loadThreads({ includeArchived: state.session.showArchivedThreads })}
+        onSelectThread={(threadId) => {
+          dispatch({ type: "session/thread/select", threadId });
+          dispatch({ type: "session/thread", threadId });
+        }}
+        onToggleArchiveSelected={onToggleArchiveSelected}
+      />
 
-        <div className="thread-pane__list">
-          {state.session.threadsLoading ? <p className="muted">Loading threads...</p> : null}
-          {state.session.threadsError ? <p className="error">{state.session.threadsError}</p> : null}
+      <main className="session-main">
+        <SessionToolbar
+          title={selectedThread?.name ?? "New thread"}
+          gitBusy={gitBusy}
+          diffAdded={diffStats.added}
+          diffRemoved={diffStats.removed}
+          onRefreshGit={onRefreshGit}
+          onCommit={onCommit}
+          onCreateWorktree={onCreateWorktree}
+          onOpenToolPanel={() => {
+            controller.setPanelOpen(true);
+            controller.selectPanelTab("toolEvents");
+          }}
+          onToggleRightPanel={() => controller.setPanelOpen(!state.session.panelOpen)}
+        />
 
-          {state.session.threads.map((thread) => {
-            const active = thread.id === selectedThreadId;
-            const label = thread.name ?? thread.preview ?? thread.id;
+        <SessionTranscript
+          transcript={state.session.transcript}
+          liveAssistantMarkdown={state.session.liveAssistantMarkdown}
+          error={state.session.error}
+          gitError={gitError}
+        />
 
-            return (
-              <button
-                key={thread.id}
-                type="button"
-                className={`thread-row${active ? " is-active" : ""}`}
-                onClick={() => {
-                  dispatch({ type: "session/thread/select", threadId: thread.id });
-                  dispatch({ type: "session/thread", threadId: thread.id });
-                }}
-              >
-                <span className="thread-row__title">{label}</span>
-                <span className="thread-row__meta">
-                  {formatTimestamp(thread.updatedAt)} {thread.archived ? "archived" : ""}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </aside>
-
-      <main className="session-pane">
-        <header className="session-pane__header">
-          <div className="session-pane__title">
-            <h1>{selectedThread?.name ?? "Session"}</h1>
-            <span className="muted">
-              {state.connection}
-            </span>
-          </div>
-          <div className="toolbar">
-            <button type="button" className="btn" disabled={!ready || !currentCwd || gitBusy} onClick={onRefreshGit}>
-              Open
-            </button>
-            <button type="button" className="btn" disabled={!ready || !currentCwd || gitBusy} onClick={onCommit}>
-              Commit
-            </button>
-            <button type="button" className="btn" disabled={!ready || !currentCwd || gitBusy} onClick={onCreateWorktree}>
-              +
-            </button>
-            <span className="diff-stats">+{diffStats.added} -{diffStats.removed}</span>
-          </div>
-        </header>
-
-        <section className="session-actions">
-          <button
-            type="button"
-            className="btn"
-            disabled={!ready || !selectedThreadId}
-            onClick={() => void controller.hydrateThread(selectedThreadId)}
-          >
-            Reload
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!ready || !selectedThreadId}
-            onClick={() => {
-              const nextName = window.prompt("Thread name", selectedThread?.name ?? "");
-              if (!nextName) return;
-              void controller.renameSelectedThread(nextName);
-            }}
-          >
-            Rename
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!ready || !selectedThreadId}
-            onClick={() => void controller.forkSelectedThread()}
-          >
-            Fork
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!ready || !selectedThreadId}
-            onClick={() => void controller.compactSelectedThread()}
-          >
-            Compact
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!ready || !selectedThreadId}
-            onClick={() => void controller.rollbackSelectedThread()}
-          >
-            Rollback
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!ready || !selectedThreadId}
-            onClick={() =>
-              void (selectedThread?.archived
-                ? controller.unarchiveSelectedThread()
-                : controller.archiveSelectedThread())
-            }
-          >
-            {selectedThread?.archived ? "Unarchive" : "Archive"}
-          </button>
-        </section>
-
-        <section className="transcript">
-          {state.session.error ? <p className="error">{state.session.error}</p> : null}
-          {gitError ? <p className="error">{gitError}</p> : null}
-
-          {state.session.transcript.length === 0 ? (
-            <p className="muted">No transcript yet.</p>
-          ) : (
-            state.session.transcript.map((entry) => (
-              <article key={entry.id} className={`message message--${entry.role}`}>
-                <div className="message__meta">
-                  <span>{entry.role}</span>
-                  <span>{formatTimestamp(entry.timestamp)}</span>
-                </div>
-                <pre className="message__body">{entry.markdown}</pre>
-              </article>
-            ))
-          )}
-
-          {state.session.liveAssistantMarkdown ? (
-            <article className="message message--assistant">
-              <div className="message__meta">
-                <span>assistant</span>
-                <span>...</span>
-              </div>
-              <pre className="message__body">{state.session.liveAssistantMarkdown}</pre>
-            </article>
-          ) : null}
-        </section>
-
-        <footer className="composer">
-          <div className="composer-grid">
-            <div className="composer__row">
-              <label htmlFor="model-input">Model</label>
-              <input
-                id="model-input"
-                value={state.session.startDraft.model ?? ""}
-                placeholder="vendor:model"
-                onChange={(event) =>
-                  controller.updateTurnStartDraft({
-                    model: event.target.value.trim() || null,
-                  })
-                }
-              />
-            </div>
-            <div className="composer__row">
-              <label htmlFor="cwd-input">Cwd</label>
-              <input
-                id="cwd-input"
-                value={state.session.startDraft.cwd ?? ""}
-                placeholder={currentCwd ?? "Workspace cwd"}
-                onChange={(event) =>
-                  controller.updateTurnStartDraft({
-                    cwd: event.target.value.trim() || null,
-                  })
-                }
-              />
-            </div>
-            <div className="composer__row">
-              <label htmlFor="effort-select">Effort</label>
-              <select
-                id="effort-select"
-                value={state.session.startDraft.effort ?? ""}
-                onChange={(event) =>
-                  controller.updateTurnStartDraft({
-                    effort: (event.target.value || null) as ReasoningEffort | null,
-                  })
-                }
-              >
-                <option value="">Default</option>
-                {EFFORT_OPTIONS.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <textarea
-            className="composer__prompt"
-            value={state.session.promptDraft}
-            placeholder={ready ? "Type your prompt" : "Waiting for connection..."}
-            disabled={!ready || state.session.running}
-            onChange={(event) => dispatch({ type: "session/prompt", prompt: event.target.value })}
-            onKeyDown={onPromptKeyDown}
-          />
-
-          <div className="composer__actions">
-            <button
-              type="button"
-              className="btn"
-              disabled={!ready}
-              onClick={() => controller.resetTurnStartDraft()}
-            >
-              Reset Draft
-            </button>
-            <button
-              type="button"
-              className="btn btn--primary"
-              disabled={!ready || state.session.running || state.session.promptDraft.trim().length === 0}
-              onClick={() => void controller.runTurn()}
-            >
-              Send
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!state.session.running}
-              onClick={() => void controller.interruptTurn()}
-            >
-              Stop
-            </button>
-          </div>
-        </footer>
+        <SessionComposer
+          ready={ready}
+          running={state.session.running}
+          promptDraft={state.session.promptDraft}
+          modelDraft={state.session.startDraft.model}
+          effortDraft={state.session.startDraft.effort}
+          modeLabel={modeLabel(state.session.startDraft.collaborationMode)}
+          cwdLabel={currentCwd ?? "workspace"}
+          onPromptChange={(prompt) => dispatch({ type: "session/prompt", prompt })}
+          onPromptKeyDown={onPromptKeyDown}
+          onSend={() => void controller.runTurn()}
+          onStop={() => void controller.interruptTurn()}
+          onCycleMode={onCycleMode}
+          onModelInput={(model) =>
+            controller.updateTurnStartDraft({ model: model.trim() || null })
+          }
+          onCycleEffort={onCycleEffort}
+        />
       </main>
     </div>
   );
@@ -482,3 +305,4 @@ export default function App() {
     </AppStoreProvider>
   );
 }
+
