@@ -117,11 +117,27 @@ describe("appReducer settings", () => {
       type: "settings/modelsByok/load/success",
       files: [{ fileName: "default.toml", isDefault: true }],
       selectedFileName: "default.toml",
+      activeFileName: "default.toml",
       contentDraft: "CODEX_VENDOR_DEEPSEEK_API_KEY=***",
+      supportedProviders: [
+        {
+          vendor: "deepseek",
+          displayName: "DeepSeek Chat",
+          defaultModelSlug: "deepseek:deepseek-chat",
+          wireApi: "anthropic_messages",
+          apiKeyEnvKeys: ["CODEX_VENDOR_DEEPSEEK_API_KEY"],
+          baseUrlEnvKeys: ["CODEX_VENDOR_DEEPSEEK_BASE_URL"],
+          versionEnvKeys: ["CODEX_VENDOR_DEEPSEEK_ANTHROPIC_VERSION"],
+          requiresApiKey: true,
+          requiresBaseUrl: true,
+        },
+      ],
     });
     expect(state.settings.modelsByok.loading).toBe(false);
     expect(state.settings.modelsByok.files).toHaveLength(1);
     expect(state.settings.modelsByok.selectedFileName).toBe("default.toml");
+    expect(state.settings.modelsByok.activeFileName).toBe("default.toml");
+    expect(state.settings.modelsByok.supportedProviders).toHaveLength(1);
 
     state = appReducer(state, { type: "settings/modelsByok/save/start" });
     expect(state.settings.modelsByok.saving).toBe(true);
@@ -133,6 +149,107 @@ describe("appReducer settings", () => {
     });
     expect(state.settings.modelsByok.saving).toBe(false);
     expect(state.settings.modelsByok.lastAppliedAt).not.toBeNull();
+
+    state = appReducer(state, { type: "settings/modelsByok/active/apply/start", fileName: "default.toml" });
+    expect(state.settings.modelsByok.switchingActive).toBe(true);
+
+    state = appReducer(state, {
+      type: "settings/modelsByok/providerVerify/start",
+      vendor: "deepseek",
+    });
+    expect(state.settings.modelsByok.providerVerify.deepseek?.verifying).toBe(true);
+
+    state = appReducer(state, {
+      type: "settings/modelsByok/providerVerify/success",
+      vendor: "deepseek",
+      modelSlug: "deepseek:deepseek-chat",
+      status: 200,
+      message: "ok",
+    });
+    expect(state.settings.modelsByok.providerVerify.deepseek?.ok).toBe(true);
+  });
+
+  it("tracks skills scan/load/toggle lifecycle", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "settings/skills/scanTargets",
+      scanTargets: [{ cwd: "D:/github/codex", extraUserRoots: ["D:/shared/skills"] }],
+    });
+    expect(state.settings.skills.scanTargets).toHaveLength(1);
+
+    state = appReducer(state, { type: "settings/skills/load/start", forceReload: true });
+    expect(state.settings.skills.loading).toBe(true);
+    expect(state.settings.skills.reloading).toBe(true);
+
+    state = appReducer(state, {
+      type: "settings/skills/load/success",
+      data: [
+        {
+          cwd: "D:/github/codex",
+          skills: [
+            {
+              name: "skill-creator",
+              description: "Create skill",
+              path: "D:/skills/skill-creator/SKILL.md",
+              scope: "user",
+              enabled: true,
+            },
+          ],
+          errors: [],
+        },
+      ],
+    });
+    expect(state.settings.skills.loading).toBe(false);
+    expect(state.settings.skills.reloading).toBe(false);
+    expect(state.settings.skills.data).toHaveLength(1);
+
+    state = appReducer(state, {
+      type: "settings/skills/toggle/start",
+      path: "D:/skills/skill-creator/SKILL.md",
+    });
+    expect(state.settings.skills.writingByPath["D:/skills/skill-creator/SKILL.md"]).toBe(true);
+
+    state = appReducer(state, {
+      type: "settings/skills/toggle/success",
+      path: "D:/skills/skill-creator/SKILL.md",
+      effectiveEnabled: false,
+    });
+    expect(state.settings.skills.writingByPath["D:/skills/skill-creator/SKILL.md"]).toBe(false);
+    expect(state.settings.skills.data[0]?.skills[0]?.enabled).toBe(false);
+  });
+
+  it("tracks account rate limits load and updates", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "settings/account/rateLimits/load/start" });
+    expect(state.settings.accountRateLimits.loading).toBe(true);
+
+    state = appReducer(state, {
+      type: "settings/account/rateLimits/load/success",
+      rateLimits: {
+        limitId: "codex",
+        limitName: "Codex",
+        primary: null,
+        secondary: null,
+        credits: null,
+        planType: null,
+      },
+      rateLimitsByLimitId: {},
+    });
+    expect(state.settings.accountRateLimits.loading).toBe(false);
+    expect(state.settings.accountRateLimits.rateLimits?.limitId).toBe("codex");
+
+    state = appReducer(state, {
+      type: "settings/account/rateLimits/updated",
+      rateLimits: {
+        limitId: "codex",
+        limitName: "Codex",
+        primary: null,
+        secondary: null,
+        credits: null,
+        planType: null,
+      },
+    });
+    expect(state.settings.accountRateLimits.rateLimitsByLimitId.codex?.limitName).toBe("Codex");
   });
 });
 

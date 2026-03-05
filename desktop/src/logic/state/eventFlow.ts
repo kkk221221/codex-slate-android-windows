@@ -187,6 +187,8 @@ function summarizeNotification(notification: AppServerNotification): { label: st
       return { label: "App list updated", detail };
     case "account/login/completed":
       return { label: "Account login completed", detail };
+    case "account/rateLimits/updated":
+      return { label: "Account rate limits updated", detail };
     case "loginChatGptComplete":
       return { label: "ChatGPT login completed", detail };
     case "authStatusChange":
@@ -276,6 +278,7 @@ export function handleServerNotification(notification: AppServerNotification, di
     case "thread/compacted":
     case "app/list/updated":
     case "account/login/completed":
+    case "account/updated":
     case "loginChatGptComplete":
     case "authStatusChange":
     case "configWarning":
@@ -293,6 +296,12 @@ export function handleServerNotification(notification: AppServerNotification, di
     case "sessionConfigured":
     case "fuzzyFileSearch/sessionUpdated":
     case "fuzzyFileSearch/sessionCompleted":
+      break;
+    case "account/rateLimits/updated":
+      dispatch({
+        type: "settings/account/rateLimits/updated",
+        rateLimits: notification.params.rateLimits,
+      });
       break;
     case "mcpServer/oauthLogin/completed":
       dispatch({

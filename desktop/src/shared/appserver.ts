@@ -23,6 +23,10 @@ import type { ThreadResumeParams } from "../protocol/v2/ThreadResumeParams";
 import type { ThreadResumeResponse } from "../protocol/v2/ThreadResumeResponse";
 import type { ThreadRollbackParams } from "../protocol/v2/ThreadRollbackParams";
 import type { ThreadRollbackResponse } from "../protocol/v2/ThreadRollbackResponse";
+import type { ThreadCompactStartParams } from "../protocol/v2/ThreadCompactStartParams";
+import type { ThreadCompactStartResponse } from "../protocol/v2/ThreadCompactStartResponse";
+import type { ThreadSetNameParams } from "../protocol/v2/ThreadSetNameParams";
+import type { ThreadSetNameResponse } from "../protocol/v2/ThreadSetNameResponse";
 import type { ThreadStartParams } from "../protocol/v2/ThreadStartParams";
 import type { ThreadUnarchiveParams } from "../protocol/v2/ThreadUnarchiveParams";
 import type { ThreadUnarchiveResponse } from "../protocol/v2/ThreadUnarchiveResponse";
@@ -81,6 +85,10 @@ export type RequestResult<M extends AppServerMethod> = M extends "initialize"
     ? ThreadArchiveResponse
   : M extends "thread/unarchive"
     ? ThreadUnarchiveResponse
+  : M extends "thread/name/set"
+    ? ThreadSetNameResponse
+  : M extends "thread/compact/start"
+    ? ThreadCompactStartResponse
   : M extends "thread/rollback"
     ? ThreadRollbackResponse
   : M extends "turn/start"
@@ -178,6 +186,35 @@ export interface LocalEnvironmentWriteParams extends LocalEnvironmentReadParams 
   content: string;
 }
 
+export type LocalEnvironmentActiveWriteParams = LocalEnvironmentReadParams;
+
+export type ModelByokWireApi = "responses" | "anthropic_messages";
+
+export interface ModelByokProviderContract {
+  vendor: string;
+  displayName: string;
+  defaultModelSlug: string;
+  wireApi: ModelByokWireApi;
+  apiKeyEnvKeys: string[];
+  baseUrlEnvKeys: string[];
+  versionEnvKeys: string[];
+  requiresApiKey: boolean;
+  requiresBaseUrl: boolean;
+}
+
+export interface ModelByokProviderVerifyParams {
+  vendor: string;
+  modelSlug?: string | null;
+}
+
+export interface ModelByokProviderVerifyResult {
+  vendor: string;
+  modelSlug: string;
+  ok: boolean;
+  status: number | null;
+  message: string;
+}
+
 export interface WorktreeKeepCountWriteParams {
   value: number | null;
 }
@@ -201,6 +238,10 @@ export interface CodexDesktopApi {
   forkThread: (params: ThreadForkParams) => Promise<ThreadForkResponse>;
   archiveThread: (params: ThreadArchiveParams) => Promise<ThreadArchiveResponse>;
   unarchiveThread: (params: ThreadUnarchiveParams) => Promise<ThreadUnarchiveResponse>;
+  setThreadName: (params: ThreadSetNameParams) => Promise<ThreadSetNameResponse>;
+  startThreadCompaction: (
+    params: ThreadCompactStartParams,
+  ) => Promise<ThreadCompactStartResponse>;
   rollbackThread: (params: ThreadRollbackParams) => Promise<ThreadRollbackResponse>;
   steerTurn: (params: TurnSteerParams) => Promise<TurnSteerResponse>;
   interruptTurn: (params: TurnInterruptParams) => Promise<TurnInterruptResponse>;
@@ -226,6 +267,10 @@ export interface CodexDesktopApi {
   listLocalEnvironments: () => Promise<Array<LocalEnvironmentFile>>;
   readLocalEnvironment: (params: LocalEnvironmentReadParams) => Promise<string>;
   writeLocalEnvironment: (params: LocalEnvironmentWriteParams) => Promise<void>;
+  readActiveLocalEnvironment: () => Promise<string>;
+  applyActiveLocalEnvironment: (params: LocalEnvironmentActiveWriteParams) => Promise<string>;
+  listModelsByokSupportedProviders: () => Promise<ModelByokProviderContract[]>;
+  verifyModelsByokProvider: (params: ModelByokProviderVerifyParams) => Promise<ModelByokProviderVerifyResult>;
   readWorktreeKeepCount: () => Promise<number | null>;
   writeWorktreeKeepCount: (params: WorktreeKeepCountWriteParams) => Promise<number | null>;
   readWorkspacePaths: () => Promise<WorkspacePaths>;

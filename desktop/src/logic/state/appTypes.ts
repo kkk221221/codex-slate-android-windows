@@ -21,6 +21,8 @@ import type { SandboxPolicy } from "../../../protocol/v2/SandboxPolicy";
 import type { CollaborationMode } from "../../../protocol/CollaborationMode";
 import type { ReasoningEffort } from "../../../protocol/ReasoningEffort";
 import type { McpServerStatus } from "../../../protocol/v2/McpServerStatus";
+import type { SkillsListEntry } from "../../../protocol/v2/SkillsListEntry";
+import type { RateLimitSnapshot } from "../../../protocol/v2/RateLimitSnapshot";
 
 export type PageId = "session" | "settings";
 export type ConnectionState = "idle" | "initializing" | "ready" | "error";
@@ -252,14 +254,64 @@ export interface LocalEnvironmentStateFile {
   isDefault: boolean;
 }
 
+export type ModelByokWireApi = "responses" | "anthropic_messages";
+
+export interface ModelByokProviderContractState {
+  vendor: string;
+  displayName: string;
+  defaultModelSlug: string;
+  wireApi: ModelByokWireApi;
+  apiKeyEnvKeys: string[];
+  baseUrlEnvKeys: string[];
+  versionEnvKeys: string[];
+  requiresApiKey: boolean;
+  requiresBaseUrl: boolean;
+}
+
+export interface ModelByokProviderVerifyState {
+  verifying: boolean;
+  ok: boolean | null;
+  status: number | null;
+  message: string | null;
+  modelSlug: string | null;
+  lastCheckedAt: number | null;
+}
+
 export interface ModelByokSettingsState {
   loading: boolean;
   saving: boolean;
+  switchingActive: boolean;
   error: string | null;
   files: LocalEnvironmentStateFile[];
   selectedFileName: string;
+  activeFileName: string;
   contentDraft: string;
+  supportedProviders: ModelByokProviderContractState[];
+  providerVerify: Record<string, ModelByokProviderVerifyState>;
   lastAppliedAt: number | null;
+}
+
+export interface SkillsScanTarget {
+  cwd: string;
+  extraUserRoots: string[];
+}
+
+export interface SkillsSettingsState {
+  loading: boolean;
+  reloading: boolean;
+  error: string | null;
+  writingByPath: Record<string, boolean>;
+  data: SkillsListEntry[];
+  scanTargets: SkillsScanTarget[];
+  lastLoadedAt: number | null;
+}
+
+export interface AccountRateLimitsState {
+  loading: boolean;
+  error: string | null;
+  rateLimits: RateLimitSnapshot | null;
+  rateLimitsByLimitId: Record<string, RateLimitSnapshot>;
+  lastLoadedAt: number | null;
 }
 
 export interface SettingsState {
@@ -273,6 +325,8 @@ export interface SettingsState {
   requirements: ConfigRequirements | null;
   developerInstructionsDraft: string;
   mcp: McpSettingsState;
+  skills: SkillsSettingsState;
+  accountRateLimits: AccountRateLimitsState;
   modelsByok: ModelByokSettingsState;
 }
 
@@ -397,19 +451,54 @@ export type AppAction =
       error: string | null;
       timestamp: number;
     }
+  | { type: "settings/skills/scanTargets"; scanTargets: SkillsScanTarget[] }
+  | { type: "settings/skills/load/start"; forceReload: boolean }
+  | { type: "settings/skills/load/success"; data: SkillsListEntry[] }
+  | { type: "settings/skills/load/error"; error: string }
+  | { type: "settings/skills/toggle/start"; path: string }
+  | { type: "settings/skills/toggle/success"; path: string; effectiveEnabled: boolean }
+  | { type: "settings/skills/toggle/error"; path: string; error: string }
+  | { type: "settings/account/rateLimits/load/start" }
+  | {
+      type: "settings/account/rateLimits/load/success";
+      rateLimits: RateLimitSnapshot;
+      rateLimitsByLimitId: Record<string, RateLimitSnapshot>;
+    }
+  | { type: "settings/account/rateLimits/load/error"; error: string }
+  | { type: "settings/account/rateLimits/updated"; rateLimits: RateLimitSnapshot }
   | { type: "settings/modelsByok/load/start" }
   | {
       type: "settings/modelsByok/load/success";
       files: LocalEnvironmentStateFile[];
       selectedFileName: string;
+      activeFileName: string;
       contentDraft: string;
+      supportedProviders: ModelByokProviderContractState[];
     }
   | { type: "settings/modelsByok/load/error"; error: string }
   | { type: "settings/modelsByok/selectFile"; fileName: string }
   | { type: "settings/modelsByok/draft"; contentDraft: string }
   | { type: "settings/modelsByok/save/start" }
   | { type: "settings/modelsByok/save/success"; fileName: string; contentDraft: string }
-  | { type: "settings/modelsByok/save/error"; error: string };
+  | { type: "settings/modelsByok/save/error"; error: string }
+  | { type: "settings/modelsByok/active/apply/start"; fileName: string }
+  | { type: "settings/modelsByok/active/apply/success"; fileName: string }
+  | { type: "settings/modelsByok/active/apply/error"; error: string }
+  | { type: "settings/modelsByok/providerVerify/start"; vendor: string }
+  | {
+      type: "settings/modelsByok/providerVerify/success";
+      vendor: string;
+      modelSlug: string;
+      status: number | null;
+      message: string;
+    }
+  | {
+      type: "settings/modelsByok/providerVerify/error";
+      vendor: string;
+      modelSlug: string | null;
+      status: number | null;
+      error: string;
+    };
 
 export const INITIAL_APP_STATE: AppState = {
   page: "session",
@@ -485,13 +574,33 @@ export const INITIAL_APP_STATE: AppState = {
       oauthLatestByServer: {},
       lastLoadedAt: null,
     },
+    skills: {
+      loading: false,
+      reloading: false,
+      error: null,
+      writingByPath: {},
+      data: [],
+      scanTargets: [],
+      lastLoadedAt: null,
+    },
+    accountRateLimits: {
+      loading: false,
+      error: null,
+      rateLimits: null,
+      rateLimitsByLimitId: {},
+      lastLoadedAt: null,
+    },
     modelsByok: {
       loading: false,
       saving: false,
+      switchingActive: false,
       error: null,
       files: [],
       selectedFileName: "default.toml",
+      activeFileName: "default.toml",
       contentDraft: "",
+      supportedProviders: [],
+      providerVerify: {},
       lastAppliedAt: null,
     },
   },

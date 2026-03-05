@@ -1,6 +1,12 @@
 ﻿import { useCallback } from "react";
 import { parseErrorMessage } from "../eventFlow";
-import type { AppAction, AppState, LocalEnvironmentStateFile } from "../appTypes";
+import type {
+  AppAction,
+  AppState,
+  LocalEnvironmentStateFile,
+  ModelByokProviderContractState,
+  SkillsScanTarget,
+} from "../appTypes";
 
 export interface UseSettingsControllerParams {
   state: AppState;
@@ -17,6 +23,15 @@ export interface McpExecutableServerConfigInput {
   enabled?: boolean;
 }
 
+export interface SkillsLoadOptions {
+  forceReload?: boolean;
+}
+
+export interface SkillsScanTargetInput {
+  cwd: string;
+  extraUserRoots?: string[];
+}
+
 export interface SettingsControllerApi {
   loadSettingsConfig: () => Promise<void>;
   saveDeveloperInstructions: () => Promise<void>;
@@ -25,10 +40,16 @@ export interface SettingsControllerApi {
   setMcpServerEnabled: (name: string, enabled: boolean) => Promise<void>;
   loginMcpServerOauth: (name: string) => Promise<void>;
   addMcpLocalExecutableServer: (input: McpExecutableServerConfigInput) => Promise<void>;
+  setSkillsScanTargets: (scanTargets: SkillsScanTargetInput[]) => void;
+  loadSkills: (options?: SkillsLoadOptions) => Promise<void>;
+  setSkillEnabled: (path: string, enabled: boolean) => Promise<void>;
+  loadAccountRateLimits: () => Promise<void>;
   loadModelsByok: (fileName?: string) => Promise<void>;
   selectModelsByokFile: (fileName: string) => Promise<void>;
   setModelsByokDraft: (contentDraft: string) => void;
   saveModelsByok: () => Promise<void>;
+  applyModelsByokActiveFile: (fileName: string) => Promise<void>;
+  verifyModelsByokProvider: (vendor: string, modelSlug?: string | null) => Promise<void>;
 }
 
 function trimToNull(value: string | null | undefined): string | null {
@@ -63,6 +84,48 @@ function resolvePreferredFileName(
     return defaultFile.fileName;
   }
   return files[0]?.fileName ?? "default.toml";
+}
+
+function normalizeByokProviders(
+  providers: Array<{
+    vendor: string;
+    displayName: string;
+    defaultModelSlug: string;
+    wireApi: "responses" | "anthropic_messages";
+    apiKeyEnvKeys: string[];
+    baseUrlEnvKeys: string[];
+    versionEnvKeys: string[];
+    requiresApiKey: boolean;
+    requiresBaseUrl: boolean;
+  }>,
+): ModelByokProviderContractState[] {
+  return [...providers].sort((left, right) => left.defaultModelSlug.localeCompare(right.defaultModelSlug));
+}
+
+function normalizeSkillsScanTargets(scanTargets: SkillsScanTargetInput[]): SkillsScanTarget[] {
+  const normalized: SkillsScanTarget[] = [];
+  for (const target of scanTargets) {
+    const cwd = target.cwd.trim();
+    if (!cwd) {
+      continue;
+    }
+    const uniqueRoots = new Set<string>();
+    const extraUserRoots: string[] = [];
+    for (const root of target.extraUserRoots ?? []) {
+      const normalizedRoot = root.trim();
+      if (!normalizedRoot || uniqueRoots.has(normalizedRoot)) {
+        continue;
+      }
+      uniqueRoots.add(normalizedRoot);
+      extraUserRoots.push(normalizedRoot);
+    }
+    normalized.push({ cwd, extraUserRoots });
+  }
+  return normalized;
+}
+
+function isAbsolutePath(path: string): boolean {
+  return /^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(path);
 }
 
 export function useSettingsController({
@@ -256,13 +319,120 @@ export function useSettingsController({
     await reloadMcpServers();
   }, [ready, reloadMcpServers]);
 
+  const setSkillsScanTargets = useCallback((scanTargets: SkillsScanTargetInput[]) => {
+    dispatch({
+      type: "settings/skills/scanTargets",
+      scanTargets: normalizeSkillsScanTargets(scanTargets),
+    });
+  }, [dispatch]);
+
+  const loadSkills = useCallback(async (options?: SkillsLoadOptions) => {
+    if (!ready) {
+      return;
+    }
+    const forceReload = options?.forceReload ?? false;
+    dispatch({
+      type: "settings/skills/load/start",
+      forceReload,
+    });
+    try {
+      let scanTargets = state.settings.skills.scanTargets;
+      if (scanTargets.length === 0) {
+        const workspace = await window.codex.readWorkspacePaths();
+        scanTargets = [{ cwd: workspace.cwd, extraUserRoots: [] }];
+        dispatch({
+          type: "settings/skills/scanTargets",
+          scanTargets,
+        });
+      }
+
+      const cwds = scanTargets.map((target) => target.cwd);
+      const perCwdExtraUserRoots = scanTargets
+        .filter((target) => target.extraUserRoots.length > 0)
+        .map((target) => {
+          for (const root of target.extraUserRoots) {
+            if (!isAbsolutePath(root)) {
+              throw new Error(`Skills extra root must be absolute: ${root}`);
+            }
+          }
+          return {
+            cwd: target.cwd,
+            extraUserRoots: target.extraUserRoots,
+          };
+        });
+
+      const response = await window.codex.listSkills({
+        ...(cwds.length > 0 ? { cwds } : {}),
+        forceReload,
+        ...(perCwdExtraUserRoots.length > 0 ? { perCwdExtraUserRoots } : {}),
+      });
+      dispatch({
+        type: "settings/skills/load/success",
+        data: response.data,
+      });
+    } catch (error) {
+      dispatch({
+        type: "settings/skills/load/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready, state.settings.skills.scanTargets]);
+
+  const setSkillEnabled = useCallback(async (path: string, enabled: boolean) => {
+    if (!ready) {
+      return;
+    }
+    dispatch({ type: "settings/skills/toggle/start", path });
+    try {
+      const response = await window.codex.writeSkillsConfig({
+        path,
+        enabled,
+      });
+      dispatch({
+        type: "settings/skills/toggle/success",
+        path,
+        effectiveEnabled: response.effectiveEnabled,
+      });
+    } catch (error) {
+      dispatch({
+        type: "settings/skills/toggle/error",
+        path,
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
+  const loadAccountRateLimits = useCallback(async () => {
+    if (!ready) {
+      return;
+    }
+    dispatch({ type: "settings/account/rateLimits/load/start" });
+    try {
+      const response = await window.codex.readAccountRateLimits();
+      dispatch({
+        type: "settings/account/rateLimits/load/success",
+        rateLimits: response.rateLimits,
+        rateLimitsByLimitId: response.rateLimitsByLimitId ?? {},
+      });
+    } catch (error) {
+      dispatch({
+        type: "settings/account/rateLimits/load/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
   const loadModelsByok = useCallback(async (fileName?: string) => {
     if (!ready) {
       return;
     }
     dispatch({ type: "settings/modelsByok/load/start" });
     try {
-      const filesResponse = await window.codex.listLocalEnvironments();
+      const [filesResponse, activeFileName, providers] = await Promise.all([
+        window.codex.listLocalEnvironments(),
+        window.codex.readActiveLocalEnvironment(),
+        window.codex.listModelsByokSupportedProviders(),
+      ]);
       const files = normalizeFileList(filesResponse);
       const selectedFileName = resolvePreferredFileName(
         files,
@@ -273,7 +443,9 @@ export function useSettingsController({
         type: "settings/modelsByok/load/success",
         files,
         selectedFileName,
+        activeFileName,
         contentDraft,
+        supportedProviders: normalizeByokProviders(providers),
       });
     } catch (error) {
       dispatch({
@@ -321,6 +493,58 @@ export function useSettingsController({
     }
   }, [dispatch, loadModelsByok, ready, state.settings.modelsByok.contentDraft, state.settings.modelsByok.selectedFileName]);
 
+  const applyModelsByokActiveFile = useCallback(async (fileName: string) => {
+    if (!ready) {
+      return;
+    }
+    dispatch({ type: "settings/modelsByok/active/apply/start", fileName });
+    try {
+      const appliedFile = await window.codex.applyActiveLocalEnvironment({ fileName });
+      dispatch({ type: "settings/modelsByok/active/apply/success", fileName: appliedFile });
+      await loadModelsByok(appliedFile);
+    } catch (error) {
+      dispatch({
+        type: "settings/modelsByok/active/apply/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, loadModelsByok, ready]);
+
+  const verifyModelsByokProvider = useCallback(async (vendor: string, modelSlug?: string | null) => {
+    if (!ready) {
+      return;
+    }
+    dispatch({ type: "settings/modelsByok/providerVerify/start", vendor });
+    try {
+      const result = await window.codex.verifyModelsByokProvider({ vendor, modelSlug });
+      if (result.ok) {
+        dispatch({
+          type: "settings/modelsByok/providerVerify/success",
+          vendor,
+          modelSlug: result.modelSlug,
+          status: result.status,
+          message: result.message,
+        });
+        return;
+      }
+      dispatch({
+        type: "settings/modelsByok/providerVerify/error",
+        vendor,
+        modelSlug: result.modelSlug,
+        status: result.status,
+        error: result.message,
+      });
+    } catch (error) {
+      dispatch({
+        type: "settings/modelsByok/providerVerify/error",
+        vendor,
+        modelSlug: modelSlug ?? null,
+        status: null,
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
   return {
     loadSettingsConfig,
     saveDeveloperInstructions,
@@ -329,9 +553,15 @@ export function useSettingsController({
     setMcpServerEnabled,
     loginMcpServerOauth,
     addMcpLocalExecutableServer,
+    setSkillsScanTargets,
+    loadSkills,
+    setSkillEnabled,
+    loadAccountRateLimits,
     loadModelsByok,
     selectModelsByokFile,
     setModelsByokDraft,
     saveModelsByok,
+    applyModelsByokActiveFile,
+    verifyModelsByokProvider,
   };
 }

@@ -130,6 +130,9 @@ const api: CodexDesktopApi = {
   forkThread: (params) => ipcRenderer.invoke("appserver:request", "thread/fork", params),
   archiveThread: (params) => ipcRenderer.invoke("appserver:request", "thread/archive", params),
   unarchiveThread: (params) => ipcRenderer.invoke("appserver:request", "thread/unarchive", params),
+  setThreadName: (params) => ipcRenderer.invoke("appserver:request", "thread/name/set", params),
+  startThreadCompaction: (params) =>
+    ipcRenderer.invoke("appserver:request", "thread/compact/start", params),
   rollbackThread: (params) => ipcRenderer.invoke("appserver:request", "thread/rollback", params),
   steerTurn: (params) => ipcRenderer.invoke("appserver:request", "turn/steer", params),
   interruptTurn: (params) => ipcRenderer.invoke("appserver:request", "turn/interrupt", params),
@@ -142,7 +145,8 @@ const api: CodexDesktopApi = {
   reloadMcpServerConfig: () =>
     ipcRenderer.invoke("appserver:request", "config/mcpServer/reload", undefined),
   readAccount: (params) => ipcRenderer.invoke("appserver:request", "account/read", params),
-  readAccountRateLimits: () => ipcRenderer.invoke("appserver:account:rateLimits:read"),
+  readAccountRateLimits: () =>
+    ipcRenderer.invoke("appserver:request", "account/rateLimits/read", undefined),
   listApps: (params) => ipcRenderer.invoke("appserver:request", "app/list", params),
   execCommand: (params) => ipcRenderer.invoke("appserver:request", "command/exec", params),
   listSkills: (params) => ipcRenderer.invoke("appserver:request", "skills/list", params),
@@ -155,6 +159,10 @@ const api: CodexDesktopApi = {
   listLocalEnvironments: () => ipcRenderer.invoke("settings:localEnvironments:list"),
   readLocalEnvironment: (params) => ipcRenderer.invoke("settings:localEnvironments:read", params),
   writeLocalEnvironment: (params) => ipcRenderer.invoke("settings:localEnvironments:write", params),
+  readActiveLocalEnvironment: () => ipcRenderer.invoke("settings:localEnvironments:active:read"),
+  applyActiveLocalEnvironment: (params) => ipcRenderer.invoke("settings:localEnvironments:apply", params),
+  listModelsByokSupportedProviders: () => ipcRenderer.invoke("settings:modelsByok:supportedProviders"),
+  verifyModelsByokProvider: (params) => ipcRenderer.invoke("settings:modelsByok:verify", params),
   readWorktreeKeepCount: () => ipcRenderer.invoke("settings:worktreeKeepCount:read"),
   writeWorktreeKeepCount: (params) => ipcRenderer.invoke("settings:worktreeKeepCount:write", params),
   readWorkspacePaths: () => ipcRenderer.invoke("settings:paths:read"),

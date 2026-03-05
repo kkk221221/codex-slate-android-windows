@@ -9,6 +9,8 @@ const APPSERVER_REQUEST_METHOD_ALLOWLIST = [
   "thread/fork",
   "thread/archive",
   "thread/unarchive",
+  "thread/name/set",
+  "thread/compact/start",
   "thread/rollback",
   "turn/start",
   "turn/steer",
@@ -30,6 +32,7 @@ const APPSERVER_REQUEST_METHOD_ALLOWLIST = [
   "feedback/upload",
   "windowsSandbox/setupStart",
   "account/read",
+  "account/rateLimits/read",
   "app/list",
   "command/exec",
   "skills/list",
@@ -40,6 +43,7 @@ const APPSERVER_REQUEST_METHOD_ALLOWLIST = [
 const APP_SERVER_METHOD_SET = new Set<AppServerMethod>(APPSERVER_REQUEST_METHOD_ALLOWLIST);
 const APPSERVER_METHODS_WITHOUT_PARAMS = new Set<AppServerMethod>([
   "account/logout",
+  "account/rateLimits/read",
   "configRequirements/read",
   "config/mcpServer/reload",
 ]);

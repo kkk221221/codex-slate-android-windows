@@ -1098,6 +1098,168 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           },
         },
       };
+    case "settings/skills/scanTargets":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          skills: {
+            ...state.settings.skills,
+            scanTargets: action.scanTargets,
+            error: null,
+          },
+        },
+      };
+    case "settings/skills/load/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          skills: {
+            ...state.settings.skills,
+            loading: true,
+            reloading: action.forceReload,
+            error: null,
+          },
+        },
+      };
+    case "settings/skills/load/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          skills: {
+            ...state.settings.skills,
+            loading: false,
+            reloading: false,
+            error: null,
+            data: action.data,
+            lastLoadedAt: Date.now(),
+          },
+        },
+      };
+    case "settings/skills/load/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          skills: {
+            ...state.settings.skills,
+            loading: false,
+            reloading: false,
+            error: action.error,
+          },
+        },
+      };
+    case "settings/skills/toggle/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          skills: {
+            ...state.settings.skills,
+            writingByPath: {
+              ...state.settings.skills.writingByPath,
+              [action.path]: true,
+            },
+            error: null,
+          },
+        },
+      };
+    case "settings/skills/toggle/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          skills: {
+            ...state.settings.skills,
+            writingByPath: {
+              ...state.settings.skills.writingByPath,
+              [action.path]: false,
+            },
+            data: state.settings.skills.data.map((entry) => ({
+              ...entry,
+              skills: entry.skills.map((skill) =>
+                skill.path === action.path
+                  ? { ...skill, enabled: action.effectiveEnabled }
+                  : skill,
+              ),
+            })),
+          },
+        },
+      };
+    case "settings/skills/toggle/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          skills: {
+            ...state.settings.skills,
+            writingByPath: {
+              ...state.settings.skills.writingByPath,
+              [action.path]: false,
+            },
+            error: action.error,
+          },
+        },
+      };
+    case "settings/account/rateLimits/load/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          accountRateLimits: {
+            ...state.settings.accountRateLimits,
+            loading: true,
+            error: null,
+          },
+        },
+      };
+    case "settings/account/rateLimits/load/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          accountRateLimits: {
+            ...state.settings.accountRateLimits,
+            loading: false,
+            error: null,
+            rateLimits: action.rateLimits,
+            rateLimitsByLimitId: action.rateLimitsByLimitId,
+            lastLoadedAt: Date.now(),
+          },
+        },
+      };
+    case "settings/account/rateLimits/load/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          accountRateLimits: {
+            ...state.settings.accountRateLimits,
+            loading: false,
+            error: action.error,
+          },
+        },
+      };
+    case "settings/account/rateLimits/updated":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          accountRateLimits: {
+            ...state.settings.accountRateLimits,
+            rateLimits: action.rateLimits,
+            rateLimitsByLimitId: action.rateLimits.limitId
+              ? {
+                  ...state.settings.accountRateLimits.rateLimitsByLimitId,
+                  [action.rateLimits.limitId]: action.rateLimits,
+                }
+              : state.settings.accountRateLimits.rateLimitsByLimitId,
+            lastLoadedAt: Date.now(),
+          },
+        },
+      };
     case "settings/modelsByok/load/start":
       return {
         ...state,
@@ -1121,7 +1283,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             error: null,
             files: action.files,
             selectedFileName: action.selectedFileName,
+            activeFileName: action.activeFileName,
             contentDraft: action.contentDraft,
+            supportedProviders: action.supportedProviders,
           },
         },
       };
@@ -1181,6 +1345,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             saving: false,
             selectedFileName: action.fileName,
             contentDraft: action.contentDraft,
+            activeFileName:
+              state.settings.modelsByok.activeFileName === action.fileName
+                ? action.fileName
+                : state.settings.modelsByok.activeFileName,
             lastAppliedAt: Date.now(),
           },
         },
@@ -1194,6 +1362,109 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             ...state.settings.modelsByok,
             saving: false,
             error: action.error,
+          },
+        },
+      };
+    case "settings/modelsByok/active/apply/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            switchingActive: true,
+            error: null,
+            activeFileName: action.fileName,
+          },
+        },
+      };
+    case "settings/modelsByok/active/apply/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            switchingActive: false,
+            activeFileName: action.fileName,
+            lastAppliedAt: Date.now(),
+          },
+        },
+      };
+    case "settings/modelsByok/active/apply/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            switchingActive: false,
+            error: action.error,
+          },
+        },
+      };
+    case "settings/modelsByok/providerVerify/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            providerVerify: {
+              ...state.settings.modelsByok.providerVerify,
+              [action.vendor]: {
+                ...(state.settings.modelsByok.providerVerify[action.vendor] ?? {
+                  ok: null,
+                  status: null,
+                  message: null,
+                  modelSlug: null,
+                  lastCheckedAt: null,
+                }),
+                verifying: true,
+              },
+            },
+          },
+        },
+      };
+    case "settings/modelsByok/providerVerify/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            providerVerify: {
+              ...state.settings.modelsByok.providerVerify,
+              [action.vendor]: {
+                verifying: false,
+                ok: true,
+                status: action.status,
+                message: action.message,
+                modelSlug: action.modelSlug,
+                lastCheckedAt: Date.now(),
+              },
+            },
+          },
+        },
+      };
+    case "settings/modelsByok/providerVerify/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          modelsByok: {
+            ...state.settings.modelsByok,
+            providerVerify: {
+              ...state.settings.modelsByok.providerVerify,
+              [action.vendor]: {
+                verifying: false,
+                ok: false,
+                status: action.status,
+                message: action.error,
+                modelSlug: action.modelSlug,
+                lastCheckedAt: Date.now(),
+              },
+            },
           },
         },
       };

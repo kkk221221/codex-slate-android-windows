@@ -14,6 +14,8 @@ export interface UseThreadLifecycleParams {
 export interface ThreadLifecycleApi {
   loadThreads: (options?: { includeArchived?: boolean }) => Promise<void>;
   startNewThreadNow: () => Promise<void>;
+  renameSelectedThread: (name: string) => Promise<void>;
+  compactSelectedThread: () => Promise<void>;
   hydrateThread: (threadId?: string | null) => Promise<void>;
   resumeSelectedThread: () => Promise<void>;
   forkSelectedThread: () => Promise<void>;
@@ -139,6 +141,58 @@ export function useThreadLifecycle({
       });
     }
   }, [dispatch, ready]);
+
+  const renameSelectedThread = useCallback(async (name: string) => {
+    const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
+    if (!ready || !selectedThreadId) {
+      return;
+    }
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      dispatch({
+        type: "session/error",
+        threadId: selectedThreadId,
+        error: "Thread name cannot be empty.",
+      });
+      return;
+    }
+    try {
+      await window.codex.setThreadName({
+        threadId: selectedThreadId,
+        name: trimmedName,
+      });
+      // Optimistically reflect rename; server notification keeps this authoritative.
+      dispatch({
+        type: "session/thread/name",
+        threadId: selectedThreadId,
+        name: trimmedName,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        threadId: selectedThreadId,
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready, state.session.selectedThreadId, state.session.threadId]);
+
+  const compactSelectedThread = useCallback(async () => {
+    const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
+    if (!ready || !selectedThreadId) {
+      return;
+    }
+    try {
+      await window.codex.startThreadCompaction({
+        threadId: selectedThreadId,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        threadId: selectedThreadId,
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready, state.session.selectedThreadId, state.session.threadId]);
 
   const hydrateThread = useCallback(
     async (threadId = state.session.selectedThreadId ?? state.session.threadId) => {
@@ -317,6 +371,8 @@ export function useThreadLifecycle({
   return {
     loadThreads,
     startNewThreadNow,
+    renameSelectedThread,
+    compactSelectedThread,
     hydrateThread,
     resumeSelectedThread,
     forkSelectedThread,

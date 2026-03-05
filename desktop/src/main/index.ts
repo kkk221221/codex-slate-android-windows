@@ -13,9 +13,13 @@ import {
   type AppServerNotification,
   type InitializeClientInfo,
   type InitializeOptions,
+  type LocalEnvironmentActiveWriteParams,
   type LocalEnvironmentFile,
   type LocalEnvironmentReadParams,
   type LocalEnvironmentWriteParams,
+  type ModelByokProviderContract,
+  type ModelByokProviderVerifyParams,
+  type ModelByokProviderVerifyResult,
   type RequestParams,
   type RequestResult,
   type ServerRequestError,
@@ -27,8 +31,8 @@ import {
   parseAppServerRequestInvokePayload,
   secureHandle,
 } from "./ipcSecurity";
-import { startModelGateway, stopModelGateway } from "./modelGateway";
-import type { ModelGatewayServer } from "./modelGateway/types";
+import { buildGatewayModels, DEFAULT_MODEL_CATALOG, startModelGateway, stopModelGateway } from "./modelGateway";
+import type { GatewayModel, ModelGatewayServer } from "./modelGateway/types";
 import {
   parseServerRequestResponseContext,
   PendingServerRequestRegistry,
@@ -59,6 +63,7 @@ const REMOTE_SSH_FILENAME = "remote-ssh-v0.toml";
 const GLOBAL_STATE_FILENAME = ".codex-global-state.json";
 const WORKTREE_KEEP_COUNT_KEY = "worktree-keep-count";
 const THREAD_WORKTREE_OWNERS_KEY = "thread-worktree-owners";
+const ACTIVE_LOCAL_ENVIRONMENT_FILE_KEY = "local-environment-active-file";
 const LOCAL_ENVIRONMENTS_DIR = [".codex", "environments"] as const;
 const DEFAULT_LOCAL_ENVIRONMENT_FILENAME = "default.toml";
 const LOCAL_ENVIRONMENT_FILENAME_PATTERN = /^[A-Za-z0-9._-]+\.toml$/;
@@ -80,6 +85,7 @@ const ALLOWED_BYOK_ENV_KEY_PATTERNS = [
   /^ANTHROPIC_[A-Z0-9_]+$/,
   /^CODEX_VENDOR_[A-Z0-9_]+$/,
 ];
+const ANTHROPIC_COMPATIBLE_VENDORS = new Set(["anthropic", "deepseek", "glm"]);
 
 let appServerStderrStream: WriteStream | null = null;
 let modelGateway: ModelGatewayServer | null = null;
@@ -195,6 +201,30 @@ function parseLocalEnvironmentWriteParams(params: unknown): LocalEnvironmentWrit
   };
 }
 
+function parseLocalEnvironmentActiveWriteParams(params: unknown): LocalEnvironmentActiveWriteParams {
+  const parsed = parseLocalEnvironmentReadParams(params);
+  return { fileName: parsed.fileName };
+}
+
+function parseModelByokProviderVerifyParams(params: unknown): ModelByokProviderVerifyParams {
+  if (!params || typeof params !== "object") {
+    throw new Error("Models BYOK verify params must be an object");
+  }
+  const vendor = validateTextPayload((params as { vendor?: unknown }).vendor, "models byok provider vendor").trim();
+  if (!vendor) {
+    throw new Error("models byok provider vendor must be a non-empty string");
+  }
+  const modelSlugValue = (params as { modelSlug?: unknown }).modelSlug;
+  if (typeof modelSlugValue === "undefined" || modelSlugValue === null) {
+    return { vendor };
+  }
+  const modelSlug = validateTextPayload(modelSlugValue, "models byok provider modelSlug").trim();
+  if (!modelSlug) {
+    return { vendor };
+  }
+  return { vendor, modelSlug };
+}
+
 function parseWorktreeKeepCountWriteParams(params: unknown): WorktreeKeepCountWriteParams {
   if (!params || typeof params !== "object") {
     throw new Error("Worktree keep count write params must be an object");
@@ -211,6 +241,14 @@ function parseWorktreeKeepCount(value: unknown): number | null {
     return value;
   }
   return null;
+}
+
+function normalizeVendorEnvToken(vendor: string): string {
+  return vendor
+    .trim()
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toUpperCase();
 }
 
 function isAllowedByokEnvKey(key: string): boolean {
@@ -328,11 +366,177 @@ function reloadModelGatewayFromEnv() {
   modelGateway?.reloadFromEnv();
 }
 
+function parseActiveLocalEnvironmentFileName(value: unknown): string {
+  if (typeof value !== "string") {
+    return DEFAULT_LOCAL_ENVIRONMENT_FILENAME;
+  }
+  const trimmed = value.trim();
+  if (!LOCAL_ENVIRONMENT_FILENAME_PATTERN.test(trimmed)) {
+    return DEFAULT_LOCAL_ENVIRONMENT_FILENAME;
+  }
+  return trimmed;
+}
+
+async function readActiveLocalEnvironmentFileName(): Promise<string> {
+  const state = await readGlobalState();
+  return parseActiveLocalEnvironmentFileName(state[ACTIVE_LOCAL_ENVIRONMENT_FILE_KEY]);
+}
+
+async function writeActiveLocalEnvironmentFileName(fileName: string): Promise<void> {
+  const state = await readGlobalState();
+  state[ACTIVE_LOCAL_ENVIRONMENT_FILE_KEY] = fileName;
+  await writeGlobalState(state);
+}
+
 async function hydrateByokEnvOnStartup() {
-  const defaultFilePath = resolveLocalEnvironmentFilePath(DEFAULT_LOCAL_ENVIRONMENT_FILENAME);
-  const content = await readTextFileEnsuringExists(defaultFilePath, "");
+  const activeFileName = await readActiveLocalEnvironmentFileName();
+  const filePath = resolveLocalEnvironmentFilePath(activeFileName);
+  const content = await readTextFileEnsuringExists(filePath, "");
   const parsed = parseByokEnvFromLocalEnvironment(content);
   applyManagedByokEnv(parsed);
+}
+
+function buildModelsByokSupportedProviders(sourceModels?: readonly GatewayModel[]): ModelByokProviderContract[] {
+  const models = sourceModels ? [...sourceModels] : buildGatewayModels(DEFAULT_MODEL_CATALOG);
+  const byVendor = new Map<string, ModelByokProviderContract>();
+
+  for (const model of models) {
+    if (byVendor.has(model.vendor)) {
+      continue;
+    }
+    const token = normalizeVendorEnvToken(model.vendor);
+    const isAnthropicCompatible = ANTHROPIC_COMPATIBLE_VENDORS.has(model.vendor);
+    const isOpenAiBuiltin = model.vendor === "openai";
+
+    const baseContract: ModelByokProviderContract = {
+      vendor: model.vendor,
+      displayName: model.info.display_name,
+      defaultModelSlug: model.slug,
+      wireApi: isAnthropicCompatible ? "anthropic_messages" : "responses",
+      apiKeyEnvKeys: [],
+      baseUrlEnvKeys: [],
+      versionEnvKeys: [],
+      requiresApiKey: true,
+      requiresBaseUrl: true,
+    };
+
+    if (isOpenAiBuiltin) {
+      byVendor.set(model.vendor, {
+        ...baseContract,
+        wireApi: "responses",
+        apiKeyEnvKeys: ["OPENAI_API_KEY"],
+        baseUrlEnvKeys: ["OPENAI_BASE_URL", "CODEX_OPENAI_BASE_URL"],
+        requiresBaseUrl: false,
+      });
+      continue;
+    }
+
+    if (model.vendor === "anthropic") {
+      byVendor.set(model.vendor, {
+        ...baseContract,
+        wireApi: "anthropic_messages",
+        apiKeyEnvKeys: ["ANTHROPIC_API_KEY"],
+        baseUrlEnvKeys: ["ANTHROPIC_BASE_URL", "CODEX_ANTHROPIC_BASE_URL"],
+        versionEnvKeys: ["ANTHROPIC_VERSION"],
+        requiresBaseUrl: false,
+      });
+      continue;
+    }
+
+    if (isAnthropicCompatible) {
+      byVendor.set(model.vendor, {
+        ...baseContract,
+        wireApi: "anthropic_messages",
+        apiKeyEnvKeys: [`CODEX_VENDOR_${token}_ANTHROPIC_API_KEY`, `CODEX_VENDOR_${token}_API_KEY`],
+        baseUrlEnvKeys: [`CODEX_VENDOR_${token}_ANTHROPIC_BASE_URL`, `CODEX_VENDOR_${token}_BASE_URL`],
+        versionEnvKeys: [`CODEX_VENDOR_${token}_ANTHROPIC_VERSION`],
+      });
+      continue;
+    }
+
+    byVendor.set(model.vendor, {
+      ...baseContract,
+      wireApi: "responses",
+      apiKeyEnvKeys: [`CODEX_VENDOR_${token}_API_KEY`],
+      baseUrlEnvKeys: [`CODEX_VENDOR_${token}_BASE_URL`],
+    });
+  }
+
+  return [...byVendor.values()].sort((left, right) => left.defaultModelSlug.localeCompare(right.defaultModelSlug));
+}
+
+function resolveProviderModelSlug(
+  providers: readonly ModelByokProviderContract[],
+  verify: ModelByokProviderVerifyParams,
+): string {
+  const found = providers.find((provider) => provider.vendor === verify.vendor);
+  if (!found) {
+    throw new Error(`Unsupported models BYOK provider: ${verify.vendor}`);
+  }
+  if (!verify.modelSlug) {
+    return found.defaultModelSlug;
+  }
+  if (!verify.modelSlug.startsWith(`${verify.vendor}:`)) {
+    throw new Error(`modelSlug must use vendor:model and match vendor=${verify.vendor}`);
+  }
+  return verify.modelSlug;
+}
+
+async function verifyModelByokProviderUpstream(
+  params: ModelByokProviderVerifyParams,
+): Promise<ModelByokProviderVerifyResult> {
+  if (!modelGateway) {
+    return {
+      vendor: params.vendor,
+      modelSlug: params.modelSlug ?? `${params.vendor}:unknown`,
+      ok: false,
+      status: null,
+      message: "Model gateway is not running",
+    };
+  }
+
+  const providers = buildModelsByokSupportedProviders(modelGateway?.models);
+  const modelSlug = resolveProviderModelSlug(providers, params);
+  const body = {
+    model: modelSlug,
+    input: [{ role: "user", content: [{ type: "input_text", text: "ping" }] }],
+    max_output_tokens: 16,
+    parallel_tool_calls: false,
+  };
+
+  try {
+    const response = await fetch(`${modelGateway.url}/v1/responses`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const text = await response.text();
+    const normalizedText = text.trim();
+    if (response.ok) {
+      return {
+        vendor: params.vendor,
+        modelSlug,
+        ok: true,
+        status: response.status,
+        message: "Provider verify succeeded",
+      };
+    }
+    return {
+      vendor: params.vendor,
+      modelSlug,
+      ok: false,
+      status: response.status,
+      message: normalizedText ? normalizedText.slice(0, 500) : `Provider verify failed with status ${response.status}`,
+    };
+  } catch (error) {
+    return {
+      vendor: params.vendor,
+      modelSlug,
+      ok: false,
+      status: null,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 function enqueueLocalEnvironmentWrite<T>(task: () => Promise<T>): Promise<T> {
@@ -2663,7 +2867,7 @@ if (!IS_VITEST) {
     await hydrateByokEnvOnStartup();
   } catch (error) {
     console.warn(
-      `[codex-full] failed to hydrate BYOK env from ${DEFAULT_LOCAL_ENVIRONMENT_FILENAME}: ${
+      `[codex-full] failed to hydrate BYOK env from active environment: ${
         error instanceof Error ? error.message : String(error)
       }`,
     );
@@ -2878,9 +3082,11 @@ if (!IS_VITEST) {
       const environmentsDir = resolveLocalEnvironmentsDir();
       await ensureDirectory(environmentsDir);
       await ensureFile(resolveLocalEnvironmentFilePath(DEFAULT_LOCAL_ENVIRONMENT_FILENAME), "");
+      const activeFileName = await readActiveLocalEnvironmentFileName();
+      await ensureFile(resolveLocalEnvironmentFilePath(activeFileName), "");
 
       const entries = await readdir(environmentsDir, { withFileTypes: true });
-      const fileNames = new Set<string>([DEFAULT_LOCAL_ENVIRONMENT_FILENAME]);
+      const fileNames = new Set<string>([DEFAULT_LOCAL_ENVIRONMENT_FILENAME, activeFileName]);
       for (const entry of entries) {
         if (entry.isFile() && LOCAL_ENVIRONMENT_FILENAME_PATTERN.test(entry.name)) {
           fileNames.add(entry.name);
@@ -2911,6 +3117,8 @@ if (!IS_VITEST) {
       await enqueueLocalEnvironmentWrite(async () => {
         const validated = parseLocalEnvironmentWriteParams(params);
         const path = resolveLocalEnvironmentFilePath(validated.fileName);
+        const activeFileName = await readActiveLocalEnvironmentFileName();
+        const shouldApplyRuntime = validated.fileName === activeFileName;
         const previousContent = await readTextFileEnsuringExists(path, "");
         const previousManagedEnv = snapshotManagedByokEnv();
         let wroteFile = false;
@@ -2919,13 +3127,13 @@ if (!IS_VITEST) {
           await writeTextFileEnsuringParent(path, validated.content);
           wroteFile = true;
 
-          if (validated.fileName === DEFAULT_LOCAL_ENVIRONMENT_FILENAME) {
+          if (shouldApplyRuntime) {
             const parsed = parseByokEnvFromLocalEnvironment(validated.content);
             applyManagedByokEnv(parsed);
             reloadModelGatewayFromEnv();
           }
         } catch (error) {
-          if (validated.fileName === DEFAULT_LOCAL_ENVIRONMENT_FILENAME) {
+          if (shouldApplyRuntime) {
             restoreManagedByokEnv(previousManagedEnv);
             try {
               reloadModelGatewayFromEnv();
@@ -2945,6 +3153,45 @@ if (!IS_VITEST) {
       });
     },
   );
+
+  registerSecureHandle("settings:localEnvironments:active:read", async (): Promise<string> => {
+    const activeFileName = await readActiveLocalEnvironmentFileName();
+    await ensureFile(resolveLocalEnvironmentFilePath(activeFileName), "");
+    return activeFileName;
+  });
+
+  registerSecureHandle("settings:localEnvironments:apply", async (_evt, params: unknown): Promise<string> => {
+    return await enqueueLocalEnvironmentWrite(async () => {
+      const validated = parseLocalEnvironmentActiveWriteParams(params);
+      const filePath = resolveLocalEnvironmentFilePath(validated.fileName);
+      const previousManagedEnv = snapshotManagedByokEnv();
+      const content = await readTextFileEnsuringExists(filePath, "");
+      const parsed = parseByokEnvFromLocalEnvironment(content);
+      try {
+        applyManagedByokEnv(parsed);
+        reloadModelGatewayFromEnv();
+        await writeActiveLocalEnvironmentFileName(validated.fileName);
+      } catch (error) {
+        restoreManagedByokEnv(previousManagedEnv);
+        try {
+          reloadModelGatewayFromEnv();
+        } catch {
+          // ignored: preserving original error from env/apply flow.
+        }
+        throw error;
+      }
+      return validated.fileName;
+    });
+  });
+
+  registerSecureHandle("settings:modelsByok:supportedProviders", async (): Promise<ModelByokProviderContract[]> => {
+    return buildModelsByokSupportedProviders(modelGateway?.models);
+  });
+
+  registerSecureHandle("settings:modelsByok:verify", async (_evt, params: unknown): Promise<ModelByokProviderVerifyResult> => {
+    const validated = parseModelByokProviderVerifyParams(params);
+    return await verifyModelByokProviderUpstream(validated);
+  });
 
   registerSecureHandle("settings:worktreeKeepCount:read", async (): Promise<number | null> => {
     const state = await readGlobalState();

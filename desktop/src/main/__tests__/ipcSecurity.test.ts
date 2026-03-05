@@ -64,6 +64,8 @@ describe("ipcSecurity", () => {
   it("enforces appserver request allowlist and params", () => {
     const methodsRequiringObject = [
       "thread/list",
+      "thread/name/set",
+      "thread/compact/start",
       "account/login/start",
       "account/login/cancel",
       "config/read",
@@ -85,6 +87,7 @@ describe("ipcSecurity", () => {
 
     const methodsWithoutParams = [
       "account/logout",
+      "account/rateLimits/read",
       "configRequirements/read",
       "config/mcpServer/reload",
     ] as const;
@@ -102,9 +105,6 @@ describe("ipcSecurity", () => {
     expect(() =>
       parseAppServerRequestInvokePayload("config/mcpServer/reload", { any: true }),
     ).toThrow(/must be empty/);
-    expect(() =>
-      parseAppServerRequestInvokePayload("account/rateLimits/read", undefined),
-    ).toThrow(/method is not allowed/);
     expect(() =>
       parseAppServerRequestInvokePayload("thread/delete", {}),
     ).toThrow(/method is not allowed/);

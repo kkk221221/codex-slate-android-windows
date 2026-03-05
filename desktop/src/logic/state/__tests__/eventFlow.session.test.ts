@@ -239,6 +239,13 @@ describe("eventFlow session notification mapping", () => {
     );
     expectLogLabel(
       {
+        method: "account/rateLimits/updated",
+        params: { rateLimits: { limitId: null, limitName: null, primary: null, secondary: null, credits: null, planType: null } },
+      } as unknown as AppServerNotification,
+      "Account rate limits updated",
+    );
+    expectLogLabel(
+      {
         method: "loginChatGptComplete",
         params: {},
       } as unknown as AppServerNotification,
@@ -258,6 +265,25 @@ describe("eventFlow session notification mapping", () => {
       } as unknown as AppServerNotification,
       "MCP OAuth login completed",
     );
+  });
+
+  it("maps account/rateLimits/updated into settings rate-limits action", () => {
+    const actions = dispatchActions({
+      method: "account/rateLimits/updated",
+      params: {
+        rateLimits: {
+          limitId: "codex",
+          limitName: "Codex",
+          primary: null,
+          secondary: null,
+          credits: null,
+          planType: null,
+        },
+      },
+    } as unknown as AppServerNotification);
+
+    const mapped = findAction(actions, "settings/account/rateLimits/updated");
+    expect(mapped?.rateLimits.limitId).toBe("codex");
   });
 
   it("maps mcp oauth completion into settings state action", () => {
