@@ -75,17 +75,24 @@ describe("useSessionController ingress pipeline", () => {
     act(() => {
       notificationHandler?.({
         method: "thread/closed",
-        params: {},
+        params: {
+          threadId: "thread-1",
+        },
       } as unknown as AppServerNotification);
     });
 
     const actions = dispatch.mock.calls.map(([action]) => action);
-    expect(actions).toHaveLength(1);
+    expect(actions).toHaveLength(2);
     expect(actions[0].type).toBe("log/add");
     if (actions[0].type !== "log/add") {
       throw new Error("Expected first action to be log/add");
     }
     expect(actions[0].entry.label).toBe("Thread closed");
+    expect(actions[1].type).toBe("session/thread/closed");
+    if (actions[1].type !== "session/thread/closed") {
+      throw new Error("Expected second action to be session/thread/closed");
+    }
+    expect(actions[1].threadId).toBe("thread-1");
   });
 
   it("drops malformed payloads and emits system log", () => {

@@ -212,6 +212,18 @@ describe("eventFlow session notification mapping", () => {
     );
   });
 
+  it("maps thread/closed into session/thread/closed action", () => {
+    const actions = dispatchActions({
+      method: "thread/closed",
+      params: {
+        threadId: "thread-closed-1",
+      },
+    } as unknown as AppServerNotification);
+
+    const mapped = findAction(actions, "session/thread/closed");
+    expect(mapped?.threadId).toBe("thread-closed-1");
+  });
+
   it("maps thread/tokenUsage/updated into explicit log label", () => {
     expectLogLabel(
       {

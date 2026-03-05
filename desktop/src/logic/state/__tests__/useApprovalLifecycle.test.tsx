@@ -217,13 +217,7 @@ describe("useApprovalLifecycle", () => {
     expect(rejectServerRequestMock).not.toHaveBeenCalled();
   });
 
-  it("dispatches supported dynamic tools", async () => {
-    execCommandMock.mockResolvedValueOnce({
-      exitCode: 0,
-      stdout: "ok",
-      stderr: "",
-    });
-
+  it("auto-resolves non-approval dynamic tools", async () => {
     renderLifecycle();
     if (!serverRequestHandler) {
       throw new Error("Server request handler was not registered");
@@ -252,17 +246,6 @@ describe("useApprovalLifecycle", () => {
           arguments: { url: "https://example.com" },
         },
       });
-      serverRequestHandler?.({
-        method: "item/tool/call",
-        id: "req-exec",
-        params: {
-          threadId: "thread-1",
-          turnId: "turn-1",
-          callId: "call-exec",
-          tool: "desktop.execCommand",
-          arguments: { command: "echo hi", cwd: "D:/github/codex", timeoutMs: 2000 },
-        },
-      });
     });
 
     await waitFor(() => {
@@ -282,6 +265,85 @@ describe("useApprovalLifecycle", () => {
         }),
       );
     });
+
+    expect(openExternalMock).toHaveBeenCalledWith("https://example.com");
+    expect(execCommandMock).not.toHaveBeenCalled();
+  });
+
+  it("requires approval before running desktop.execCommand dynamic tool", async () => {
+    execCommandMock.mockResolvedValueOnce({
+      exitCode: 0,
+      stdout: "ok",
+      stderr: "",
+    });
+
+    const state = createInitialState();
+    state.session.approvals = [
+      {
+        kind: "dynamicTool",
+        id: "approval-req-exec",
+        requestId: "req-exec",
+        threadId: "thread-1",
+        turnId: "turn-1",
+        itemId: "call-exec",
+        createdAt: Date.now(),
+        submitting: false,
+        submitted: false,
+        error: null,
+        params: {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          callId: "call-exec",
+          tool: "desktop.execCommand",
+          arguments: { command: "echo hi", cwd: "D:/github/codex", timeoutMs: 2000 },
+        },
+        availableDecisions: ["accept", "decline", "cancel"],
+        selectedDecision: null,
+      },
+    ];
+    const { dispatch, hook } = renderLifecycle(state);
+    if (!serverRequestHandler) {
+      throw new Error("Server request handler was not registered");
+    }
+
+    act(() => {
+      serverRequestHandler?.({
+        method: "item/tool/call",
+        id: "req-exec",
+        params: {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          callId: "call-exec",
+          tool: "desktop.execCommand",
+          arguments: { command: "echo hi", cwd: "D:/github/codex", timeoutMs: 2000 },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        dispatch.mock.calls.some(
+          ([action]) =>
+            action.type === "session/approval/enqueue" && action.approval.kind === "dynamicTool",
+        ),
+      ).toBe(true);
+    });
+    const enqueueAction = dispatch.mock.calls
+      .map(([action]) => action)
+      .find(
+        (action): action is Extract<AppAction, { type: "session/approval/enqueue" }> =>
+          action.type === "session/approval/enqueue" && action.approval.kind === "dynamicTool",
+      );
+    expect(enqueueAction?.approval.availableDecisions).toEqual(["accept", "decline", "cancel"]);
+    expect(resolveServerRequestMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ id: "req-exec" }),
+      expect.anything(),
+    );
+
+    await act(async () => {
+      await hook.result.current.submitApproval("approval-req-exec", "accept");
+    });
+
     await waitFor(() => {
       expect(resolveServerRequestMock).toHaveBeenCalledWith(
         expect.objectContaining({ id: "req-exec", method: "item/tool/call" }),
@@ -292,7 +354,6 @@ describe("useApprovalLifecycle", () => {
       );
     });
 
-    expect(openExternalMock).toHaveBeenCalledWith("https://example.com");
     expect(execCommandMock).toHaveBeenCalledWith(
       expect.objectContaining({
         cwd: "D:/github/codex",
@@ -301,6 +362,47 @@ describe("useApprovalLifecycle", () => {
     );
     const execArgs = execCommandMock.mock.calls[0]?.[0];
     expect(execArgs.command.at(-1)).toBe("echo hi");
+  });
+
+  it("maps non-dynamic decisions to cancel for dynamicTool approvals", async () => {
+    const state = createInitialState();
+    state.session.approvals = [
+      {
+        kind: "dynamicTool",
+        id: "approval-req-exec",
+        requestId: "req-exec",
+        threadId: "thread-1",
+        turnId: "turn-1",
+        itemId: "call-exec",
+        createdAt: Date.now(),
+        submitting: false,
+        submitted: false,
+        error: null,
+        params: {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          callId: "call-exec",
+          tool: "desktop.execCommand",
+          arguments: { command: "echo hi" },
+        },
+        availableDecisions: ["accept", "decline", "cancel"],
+        selectedDecision: null,
+      },
+    ];
+
+    const { hook } = renderLifecycle(state);
+    await act(async () => {
+      await hook.result.current.submitApproval("approval-req-exec", "approved_for_session");
+    });
+
+    expect(execCommandMock).not.toHaveBeenCalled();
+    expect(resolveServerRequestMock).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "req-exec", method: "item/tool/call" }),
+      expect.objectContaining({
+        success: false,
+        contentItems: [expect.objectContaining({ text: expect.stringContaining("cancelled by user") })],
+      }),
+    );
   });
 
   it("submits tool input answers with structured payload", async () => {
@@ -430,6 +532,50 @@ describe("useApprovalLifecycle", () => {
         id: "req-exec",
       }),
       { decision: "approved_for_session" },
+    );
+  });
+
+  it("maps unknown review decision inputs to abort (fail-closed)", async () => {
+    const state = createInitialState();
+    state.session.approvals = [
+      {
+        kind: "applyPatch",
+        id: "approval-apply",
+        requestId: "req-apply",
+        threadId: "thread-2",
+        turnId: "patch-1",
+        itemId: "patch-1",
+        createdAt: Date.now(),
+        submitting: false,
+        submitted: false,
+        error: null,
+        params: {
+          conversationId: "thread-2",
+          callId: "patch-1",
+          fileChanges: {
+            "README.md": {
+              type: "add",
+              content: "hello",
+            },
+          },
+          reason: null,
+          grantRoot: null,
+        },
+        selectedDecision: null,
+      },
+    ];
+
+    const { hook } = renderLifecycle(state);
+    await act(async () => {
+      await hook.result.current.submitApproval("approval-apply", "accept");
+    });
+
+    expect(resolveServerRequestMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "applyPatchApproval",
+        id: "req-apply",
+      }),
+      { decision: "abort" },
     );
   });
 

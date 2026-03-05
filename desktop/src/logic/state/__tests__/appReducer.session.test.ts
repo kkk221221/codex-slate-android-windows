@@ -414,14 +414,47 @@ describe("appReducer session", () => {
     expect(state.session.git.requestIdsByMethod["synced-branch-state"]).toBeNull();
   });
 
-  it("marks unsupported capabilities as fail-closed session errors", () => {
-    const next = appReducer(createInitialState(), {
-      type: "session/capability/failClosed",
-      capability: "realtimeMic",
-      reason: "thread/realtime start method is not exposed in IPC allowlist",
+  it("resets active runtime fields when active thread is closed", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/thread/upsert",
+      thread: {
+        id: "thread-1",
+        preview: "hello",
+        name: "thread 1",
+        modelProvider: "openai",
+        cwd: "D:/github/codex",
+        createdAt: 1,
+        updatedAt: 2,
+        status: { type: "active", activeFlags: [] },
+        archived: false,
+        ephemeral: true,
+      },
     });
-    expect(next.session.error).toContain("[realtimeMic]");
-    expect(next.session.error).toContain("not exposed");
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      prompt: "hello",
+    });
+    state = appReducer(state, {
+      type: "session/approval/enqueue",
+      approval: makeCommandApproval("approval-1", "request-1"),
+    });
+
+    const next = appReducer(state, {
+      type: "session/thread/closed",
+      threadId: "thread-1",
+    });
+
+    expect(next.session.threadId).toBeNull();
+    expect(next.session.activeTurnId).toBeNull();
+    expect(next.session.turnStatus).toBe("idle");
+    expect(next.session.running).toBe(false);
+    expect(next.session.approvals).toEqual([]);
+    expect(next.session.threads.find((thread) => thread.id === "thread-1")?.status).toEqual({
+      type: "notLoaded",
+    });
   });
 });
 

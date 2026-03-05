@@ -91,6 +91,15 @@ describe("useTurnLifecycle", () => {
     state.session.startDraft.model = "anthropic:claude-sonnet-4-5";
     state.session.startDraft.cwd = "C:/Users/kkk/Desktop/11";
     state.session.startDraft.effort = "high";
+    state.session.startDraft.summary = "detailed";
+    state.session.startDraft.personality = "pragmatic";
+    state.session.startDraft.outputSchema = {
+      type: "object",
+      properties: {
+        answer: { type: "string" },
+      },
+      required: ["answer"],
+    };
     state.session.startDraft.collaborationMode = {
       mode: "plan",
       settings: {
@@ -140,6 +149,11 @@ describe("useTurnLifecycle", () => {
         model: "anthropic:claude-sonnet-4-5",
         cwd: "C:/Users/kkk/Desktop/11",
         effort: "high",
+        summary: "detailed",
+        personality: "pragmatic",
+        outputSchema: expect.objectContaining({
+          type: "object",
+        }),
         collaborationMode: expect.objectContaining({ mode: "plan" }),
         approvalPolicy: "on-request",
         sandboxPolicy: { type: "dangerFullAccess" },
