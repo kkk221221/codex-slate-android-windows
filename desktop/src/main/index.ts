@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 import { spawn } from "node:child_process";
 import { constants as fsConstants, createWriteStream, existsSync, mkdirSync, type WriteStream } from "node:fs";
-import { access, lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
+import { access, lstat, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
 import { basename, dirname, isAbsolute, join, parse as parsePath, relative, resolve, sep } from "node:path";
@@ -77,6 +77,7 @@ const CHANNEL_GIT_WORKER_FROM_VIEW = "codex_desktop:worker:git:from-view";
 const CHANNEL_GIT_WORKER_FOR_VIEW = "codex_desktop:worker:git:for-view";
 const DEFAULT_BUILD_FLAVOR = app.isPackaged ? "prod" : "dev";
 const APP_SESSION_ID = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const MAIN_PID_RECORD_FILENAME = "desktop-main.json";
 const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
 const DEFAULT_FETCH_STREAM_TIMEOUT_MS = 120_000;
 const DEFAULT_GIT_TIMEOUT_MS = 15_000;
@@ -94,6 +95,54 @@ const activeFetchStreams = new Map<string, AbortController>();
 const pendingGitWorkerRequests = new Map<string, AbortController>();
 const managedByokEnv = new Map<string, string>();
 let localEnvironmentWriteChain: Promise<void> = Promise.resolve();
+
+function resolveRuntimeRoot(): string {
+  return process.env.CODEX_FULL_RUNTIME_DIR ?? resolve(process.cwd(), ".codex-full-runtime");
+}
+
+function pidRecordPath(): string {
+  return join(resolveRuntimeRoot(), MAIN_PID_RECORD_FILENAME);
+}
+
+async function writePidRecord() {
+  const path = pidRecordPath();
+  try {
+    await writeFile(
+      path,
+      JSON.stringify({ pid: process.pid, sessionId: APP_SESSION_ID, startedAt: Date.now() }),
+      "utf8",
+    );
+  } catch {
+    // Best-effort (dev tooling uses it).
+  }
+}
+
+async function removePidRecord() {
+  const path = pidRecordPath();
+  try {
+    await rm(path, { force: true });
+  } catch {
+    // ignore
+  }
+}
+
+function enforceSingleInstanceOrExit() {
+  // Default: always single-instance. Can be disabled explicitly for debugging.
+  if (process.env.CODEX_DESKTOP_SINGLE_INSTANCE === "0") return;
+
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+    process.exit(0);
+  }
+
+  app.on("second-instance", () => {
+    const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed()) ?? null;
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+}
 
 function isJsonRpcId(value: unknown): value is JsonRpcId {
   return typeof value === "string" || typeof value === "number";
@@ -2613,9 +2662,7 @@ async function handleGitWorkerMessage(event: IpcMainInvokeEvent, payload: unknow
 }
 
 function configureElectronStoragePaths() {
-  const runtimeRoot =
-    process.env.CODEX_FULL_RUNTIME_DIR ??
-    resolve(process.cwd(), ".codex-full-runtime");
+  const runtimeRoot = resolveRuntimeRoot();
   const userDataDir = join(runtimeRoot, "user-data");
   const sessionDataDir = join(runtimeRoot, "session-data");
   const cacheDir = join(runtimeRoot, "cache");
@@ -2634,6 +2681,9 @@ function configureElectronStoragePaths() {
   appServerStderrStream = createWriteStream(join(logsDir, "app-server-stderr.log"), {
     flags: "a",
   });
+
+  // Best-effort pid record for dev tooling to prevent orphan Electron instances.
+  void writePidRecord();
 }
 
 function resolveCodexBinary(): string {
@@ -2862,7 +2912,11 @@ const UI_ENABLED = false;
 const client = new AppServerClient();
 const IS_VITEST = process.env.VITEST === "true";
 if (!IS_VITEST) {
+  enforceSingleInstanceOrExit();
   configureElectronStoragePaths();
+  app.on("before-quit", () => {
+    void removePidRecord();
+  });
 }
 
 async function createWindow() {
