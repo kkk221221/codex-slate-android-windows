@@ -6,6 +6,8 @@ import type { ModelGatewayServer } from "../modelGateway";
 
 const SESSION_ID = "sess_model_gateway_test";
 const TEMP_VENDOR_ENV_KEYS = [
+  "OPENAI_BASE_URL",
+  "OPENAI_API_KEY",
   "CODEX_VENDOR_DEEPSEEK_ANTHROPIC_BASE_URL",
   "CODEX_VENDOR_DEEPSEEK_ANTHROPIC_API_KEY",
   "CODEX_VENDOR_DEEPSEEK_ANTHROPIC_VERSION",
@@ -463,6 +465,59 @@ describe("model gateway integration", () => {
     });
     expect(response.headers.get("openai-model")).toBeNull();
     expect(response.headers.get("x-openai-model")).toBeNull();
+  });
+
+  it("reloadFromEnv rebinds openai adapter config without restarting gateway", async () => {
+    const openaiUpstreamA = await startOpenAiMock([]);
+    process.env.OPENAI_BASE_URL = openaiUpstreamA.url;
+    process.env.OPENAI_API_KEY = "openai-key-a";
+
+    const gateway = createModelGatewayServer({
+      models: [{ id: "openai:gpt-5", supportsTools: true, priority: 1 }],
+    });
+    await gateway.start();
+    activeGateway = gateway;
+
+    const responseA = await postResponses(
+      gateway,
+      {
+        model: "openai:gpt-5",
+        input: userInput(),
+      },
+      {
+        session_id: SESSION_ID,
+      },
+    );
+    expect(responseA.status).toBe(200);
+    expect(openaiUpstreamA.requests).toHaveLength(1);
+    expect(openaiUpstreamA.requests[0]?.headers.authorization).toBe("Bearer openai-key-a");
+
+    const stablePort = gateway.port;
+    const stableUrl = gateway.url;
+
+    const openaiUpstreamB = await startOpenAiMock([]);
+    process.env.OPENAI_BASE_URL = openaiUpstreamB.url;
+    process.env.OPENAI_API_KEY = "openai-key-b";
+    gateway.reloadFromEnv();
+
+    const responseB = await postResponses(
+      gateway,
+      {
+        model: "openai:gpt-5",
+        input: userInput(),
+      },
+      {
+        session_id: SESSION_ID,
+      },
+    );
+    expect(responseB.status).toBe(200);
+    expect(gateway.port).toBe(stablePort);
+    expect(gateway.url).toBe(stableUrl);
+    expect(openaiUpstreamB.requests).toHaveLength(1);
+    expect(openaiUpstreamB.requests[0]?.headers.authorization).toBe("Bearer openai-key-b");
+
+    await openaiUpstreamA.stop();
+    activeOpenAiMock = openaiUpstreamB;
   });
 
   it("fallback emits request_user_input function_call and marks done", async () => {

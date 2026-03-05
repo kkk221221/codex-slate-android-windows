@@ -8,6 +8,7 @@ import { useSessionController } from "../session/useSessionController";
 vi.mock("../session/useThreadLifecycle", () => ({
   useThreadLifecycle: () => ({
     loadThreads: async () => {},
+    startNewThreadNow: async () => {},
     hydrateThread: async () => {},
     resumeSelectedThread: async () => {},
     forkSelectedThread: async () => {},
@@ -28,6 +29,15 @@ vi.mock("../session/useTurnLifecycle", () => ({
 vi.mock("../session/useApprovalLifecycle", () => ({
   useApprovalLifecycle: () => ({
     submitApproval: async () => {},
+  }),
+}));
+
+vi.mock("../session/useGitWorker", () => ({
+  useGitWorker: () => ({
+    runGitMethod: async () => ({}),
+    refreshSyncedBranchState: async () => ({}),
+    commitChanges: async () => ({}),
+    createWorktree: async () => ({}),
   }),
 }));
 

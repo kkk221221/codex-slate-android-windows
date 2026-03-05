@@ -83,5 +83,56 @@ describe("appReducer settings", () => {
     expect(next.settings.saving).toBe(false);
     expect(next.settings.error).toBe("write failed");
   });
+
+  it("tracks mcp oauth pending/completion state", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "settings/mcp/oauth/start",
+      name: "github",
+    });
+    expect(state.settings.mcp.oauthPendingByServer.github).toBe(true);
+
+    state = appReducer(state, {
+      type: "settings/mcp/oauth/completed",
+      name: "github",
+      success: true,
+      error: null,
+      timestamp: 123,
+    });
+    expect(state.settings.mcp.oauthPendingByServer.github).toBe(false);
+    expect(state.settings.mcp.oauthLatestByServer.github).toMatchObject({
+      name: "github",
+      success: true,
+      error: null,
+      timestamp: 123,
+    });
+  });
+
+  it("tracks models byok load/save lifecycle", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "settings/modelsByok/load/start" });
+    expect(state.settings.modelsByok.loading).toBe(true);
+
+    state = appReducer(state, {
+      type: "settings/modelsByok/load/success",
+      files: [{ fileName: "default.toml", isDefault: true }],
+      selectedFileName: "default.toml",
+      contentDraft: "CODEX_VENDOR_DEEPSEEK_API_KEY=***",
+    });
+    expect(state.settings.modelsByok.loading).toBe(false);
+    expect(state.settings.modelsByok.files).toHaveLength(1);
+    expect(state.settings.modelsByok.selectedFileName).toBe("default.toml");
+
+    state = appReducer(state, { type: "settings/modelsByok/save/start" });
+    expect(state.settings.modelsByok.saving).toBe(true);
+
+    state = appReducer(state, {
+      type: "settings/modelsByok/save/success",
+      fileName: "default.toml",
+      contentDraft: "CODEX_VENDOR_DEEPSEEK_API_KEY=next",
+    });
+    expect(state.settings.modelsByok.saving).toBe(false);
+    expect(state.settings.modelsByok.lastAppliedAt).not.toBeNull();
+  });
 });
 

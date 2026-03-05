@@ -457,6 +457,10 @@ describe("useApprovalLifecycle", () => {
             method: "unknown/server/request",
           },
         }),
+        {
+          method: "unknown/server/request",
+          threadId: null,
+        },
       );
     });
   });

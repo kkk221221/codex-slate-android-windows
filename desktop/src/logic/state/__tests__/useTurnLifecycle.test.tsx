@@ -82,5 +82,69 @@ describe("useTurnLifecycle", () => {
       }),
     );
   });
+
+  it("passes turn/start override fields when session startDraft is set", async () => {
+    const state = createInitialState();
+    state.session.promptDraft = "hello override";
+    state.session.threadId = "thread-live";
+    state.session.running = false;
+    state.session.startDraft.model = "anthropic:claude-sonnet-4-5";
+    state.session.startDraft.cwd = "C:/Users/kkk/Desktop/11";
+    state.session.startDraft.effort = "high";
+    state.session.startDraft.collaborationMode = {
+      mode: "plan",
+      settings: {
+        model: "anthropic:claude-sonnet-4-5",
+        reasoning_effort: "medium",
+        developer_instructions: null,
+      },
+    };
+    state.session.startDraft.approvalPolicy = "on-request";
+    state.session.startDraft.sandboxPolicy = { type: "dangerFullAccess" };
+
+    const requestMock = vi.fn(async (method: string) => {
+      if (method === "turn/start") {
+        return {
+          turn: {
+            id: "turn-2",
+            status: "inProgress",
+            error: null,
+            items: [],
+          },
+        };
+      }
+      throw new Error(`unexpected request method ${method}`);
+    });
+
+    window.codex = {
+      request: requestMock,
+    } as unknown as Window["codex"];
+
+    const dispatch = vi.fn<(action: AppAction) => void>();
+    const hook = renderHook(() =>
+      useTurnLifecycle({
+        state,
+        dispatch,
+        ready: true,
+      }),
+    );
+
+    await act(async () => {
+      await hook.result.current.runTurn();
+    });
+
+    expect(requestMock).toHaveBeenCalledWith(
+      "turn/start",
+      expect.objectContaining({
+        threadId: "thread-live",
+        model: "anthropic:claude-sonnet-4-5",
+        cwd: "C:/Users/kkk/Desktop/11",
+        effort: "high",
+        collaborationMode: expect.objectContaining({ mode: "plan" }),
+        approvalPolicy: "on-request",
+        sandboxPolicy: { type: "dangerFullAccess" },
+      }),
+    );
+  });
 });
 

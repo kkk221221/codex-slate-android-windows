@@ -30,5 +30,46 @@ describe("sessionModel hydrateFromTurns", () => {
     expect(hydrated.toolEvents[0]?.title).toContain("web search");
     expect(hydrated.toolEvents[0]?.detail).toContain("codex ipc security");
   });
+
+  it("hydrates collabAgentToolCall items into tool events", () => {
+    const turns: Turn[] = [
+      {
+        id: "turn-1",
+        status: "completed",
+        items: [
+          {
+            type: "collabAgentToolCall",
+            id: "item-collab-1",
+            tool: "spawnAgent",
+            status: "completed",
+            senderThreadId: "thread-1",
+            receiverThreadIds: ["thread-2"],
+            prompt: "investigate flaky tests",
+            agentsStates: {
+              "thread-2": {
+                status: "running",
+                message: null,
+              },
+            },
+          },
+        ] as Turn["items"],
+        error: null,
+      },
+    ] as Turn[];
+
+    const hydrated = hydrateFromTurns("thread-1", turns);
+
+    expect(hydrated.toolEvents).toHaveLength(1);
+    expect(hydrated.toolEvents[0]?.kind).toBe("itemCompleted");
+    expect(hydrated.toolEvents[0]?.title).toBe("collab: spawnAgent");
+    expect(hydrated.toolEvents[0]?.detail).toContain("receivers=thread-2");
+    expect(hydrated.toolEvents[0]?.detail).toContain("agents=running=1");
+    expect(hydrated.toolEvents[0]?.collab).toMatchObject({
+      senderThreadId: "thread-1",
+      receiverThreadIds: ["thread-2"],
+      tool: "spawnAgent",
+      status: "completed",
+    });
+  });
 });
 

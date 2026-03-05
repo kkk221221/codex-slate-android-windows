@@ -136,6 +136,50 @@ describe("eventFlow session notification mapping", () => {
     expect(toolEvent?.event.detail).toContain("\"type\": \"search\"");
   });
 
+  it("maps collabAgentToolCall notifications into tool events", () => {
+    const notification = {
+      method: "item/completed",
+      params: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        item: {
+          type: "collabAgentToolCall",
+          id: "item-collab-1",
+          tool: "wait",
+          status: "failed",
+          senderThreadId: "thread-1",
+          receiverThreadIds: ["thread-2", "thread-3"],
+          prompt: null,
+          agentsStates: {
+            "thread-2": {
+              status: "completed",
+              message: null,
+            },
+            "thread-3": {
+              status: "errored",
+              message: "timed out",
+            },
+          },
+        },
+      },
+    } as unknown as AppServerNotification;
+
+    const actions = dispatchActions(notification);
+    const toolEvent = findAction(actions, "session/toolEvent/add");
+
+    expect(toolEvent?.event.kind).toBe("itemCompleted");
+    expect(toolEvent?.event.title).toBe("collab: wait");
+    expect(toolEvent?.event.detail).toContain("status=failed");
+    expect(toolEvent?.event.detail).toContain("receivers=thread-2, thread-3");
+    expect(toolEvent?.event.detail).toContain("agents=completed=1, errored=1");
+    expect(toolEvent?.event.collab).toMatchObject({
+      senderThreadId: "thread-1",
+      receiverThreadIds: ["thread-2", "thread-3"],
+      tool: "wait",
+      status: "failed",
+    });
+  });
+
   it("maps serverRequest/resolved into approval resolved action", () => {
     const notification = {
       method: "serverRequest/resolved",
@@ -207,6 +251,29 @@ describe("eventFlow session notification mapping", () => {
       } as unknown as AppServerNotification,
       "Auth status changed",
     );
+    expectLogLabel(
+      {
+        method: "mcpServer/oauthLogin/completed",
+        params: { name: "github", success: true },
+      } as unknown as AppServerNotification,
+      "MCP OAuth login completed",
+    );
+  });
+
+  it("maps mcp oauth completion into settings state action", () => {
+    const actions = dispatchActions({
+      method: "mcpServer/oauthLogin/completed",
+      params: {
+        name: "github",
+        success: false,
+        error: "oauth denied",
+      },
+    } as unknown as AppServerNotification);
+
+    const completion = findAction(actions, "settings/mcp/oauth/completed");
+    expect(completion?.name).toBe("github");
+    expect(completion?.success).toBe(false);
+    expect(completion?.error).toBe("oauth denied");
   });
 
   it("maps warnings, notices and reroute notifications into explicit log labels", () => {

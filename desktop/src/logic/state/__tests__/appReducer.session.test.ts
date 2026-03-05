@@ -264,16 +264,164 @@ describe("appReducer session", () => {
       },
     });
 
-    expect(state.session.toolEvents).toHaveLength(3);
+    expect(state.session.toolEvents).toHaveLength(2);
     expect(state.session.toolEvents[0]?.traceId).toBe("thread-1:turn-1:item-1");
-    expect(state.session.toolEvents[0]?.tracePhase).toBe("itemStarted");
+    expect(state.session.toolEvents[0]?.tracePhase).toBe("itemCompleted");
     expect(state.session.toolEvents[0]?.traceSequence).toBe(1);
+    expect(state.session.toolEvents[0]?.detail).toBe("done");
     expect(state.session.toolEvents[1]?.tracePhase).toBe("delta");
     expect(state.session.toolEvents[1]?.traceSequence).toBe(2);
     expect(state.session.toolEvents[1]?.deltaSequence).toBe(1);
-    expect(state.session.toolEvents[2]?.tracePhase).toBe("itemCompleted");
-    expect(state.session.toolEvents[2]?.traceSequence).toBe(3);
-    expect(state.session.toolEvents[2]?.deltaSequence).toBeUndefined();
+  });
+
+  it("builds collab observability structures from collab tool events", () => {
+    let state = createInitialState();
+
+    state = appReducer(state, {
+      type: "session/toolEvent/add",
+      event: {
+        id: "collab-start",
+        timestamp: 200,
+        kind: "itemStarted",
+        threadId: "thread-1",
+        turnId: "turn-1",
+        itemId: "item-collab-1",
+        title: "collab: spawnAgent",
+        detail: "status=inProgress",
+        collab: {
+          senderThreadId: "thread-1",
+          receiverThreadIds: ["thread-2"],
+          tool: "spawnAgent",
+          status: "inProgress",
+          prompt: "investigate flakes",
+          agentsStates: {},
+        },
+      },
+    });
+
+    state = appReducer(state, {
+      type: "session/toolEvent/add",
+      event: {
+        id: "collab-complete",
+        timestamp: 210,
+        kind: "itemCompleted",
+        threadId: "thread-1",
+        turnId: "turn-1",
+        itemId: "item-collab-1",
+        title: "collab: spawnAgent",
+        detail: "status=completed",
+        collab: {
+          senderThreadId: "thread-1",
+          receiverThreadIds: ["thread-2"],
+          tool: "spawnAgent",
+          status: "completed",
+          prompt: "investigate flakes",
+          agentsStates: {
+            "thread-2": {
+              status: "running",
+              message: null,
+            },
+          },
+        },
+      },
+    });
+
+    expect(state.session.toolEvents).toHaveLength(1);
+    expect(state.session.toolEvents[0]?.tracePhase).toBe("itemCompleted");
+    expect(state.session.agentsRegistry["thread-2"]).toMatchObject({
+      threadId: "thread-2",
+      parentThreadId: "thread-1",
+      lastTool: "spawnAgent",
+      lastCallStatus: "completed",
+      lastStatus: "running",
+      lastPrompt: "investigate flakes",
+    });
+    expect(state.session.agentsByParentThread["thread-1"]).toEqual(["thread-2"]);
+    expect(state.session.collabLinks["thread-1=>thread-2"]).toMatchObject({
+      senderThreadId: "thread-1",
+      receiverThreadId: "thread-2",
+      lastTool: "spawnAgent",
+      lastCallStatus: "completed",
+    });
+  });
+
+  it("resets active session immediately for new thread action", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      prompt: "hello",
+    });
+    state = appReducer(state, {
+      type: "session/toolEvent/add",
+      event: {
+        id: "evt",
+        timestamp: 1,
+        kind: "commandOutput",
+        threadId: "thread-1",
+        turnId: "turn-1",
+        itemId: "item-1",
+        title: "output",
+        detail: "x",
+      },
+    });
+    const next = appReducer(state, {
+      type: "session/newThread/reset",
+      threadId: "thread-2",
+    });
+    expect(next.session.threadId).toBe("thread-2");
+    expect(next.session.activeTurnId).toBeNull();
+    expect(next.session.turnStatus).toBe("idle");
+    expect(next.session.transcript).toEqual([]);
+    expect(next.session.toolEvents).toEqual([]);
+    expect(next.session.approvals).toEqual([]);
+  });
+
+  it("tracks git worker request lifecycle with requestId de-dup", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/git/requestStart",
+      method: "synced-branch-state",
+      requestId: "req-1",
+    });
+    expect(state.session.git.requestingByMethod["synced-branch-state"]).toBe(true);
+
+    state = appReducer(state, {
+      type: "session/git/requestSuccess",
+      method: "synced-branch-state",
+      requestId: "req-1",
+      value: { localUncommittedDiffStats: { linesAdded: 3, linesRemoved: 1 } },
+    });
+    expect(state.session.git.lastSyncedBranchState).toEqual({
+      localUncommittedDiffStats: { linesAdded: 3, linesRemoved: 1 },
+    });
+
+    const ignored = appReducer(state, {
+      type: "session/git/requestError",
+      method: "synced-branch-state",
+      requestId: "stale",
+      error: "stale should be ignored",
+    });
+    expect(ignored).toBe(state);
+
+    state = appReducer(state, {
+      type: "session/git/requestEnd",
+      method: "synced-branch-state",
+      requestId: "req-1",
+    });
+    expect(state.session.git.requestingByMethod["synced-branch-state"]).toBe(false);
+    expect(state.session.git.requestIdsByMethod["synced-branch-state"]).toBeNull();
+  });
+
+  it("marks unsupported capabilities as fail-closed session errors", () => {
+    const next = appReducer(createInitialState(), {
+      type: "session/capability/failClosed",
+      capability: "realtimeMic",
+      reason: "thread/realtime start method is not exposed in IPC allowlist",
+    });
+    expect(next.session.error).toContain("[realtimeMic]");
+    expect(next.session.error).toContain("not exposed");
   });
 });
 
