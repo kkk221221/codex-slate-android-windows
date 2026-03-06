@@ -382,24 +382,13 @@ function providerConfigured(
   return hasApiKey && hasBaseUrl;
 }
 
-function maskSecretValue(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return "Not configured";
-  }
-  if (trimmed.length <= 8) {
-    return `${"*".repeat(Math.max(4, trimmed.length))}`;
-  }
-  return `${trimmed.slice(0, 4)}...${trimmed.slice(-4)}`;
-}
-
 function providerPrimarySummary(
   provider: ModelByokProviderContractState,
   draft: ByokProviderDraftState,
 ): string {
   const usesApiKeyPrimary = provider.requiresApiKey || provider.apiKeyEnvKeys.length > 0;
   if (usesApiKeyPrimary) {
-    return maskSecretValue(draft.apiKey);
+    return draft.apiKey.trim().length > 0 ? "Configured" : "Not configured";
   }
   return draft.baseUrl.trim() || "Not configured";
 }

@@ -171,7 +171,7 @@ describe("settings real-state rendering", () => {
     expect(screen.getByText("Missing credentials")).toBeInTheDocument();
     expect(screen.getByText("Verify failed (401)")).toBeInTheDocument();
     expect(screen.getByText("Unauthorized")).toBeInTheDocument();
-    expect(screen.getByText("******")).toBeInTheDocument();
+    expect(screen.getByText("Configured")).toBeInTheDocument();
     expect(screen.getByText("ANTHROPIC_API_KEY")).toBeInTheDocument();
     expect(screen.getByText("Selected file: .env.local")).toBeInTheDocument();
     expect(screen.getByText("Active file: .env.active")).toBeInTheDocument();

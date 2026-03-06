@@ -174,10 +174,46 @@ textarea {
   line-height: 14px;
 }
 
+.session-sidebar__threads-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-sidebar__threads-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #eef1f5;
+  color: #6b7280;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .session-sidebar__threads-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.session-sidebar__thread-tool-btn {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  color: #4b5563;
+}
+
+.session-sidebar__thread-tool-btn.is-selected {
+  background: #e8eefc;
+  border-color: #c7d6fb;
+  color: #111827;
+}
+
+.session-sidebar__thread-tool-btn .soft-btn__icon--line {
+  color: inherit;
 }
 
 .session-sidebar__threads-list {
@@ -475,6 +511,10 @@ textarea {
   gap: 12px;
 }
 
+.session-toolbar__status-btn {
+  background: #fff;
+}
+
 .session-toolbar__divider {
   width: 1px;
   height: 20px;
@@ -495,6 +535,11 @@ textarea {
   font-weight: 500;
   line-height: 14px;
   cursor: pointer;
+}
+
+.soft-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .soft-btn__icon-badge {

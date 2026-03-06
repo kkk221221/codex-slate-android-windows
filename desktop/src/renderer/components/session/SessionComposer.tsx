@@ -13,8 +13,8 @@ const EFFORT_OPTIONS: Array<{
   { value: "low", label: "Low", detail: "Light reasoning for straightforward tasks." },
   { value: "medium", label: "Medium", detail: "Balanced depth and latency." },
   { value: "high", label: "High", detail: "More deliberate analysis before acting." },
-  { value: "xhigh", label: "xhigh", detail: "Maximum depth for complex changes." },
-  { value: "none", label: "None", detail: "No deliberate reasoning budget." },
+  { value: "xhigh", label: "Max", detail: "Maximum depth for complex changes." },
+  { value: "none", label: "Off", detail: "No deliberate reasoning budget." },
 ];
 
 interface SessionComposerProps {

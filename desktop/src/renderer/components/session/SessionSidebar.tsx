@@ -475,6 +475,7 @@ export function SessionSidebar({
   const [headerMenu, setHeaderMenu] = useState<HeaderMenuState | null>(null);
   const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
   const sections = useMemo(() => buildSections(threads), [threads]);
+  const threadCount = threads.length;
   const fallbackSelectedRowId = useMemo(() => {
     for (const section of sections) {
       const interactiveRow = section.rows.find((row) => row.fromThreadId !== null);
@@ -551,19 +552,33 @@ export function SessionSidebar({
       </div>
 
       <div className="session-sidebar__threads-header">
-        <span>Threads</span>
+        <div className="session-sidebar__threads-heading">
+          <span>Threads</span>
+          <span className="session-sidebar__threads-count">{threadCount}</span>
+        </div>
         <div className="session-sidebar__threads-actions">
-          <button type="button" className="icon-btn icon-btn--sidebar" onClick={openHeaderMenu} aria-label="Thread tools">
-            <SessionIcon name="folder-plus" />
+          <button
+            type="button"
+            className="soft-btn soft-btn--small session-sidebar__thread-tool-btn"
+            onClick={openHeaderMenu}
+            aria-label="Thread tools"
+          >
+            <span className="soft-btn__icon soft-btn__icon--line">
+              <SessionIcon name="folder-plus" size={14} />
+            </span>
+            <span>Manage</span>
           </button>
           <button
             type="button"
-            className="icon-btn icon-btn--sidebar"
+            className={`soft-btn soft-btn--small session-sidebar__thread-tool-btn${showArchivedThreads ? " is-selected" : ""}`}
             onClick={onToggleShowArchived}
             aria-label={showArchivedThreads ? "Hide archived threads" : "Show archived threads"}
             aria-pressed={showArchivedThreads ? "true" : "false"}
           >
-            <SessionIcon name="list-filter" />
+            <span className="soft-btn__icon soft-btn__icon--line">
+              <SessionIcon name="list-filter" size={14} />
+            </span>
+            <span>Archived</span>
           </button>
         </div>
       </div>

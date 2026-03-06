@@ -78,7 +78,14 @@ function modeLabel(mode: CollaborationMode | null): string {
 
 function effortLabel(value: ReasoningEffort | null): string {
   const source = value ?? "medium";
-  return source === "xhigh" ? "xhigh" : source.slice(0, 1).toUpperCase() + source.slice(1);
+  switch (source) {
+    case "xhigh":
+      return "Max";
+    case "none":
+      return "Off";
+    default:
+      return source.slice(0, 1).toUpperCase() + source.slice(1);
+  }
 }
 
 function appendPromptToken(prompt: string, token: string): string {
