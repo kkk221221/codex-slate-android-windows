@@ -7,7 +7,6 @@ import { SessionIcon } from "./SessionIcon";
 
 interface SessionApprovalsProps {
   approvals: PendingApprovalRequest[];
-  resolvedRequests?: Array<{ requestId: PendingApprovalRequest["requestId"]; timestamp: number }>;
   allowWritesUnder?: string[];
   onSubmitDecision: (approvalId: string, decision: ApprovalDecisionInput) => void;
 }
@@ -764,20 +763,6 @@ function ExecApprovalCard({
   );
 }
 
-function ExpiredClearedCard({ requestId }: { requestId: PendingApprovalRequest["requestId"] }) {
-  return (
-    <article className="app-card approval-info-card">
-      <div className="approval-body approval-body--padded">
-        <div className="toolcall-card__heading">
-          <div className="toolcall-card__title">Approval request cleared</div>
-          <div className="toolcall-card__sub">This request is no longer pending (serverRequest/resolved).</div>
-          <div className="toolcall-card__sub">requestId: {requestId}</div>
-        </div>
-      </div>
-    </article>
-  );
-}
-
 function SessionGrantRootCard({ root }: { root: string }) {
   return (
     <article className="app-card approval-info-card">
@@ -852,7 +837,6 @@ function SubmittedApprovalCard({
 
 export function SessionApprovals({
   approvals,
-  resolvedRequests = [],
   allowWritesUnder = [],
   onSubmitDecision,
 }: SessionApprovalsProps) {
@@ -867,7 +851,6 @@ export function SessionApprovals({
   if (
     visibleApprovals.length === 0 &&
     submittedApprovals.length === 0 &&
-    resolvedRequests.length === 0 &&
     allowWritesUnder.length === 0
   ) {
     return null;
@@ -922,13 +905,10 @@ export function SessionApprovals({
         }
       })}
 
-      {submittedApprovals.length > 0 || resolvedRequests.length > 0 || allowWritesUnder.length > 0 ? (
+      {submittedApprovals.length > 0 || allowWritesUnder.length > 0 ? (
         <div className="approval-info-rail">
           {submittedApprovals.slice(-3).map((approval) => (
             <SubmittedApprovalCard key={`submitted-${approval.id}`} approval={approval} />
-          ))}
-          {resolvedRequests.slice(-3).map((item) => (
-            <ExpiredClearedCard key={`resolved-${item.requestId}`} requestId={item.requestId} />
           ))}
           {allowWritesUnder.slice(-3).map((root) => (
             <SessionGrantRootCard key={`grant-${root}`} root={root} />

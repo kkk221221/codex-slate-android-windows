@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, Menu, dialog, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 import { spawn } from "node:child_process";
 import { constants as fsConstants, createWriteStream, existsSync, mkdirSync, statSync, type WriteStream } from "node:fs";
 import { access, lstat, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -24,8 +24,17 @@ import {
   type RequestResult,
   type ServerRequestError,
   type WorktreeKeepCountWriteParams,
+  type WorkspaceProject,
+  type WorkspaceProjectCreateParams,
+  type WorkspaceProjectRootParams,
+  type WorkspaceProjectRenameParams,
+  type WorkspaceProjectSelectParams,
+  type WorkspaceProjectSetPrimaryRootParams,
+  type WorkspaceProjectsSnapshot,
+  type WorkspaceThreadProjectAssignParams,
   type WorkspacePaths,
 } from "../shared/appserver";
+import type { Thread } from "../protocol/v2/Thread";
 import {
   isTrustedRendererNavigation,
   parseAppServerRequestInvokePayload,
@@ -38,6 +47,36 @@ import {
   PendingServerRequestRegistry,
   type ServerRequestResponseContext,
 } from "./serverRequestBinding";
+import { resolveCodexBinaryPath } from "./codexBinary";
+import { createInitializeHandler } from "./appServerInitialize";
+import { retryOnServerOverloaded } from "./appServerRequestRetry";
+import { resolveOpenPathTarget } from "./openPathTarget";
+import {
+  forgetObservedThread,
+  mergeObservedThreadsIntoList,
+  rememberObservedThread,
+  type ObservedThreadMap,
+} from "./threadListOverlay";
+import {
+  assignThreadWorkspaceProjectInState,
+  createWorkspaceProjectInState,
+  migrateLegacyWorkspaceRootsState,
+  normalizeWorkspaceProjectsState,
+  parseThreadWorkspaceProjectIds,
+  parseWorkspaceProjectHiddenRoots,
+  parseWorkspaceProjects,
+  removeWorkspaceProjectRootFromState,
+  renameWorkspaceProjectInState,
+  selectWorkspaceProjectInState,
+  syncWorkspaceProjectsWithThreads,
+  toLegacyWorkspaceRootsState,
+  workspaceProjectPathKey,
+  type WorkspaceProjectsStateRecord,
+  type WorkspaceThreadLike,
+} from "./workspaceProjectsState";
+import { extractDesktopGlobalState } from "./desktopStateMigration";
+import { resolveAppServerCodexHome, resolveDesktopStateHome } from "./desktopStatePaths";
+import type { DesktopWindowState } from "../shared/windowControls";
 
 type JsonRpcId = string | number;
 type JsonRpcRequest = { id: JsonRpcId; method: string; params?: unknown };
@@ -56,14 +95,22 @@ const REQUEST_TIMEOUT_MS: Partial<Record<AppServerMethod, number>> = {
   "thread/start": 20_000,
   "turn/start": 20_000,
 };
+const THREAD_LIST_CACHE_TTL_MS = 1_000;
+const WORKSPACE_PROJECTS_LIST_CACHE_TTL_MS = 1_000;
 const EXTERNAL_URL_PROTOCOL_ALLOWLIST = new Set(["http:", "https:", "mailto:"]);
-const CODEX_HOME_DEFAULT_DIRNAME = ".codex";
 const AGENTS_FILENAME = "agents.md";
 const REMOTE_SSH_FILENAME = "remote-ssh-v0.toml";
 const GLOBAL_STATE_FILENAME = ".codex-global-state.json";
 const WORKTREE_KEEP_COUNT_KEY = "worktree-keep-count";
 const THREAD_WORKTREE_OWNERS_KEY = "thread-worktree-owners";
 const ACTIVE_LOCAL_ENVIRONMENT_FILE_KEY = "local-environment-active-file";
+const WORKSPACE_PROJECTS_KEY = "workspace-projects";
+const SELECTED_WORKSPACE_PROJECT_ID_KEY = "selected-workspace-project-id";
+const THREAD_WORKSPACE_PROJECT_IDS_KEY = "thread-workspace-project-ids";
+const HIDDEN_WORKSPACE_PROJECT_ROOTS_KEY = "hidden-workspace-project-roots";
+const LEGACY_SAVED_WORKSPACE_ROOTS_KEY = "electron-saved-workspace-roots";
+const LEGACY_ACTIVE_WORKSPACE_ROOTS_KEY = "active-workspace-roots";
+const LEGACY_WORKSPACE_ROOT_LABELS_KEY = "electron-workspace-root-labels";
 const LOCAL_ENVIRONMENTS_DIR = [".codex", "environments"] as const;
 const DEFAULT_LOCAL_ENVIRONMENT_FILENAME = "default.toml";
 const LOCAL_ENVIRONMENT_FILENAME_PATTERN = /^[A-Za-z0-9._-]+\.toml$/;
@@ -75,6 +122,13 @@ const CHANNEL_MESSAGE_FROM_VIEW = "codex_desktop:message-from-view";
 const CHANNEL_MESSAGE_FOR_VIEW = "codex_desktop:message-for-view";
 const CHANNEL_GIT_WORKER_FROM_VIEW = "codex_desktop:worker:git:from-view";
 const CHANNEL_GIT_WORKER_FOR_VIEW = "codex_desktop:worker:git:for-view";
+const CHANNEL_WINDOW_MINIMIZE = "codex_desktop:window:minimize";
+const CHANNEL_WINDOW_TOGGLE_MAXIMIZE = "codex_desktop:window:toggle-maximize";
+const CHANNEL_WINDOW_CLOSE = "codex_desktop:window:close";
+const CHANNEL_WINDOW_STATE_READ = "codex_desktop:window:state:read";
+const CHANNEL_WINDOW_STATE_FOR_VIEW = "codex_desktop:window:state:for-view";
+const CHANNEL_OPEN_PATH = "desktop:openPath";
+const CHANNEL_PICK_DIRECTORY = "desktop:pickDirectory";
 const DEFAULT_BUILD_FLAVOR = app.isPackaged ? "prod" : "dev";
 const APP_SESSION_ID = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const MAIN_PID_RECORD_FILENAME = "desktop-main.json";
@@ -94,8 +148,42 @@ let modelGateway: ModelGatewayServer | null = null;
 const activeFetchRequests = new Map<string, AbortController>();
 const activeFetchStreams = new Map<string, AbortController>();
 const pendingGitWorkerRequests = new Map<string, AbortController>();
+const pendingModelListRequests = new Map<string, Promise<RequestResult<"model/list">>>();
+const pendingThreadListRequests = new Map<string, Promise<RequestResult<"thread/list">>>();
+const pendingRetryableAppServerRequests = new Map<string, Promise<unknown>>();
 const managedByokEnv = new Map<string, string>();
 let localEnvironmentWriteChain: Promise<void> = Promise.resolve();
+let globalStateIoChain: Promise<void> = Promise.resolve();
+let workspaceProjectsMutationChain: Promise<void> = Promise.resolve();
+let pendingWorkspaceProjectsListRequest: Promise<WorkspaceProjectsSnapshot> | null = null;
+let observedThreadsById: ObservedThreadMap = {};
+const cachedThreadListResponses = new Map<string, { expiresAt: number; response: RequestResult<"thread/list"> }>();
+let cachedWorkspaceProjectsListSnapshot:
+  | { expiresAt: number; snapshot: WorkspaceProjectsSnapshot }
+  | null = null;
+let threadListCacheVersion = 0;
+let workspaceProjectsCacheVersion = 0;
+const OVERLOAD_RETRYABLE_APP_SERVER_METHODS = new Set<AppServerMethod>([
+  "thread/list",
+  "thread/read",
+  "model/list",
+  "mcpServerStatus/list",
+  "account/read",
+  "account/rateLimits/read",
+  "app/list",
+  "skills/list",
+  "config/read",
+  "configRequirements/read",
+]);
+const THREAD_LIST_CACHE_INVALIDATION_METHODS = new Set<AppServerMethod>([
+  "thread/start",
+  "thread/fork",
+  "thread/archive",
+  "thread/unarchive",
+  "thread/name/set",
+  "thread/rollback",
+  "turn/start",
+]);
 
 function resolveRuntimeRoot(): string {
   return process.env.CODEX_FULL_RUNTIME_DIR ?? resolve(process.cwd(), ".codex-full-runtime");
@@ -205,12 +293,18 @@ function resolveWorkspaceCwd(): string {
   return resolve(process.cwd());
 }
 
-function resolveCodexHome(): string {
-  const fromEnv = process.env.CODEX_HOME?.trim();
-  if (fromEnv) {
-    return resolve(fromEnv);
-  }
-  return resolve(homedir(), CODEX_HOME_DEFAULT_DIRNAME);
+function resolveAppServerCodexHomePath(): string {
+  return resolveAppServerCodexHome({
+    env: process.env,
+    homedirPath: homedir(),
+  });
+}
+
+function resolveDesktopStateHomePath(): string {
+  return resolveDesktopStateHome({
+    env: process.env,
+    homedirPath: homedir(),
+  });
 }
 
 function assertPathWithinBase(baseDir: string, targetPath: string) {
@@ -220,10 +314,17 @@ function assertPathWithinBase(baseDir: string, targetPath: string) {
   }
 }
 
-function resolveCodexHomeChild(...segments: string[]): string {
-  const codexHome = resolveCodexHome();
+function resolveAppServerCodexHomeChild(...segments: string[]): string {
+  const codexHome = resolveAppServerCodexHomePath();
   const path = resolve(codexHome, ...segments);
   assertPathWithinBase(codexHome, path);
+  return path;
+}
+
+function resolveDesktopStateHomeChild(...segments: string[]): string {
+  const desktopHome = resolveDesktopStateHomePath();
+  const path = resolve(desktopHome, ...segments);
+  assertPathWithinBase(desktopHome, path);
   return path;
 }
 
@@ -250,6 +351,14 @@ function validateTextPayload(value: unknown, fieldName: string): string {
     throw new Error(`${fieldName} must be a string`);
   }
   return value;
+}
+
+function validateDesktopOpenPath(value: unknown): string {
+  const input = validateTextPayload(value, "desktop path").trim();
+  if (!input) {
+    throw new Error("desktop path cannot be empty");
+  }
+  return resolve(input);
 }
 
 function parseLocalEnvironmentReadParams(params: unknown): LocalEnvironmentReadParams {
@@ -460,9 +569,9 @@ async function readActiveLocalEnvironmentFileName(): Promise<string> {
 }
 
 async function writeActiveLocalEnvironmentFileName(fileName: string): Promise<void> {
-  const state = await readGlobalState();
-  state[ACTIVE_LOCAL_ENVIRONMENT_FILE_KEY] = fileName;
-  await writeGlobalState(state);
+  await mutateGlobalState((state) => {
+    state[ACTIVE_LOCAL_ENVIRONMENT_FILE_KEY] = fileName;
+  });
 }
 
 async function hydrateByokEnvOnStartup() {
@@ -702,9 +811,62 @@ export async function writeTextFileEnsuringParent(path: string, content: string)
 
 type JsonObject = Record<string, unknown>;
 
+async function withGlobalStateIo<T>(operation: () => Promise<T>): Promise<T> {
+  const previous = globalStateIoChain;
+  let release!: () => void;
+  globalStateIoChain = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+  }
+}
+
 async function readGlobalState(): Promise<JsonObject> {
-  const path = resolveCodexHomeChild(GLOBAL_STATE_FILENAME);
-  await ensureFile(path, "{\n}\n");
+  return await withGlobalStateIo(readGlobalStateUnlocked);
+}
+
+async function writeGlobalState(state: JsonObject) {
+  await withGlobalStateIo(async () => {
+    await writeGlobalStateUnlocked(state);
+  });
+}
+
+async function readGlobalStateUnlocked(): Promise<JsonObject> {
+  const path = resolveDesktopStateHomeChild(GLOBAL_STATE_FILENAME);
+  const current = await readJsonObjectFile(path);
+  if (Object.keys(current).length > 0) {
+    return current;
+  }
+
+  const sharedPath = resolveAppServerCodexHomeChild(GLOBAL_STATE_FILENAME);
+  if (sharedPath === path) {
+    await ensureFile(path, "{\n}\n");
+    return current;
+  }
+
+  const migrated = extractDesktopGlobalState(await readJsonObjectFile(sharedPath));
+  if (Object.keys(migrated).length === 0) {
+    await ensureFile(path, "{\n}\n");
+    return current;
+  }
+
+  await writeTextFileEnsuringParent(path, `${JSON.stringify(migrated, null, 2)}\n`);
+  return migrated;
+}
+
+async function writeGlobalStateUnlocked(state: JsonObject) {
+  const path = resolveDesktopStateHomeChild(GLOBAL_STATE_FILENAME);
+  await writeTextFileEnsuringParent(path, `${JSON.stringify(state, null, 2)}\n`);
+}
+
+async function readJsonObjectFile(path: string): Promise<JsonObject> {
+  if (!existsSync(path)) {
+    return {};
+  }
   const content = await readFile(path, "utf8");
   if (!content.trim()) {
     return {};
@@ -720,9 +882,296 @@ async function readGlobalState(): Promise<JsonObject> {
   return {};
 }
 
-async function writeGlobalState(state: JsonObject) {
-  const path = resolveCodexHomeChild(GLOBAL_STATE_FILENAME);
-  await writeTextFileEnsuringParent(path, `${JSON.stringify(state, null, 2)}\n`);
+async function readDesktopStateTextFileWithSharedFallback(fileName: string): Promise<string> {
+  const path = resolveDesktopStateHomeChild(fileName);
+  if (existsSync(path)) {
+    return await readTextFileEnsuringExists(path, "");
+  }
+
+  const sharedPath = resolveAppServerCodexHomeChild(fileName);
+  if (sharedPath !== path && existsSync(sharedPath)) {
+    const content = await readTextFileEnsuringExists(sharedPath, "");
+    await writeTextFileEnsuringParent(path, content);
+    return content;
+  }
+
+  return await readTextFileEnsuringExists(path, "");
+}
+
+async function mutateGlobalState<T>(mutator: (state: JsonObject) => T | Promise<T>): Promise<T> {
+  return await withGlobalStateIo(async () => {
+    const state = await readGlobalStateUnlocked();
+    const before = JSON.stringify(state);
+    const result = await mutator(state);
+    const after = JSON.stringify(state);
+    if (after !== before) {
+      await writeGlobalStateUnlocked(state);
+    }
+    return result;
+  });
+}
+
+function hasPersistedWorkspaceProjectsState(state: JsonObject): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(state, WORKSPACE_PROJECTS_KEY) ||
+    Object.prototype.hasOwnProperty.call(state, SELECTED_WORKSPACE_PROJECT_ID_KEY) ||
+    Object.prototype.hasOwnProperty.call(state, THREAD_WORKSPACE_PROJECT_IDS_KEY) ||
+    Object.prototype.hasOwnProperty.call(state, HIDDEN_WORKSPACE_PROJECT_ROOTS_KEY)
+  );
+}
+
+async function withWorkspaceProjectsMutation<T>(operation: () => Promise<T>): Promise<T> {
+  const previous = workspaceProjectsMutationChain;
+  let release!: () => void;
+  workspaceProjectsMutationChain = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+  }
+}
+
+async function readWorkspaceProjectsStateRecord(): Promise<WorkspaceProjectsStateRecord> {
+  return await mutateGlobalState((state) => {
+    const normalized = normalizeWorkspaceProjectsState({
+      projects: parseWorkspaceProjects(state[WORKSPACE_PROJECTS_KEY]),
+      selectedProjectId:
+        typeof state[SELECTED_WORKSPACE_PROJECT_ID_KEY] === "string"
+          ? state[SELECTED_WORKSPACE_PROJECT_ID_KEY]
+          : null,
+      threadProjectIdsByThreadId: parseThreadWorkspaceProjectIds(state[THREAD_WORKSPACE_PROJECT_IDS_KEY]),
+      hiddenRootPathKeys: parseWorkspaceProjectHiddenRoots(state[HIDDEN_WORKSPACE_PROJECT_ROOTS_KEY]),
+    });
+    if (hasPersistedWorkspaceProjectsState(state)) {
+      return normalized;
+    }
+
+    const migrated =
+      migrateLegacyWorkspaceRootsState(
+        state[LEGACY_SAVED_WORKSPACE_ROOTS_KEY],
+        state[LEGACY_ACTIVE_WORKSPACE_ROOTS_KEY],
+        state[LEGACY_WORKSPACE_ROOT_LABELS_KEY],
+      ) ?? normalized;
+    if (migrated.projects.length === 0) {
+      return migrated;
+    }
+
+    const legacy = toLegacyWorkspaceRootsState(migrated);
+    state[WORKSPACE_PROJECTS_KEY] = migrated.projects;
+    state[SELECTED_WORKSPACE_PROJECT_ID_KEY] = migrated.selectedProjectId;
+    state[THREAD_WORKSPACE_PROJECT_IDS_KEY] = migrated.threadProjectIdsByThreadId;
+    state[HIDDEN_WORKSPACE_PROJECT_ROOTS_KEY] = migrated.hiddenRootPathKeys;
+    state[LEGACY_SAVED_WORKSPACE_ROOTS_KEY] = legacy.savedRoots;
+    state[LEGACY_ACTIVE_WORKSPACE_ROOTS_KEY] = legacy.activeRoots;
+    state[LEGACY_WORKSPACE_ROOT_LABELS_KEY] = legacy.labels;
+    return migrated;
+  });
+}
+
+async function writeWorkspaceProjectsStateRecord(
+  snapshot: WorkspaceProjectsStateRecord,
+): Promise<WorkspaceProjectsStateRecord> {
+  const normalized = normalizeWorkspaceProjectsState(snapshot);
+  await mutateGlobalState((state) => {
+    const legacy = toLegacyWorkspaceRootsState(normalized);
+    state[WORKSPACE_PROJECTS_KEY] = normalized.projects;
+    state[SELECTED_WORKSPACE_PROJECT_ID_KEY] = normalized.selectedProjectId;
+    state[THREAD_WORKSPACE_PROJECT_IDS_KEY] = normalized.threadProjectIdsByThreadId;
+    state[HIDDEN_WORKSPACE_PROJECT_ROOTS_KEY] = normalized.hiddenRootPathKeys;
+    state[LEGACY_SAVED_WORKSPACE_ROOTS_KEY] = legacy.savedRoots;
+    state[LEGACY_ACTIVE_WORKSPACE_ROOTS_KEY] = legacy.activeRoots;
+    state[LEGACY_WORKSPACE_ROOT_LABELS_KEY] = legacy.labels;
+  });
+  return normalized;
+}
+
+async function readWorkspaceProjectsState(): Promise<WorkspaceProjectsSnapshot> {
+  const snapshot = await readWorkspaceProjectsStateRecord();
+  return {
+    projects: snapshot.projects,
+    selectedProjectId: snapshot.selectedProjectId,
+    threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+  };
+}
+
+function toWorkspaceProjectsSnapshot(snapshot: WorkspaceProjectsStateRecord): WorkspaceProjectsSnapshot {
+  return {
+    projects: snapshot.projects,
+    selectedProjectId: snapshot.selectedProjectId,
+    threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+  };
+}
+
+function workspaceProjectsStateFingerprint(snapshot: WorkspaceProjectsStateRecord): string {
+  return JSON.stringify({
+    projects: snapshot.projects.map((project) => ({
+      id: project.id,
+      name: project.name,
+      roots: project.roots,
+      primaryRoot: project.primaryRoot,
+      createdAt: project.createdAt,
+      updatedAt: project.updatedAt,
+    })),
+    selectedProjectId: snapshot.selectedProjectId,
+    threadProjectIdsByThreadId: Object.entries(snapshot.threadProjectIdsByThreadId).sort(([left], [right]) =>
+      left.localeCompare(right),
+    ),
+    hiddenRootPathKeys: [...snapshot.hiddenRootPathKeys].sort(),
+  });
+}
+
+function workspaceProjectsStateEquals(
+  left: WorkspaceProjectsStateRecord,
+  right: WorkspaceProjectsStateRecord,
+): boolean {
+  return workspaceProjectsStateFingerprint(left) === workspaceProjectsStateFingerprint(right);
+}
+
+function invalidateThreadListCache() {
+  threadListCacheVersion += 1;
+  cachedThreadListResponses.clear();
+}
+
+function invalidateWorkspaceProjectsListCache() {
+  workspaceProjectsCacheVersion += 1;
+  pendingWorkspaceProjectsListRequest = null;
+  cachedWorkspaceProjectsListSnapshot = null;
+}
+
+function cacheWorkspaceProjectsListSnapshot(
+  snapshot: WorkspaceProjectsSnapshot,
+): WorkspaceProjectsSnapshot {
+  cachedWorkspaceProjectsListSnapshot = {
+    expiresAt: Date.now() + WORKSPACE_PROJECTS_LIST_CACHE_TTL_MS,
+    snapshot,
+  };
+  return snapshot;
+}
+
+async function mutateWorkspaceProjectsState(
+  mutator: (
+    current: WorkspaceProjectsStateRecord,
+  ) => WorkspaceProjectsStateRecord | Promise<WorkspaceProjectsStateRecord>,
+): Promise<WorkspaceProjectsStateRecord> {
+  return await withWorkspaceProjectsMutation(async () => {
+    const current = await readWorkspaceProjectsStateRecord();
+    const nextState = normalizeWorkspaceProjectsState(await mutator(current));
+    if (workspaceProjectsStateEquals(current, nextState)) {
+      return current;
+    }
+    invalidateWorkspaceProjectsListCache();
+    return await writeWorkspaceProjectsStateRecord(nextState);
+  });
+}
+
+async function writeWorkspaceProjectsState(snapshot: WorkspaceProjectsSnapshot): Promise<WorkspaceProjectsSnapshot> {
+  const current = await readWorkspaceProjectsStateRecord();
+  const normalized = await writeWorkspaceProjectsStateRecord({
+    ...snapshot,
+    hiddenRootPathKeys: current.hiddenRootPathKeys,
+  });
+  return {
+    projects: normalized.projects,
+    selectedProjectId: normalized.selectedProjectId,
+    threadProjectIdsByThreadId: normalized.threadProjectIdsByThreadId,
+  };
+}
+
+function toWorkspaceThreadLike(thread: unknown): WorkspaceThreadLike | null {
+  if (!thread || typeof thread !== "object" || Array.isArray(thread)) {
+    return null;
+  }
+  const record = thread as Record<string, unknown>;
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  const cwd = typeof record.cwd === "string" ? record.cwd.trim() : "";
+  if (!id || !cwd) {
+    return null;
+  }
+  return { id, cwd };
+}
+
+function parseWorkspaceProjectCreateParams(params: unknown): WorkspaceProjectCreateParams {
+  if (!params || typeof params !== "object") {
+    throw new Error("Workspace project create params must be an object");
+  }
+  const rootPath = validateDesktopOpenPath((params as { rootPath?: unknown }).rootPath);
+  const rawName = (params as { name?: unknown }).name;
+  if (typeof rawName === "undefined" || rawName === null) {
+    return { rootPath };
+  }
+  return {
+    rootPath,
+    name: validateTextPayload(rawName, "workspace project name"),
+  };
+}
+
+function parseWorkspaceProjectSelectParams(params: unknown): WorkspaceProjectSelectParams {
+  if (!params || typeof params !== "object") {
+    throw new Error("Workspace project select params must be an object");
+  }
+  const rawProjectId = (params as { projectId?: unknown }).projectId;
+  if (rawProjectId === null || typeof rawProjectId === "undefined") {
+    return { projectId: null };
+  }
+  return {
+    projectId: validateTextPayload(rawProjectId, "workspace project id").trim() || null,
+  };
+}
+
+function parseWorkspaceProjectRenameParams(params: unknown): WorkspaceProjectRenameParams {
+  if (!params || typeof params !== "object") {
+    throw new Error("Workspace project rename params must be an object");
+  }
+  const projectId = validateTextPayload(
+    (params as { projectId?: unknown }).projectId,
+    "workspace project id",
+  ).trim();
+  const name = validateTextPayload((params as { name?: unknown }).name, "workspace project name").trim();
+  if (!projectId) {
+    throw new Error("workspace project id cannot be empty");
+  }
+  if (!name) {
+    throw new Error("workspace project name cannot be empty");
+  }
+  return { projectId, name };
+}
+
+function parseWorkspaceProjectRootParams(params: unknown): WorkspaceProjectRootParams {
+  if (!params || typeof params !== "object") {
+    throw new Error("Workspace project root params must be an object");
+  }
+  const projectId = validateTextPayload(
+    (params as { projectId?: unknown }).projectId,
+    "workspace project id",
+  ).trim();
+  if (!projectId) {
+    throw new Error("workspace project id cannot be empty");
+  }
+  return {
+    projectId,
+    rootPath: validateDesktopOpenPath((params as { rootPath?: unknown }).rootPath),
+  };
+}
+
+function parseWorkspaceThreadProjectAssignParams(params: unknown): WorkspaceThreadProjectAssignParams {
+  if (!params || typeof params !== "object") {
+    throw new Error("Thread project assignment params must be an object");
+  }
+  const threadId = validateTextPayload((params as { threadId?: unknown }).threadId, "thread id").trim();
+  if (!threadId) {
+    throw new Error("thread id cannot be empty");
+  }
+  const rawProjectId = (params as { projectId?: unknown }).projectId;
+  if (rawProjectId === null || typeof rawProjectId === "undefined") {
+    return { threadId, projectId: null };
+  }
+  return {
+    threadId,
+    projectId: validateTextPayload(rawProjectId, "workspace project id").trim() || null,
+  };
 }
 
 function validateExternalUrl(url: string): URL {
@@ -1595,9 +2044,9 @@ async function readWorktreeOwnerState(): Promise<Record<string, WorktreeOwnerEnt
 }
 
 async function writeWorktreeOwnerState(value: Record<string, WorktreeOwnerEntry>): Promise<void> {
-  const globalState = await readGlobalState();
-  globalState[THREAD_WORKTREE_OWNERS_KEY] = value;
-  await writeGlobalState(globalState);
+  await mutateGlobalState((state) => {
+    state[THREAD_WORKTREE_OWNERS_KEY] = value;
+  });
 }
 
 function parseWorktreeEntryFromUnknown(value: unknown): WorktreeOwnerEntry | null {
@@ -2691,22 +3140,15 @@ function configureElectronStoragePaths() {
 }
 
 function resolveCodexBinary(): string {
-  const env = process.env.CODEX_CLI_PATH || process.env.CUSTOM_CLI_PATH;
-  if (env) return env;
-
-  const exe = process.platform === "win32" ? "codex.exe" : "codex";
-  const candidates = [
-    join(process.resourcesPath, exe),
-    join(process.resourcesPath, "bin", process.platform, process.arch, exe),
-  ];
-
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  return candidates[0];
+  return resolveCodexBinaryPath({
+    cwd: process.cwd(),
+    resourcesPath: process.resourcesPath,
+    platform: process.platform,
+    arch: process.arch,
+    isPackaged: app.isPackaged,
+    overridePath: process.env.CODEX_CLI_PATH || process.env.CUSTOM_CLI_PATH,
+    exists: existsSync,
+  });
 }
 
 class AppServerClient {
@@ -2749,6 +3191,8 @@ class AppServerClient {
     this.started = true;
 
     this.child.on("error", (error) => {
+      this.started = false;
+      this.child = null;
       this.rejectAllPending(new Error(`app-server process failed: ${error.message}`));
     });
 
@@ -2830,8 +3274,14 @@ class AppServerClient {
       appServerStderrStream?.write(chunk);
     });
 
-    this.child.on("exit", () => {
-      this.rejectAllPending(new Error("app-server exited"));
+    this.child.on("exit", (code, signal) => {
+      this.rejectAllPending(
+        new Error(
+          `app-server exited${typeof code === "number" ? ` (code=${code})` : ""}${
+            signal ? ` (signal=${signal})` : ""
+          }`,
+        ),
+      );
       this.pendingServerRequests.clear();
       this.started = false;
       this.child = null;
@@ -2912,6 +3362,20 @@ let mainWindow: BrowserWindow | null = null;
 const UI_ENABLED = true;
 const client = new AppServerClient();
 const IS_VITEST = process.env.VITEST === "true";
+
+function readWindowState(): DesktopWindowState {
+  return {
+    isMaximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
+  };
+}
+
+function sendWindowStateForView() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return;
+  }
+  mainWindow.webContents.send(CHANNEL_WINDOW_STATE_FOR_VIEW, readWindowState());
+}
+
 if (!IS_VITEST) {
   enforceSingleInstanceOrExit();
   configureElectronStoragePaths();
@@ -2922,11 +3386,14 @@ if (!IS_VITEST) {
 }
 
 async function createWindow() {
-  const trustedRendererUrl = pathToFileURL(resolveReplicaRendererIndexPath()).toString();
+  const trustedRendererUrl =
+    process.env.ELECTRON_RENDERER_URL?.trim() || pathToFileURL(resolveReplicaRendererIndexPath()).toString();
+  Menu.setApplicationMenu(null);
   mainWindow = new BrowserWindow({
     width: 1180,
     height: 760,
-    backgroundColor: "#0b0b0f",
+    frame: false,
+    backgroundColor: "#f7f7f8",
     webPreferences: {
       preload: resolvePreloadScriptPath(),
       contextIsolation: true,
@@ -2937,6 +3404,12 @@ async function createWindow() {
       allowRunningInsecureContent: false,
     },
   });
+  mainWindow.removeMenu();
+  mainWindow.on("maximize", sendWindowStateForView);
+  mainWindow.on("unmaximize", sendWindowStateForView);
+  mainWindow.on("enter-full-screen", sendWindowStateForView);
+  mainWindow.on("leave-full-screen", sendWindowStateForView);
+  mainWindow.webContents.on("did-finish-load", sendWindowStateForView);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     openExternalUrlSafely(url);
@@ -3033,8 +3506,6 @@ if (!IS_VITEST) {
     event.returnValue = DEFAULT_BUILD_FLAVOR;
   });
 
-  await createWindow();
-
   const resolveTrustedWebContents = () =>
     mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null;
 
@@ -3058,8 +3529,78 @@ if (!IS_VITEST) {
   });
 
   registerSecureHandle(CHANNEL_GIT_WORKER_FROM_VIEW, async (event, payload: unknown) => {
-    await handleGitWorkerMessage(event, payload);
+    void handleGitWorkerMessage(event, payload);
+    return null;
   });
+
+  const handleAppServerInitialize = createInitializeHandler(
+    (params) => client.request("initialize", params),
+    (method) => client.notify(method),
+  );
+
+  async function requestAppServerWithOverloadProtection<M extends AppServerMethod>(
+    method: M,
+    params: RequestParams<M>,
+  ): Promise<RequestResult<M>> {
+    if (!OVERLOAD_RETRYABLE_APP_SERVER_METHODS.has(method)) {
+      return await client.request(method, params);
+    }
+    const key = JSON.stringify([method, params ?? null]);
+    const existing = pendingRetryableAppServerRequests.get(key);
+    if (existing) {
+      return (await existing) as RequestResult<M>;
+    }
+    const requestPromise = retryOnServerOverloaded(
+      () => client.request(method, params),
+      { attempts: 4, initialDelayMs: 250, maxDelayMs: 1_500 },
+    );
+    pendingRetryableAppServerRequests.set(key, requestPromise);
+    try {
+      return await requestPromise;
+    } finally {
+      pendingRetryableAppServerRequests.delete(key);
+    }
+  }
+
+  async function requestThreadListCached(
+    params: RequestParams<"thread/list">,
+  ): Promise<RequestResult<"thread/list">> {
+    const key = JSON.stringify(params ?? null);
+    const cached = cachedThreadListResponses.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.response;
+    }
+    const existing = pendingThreadListRequests.get(key);
+    if (existing) {
+      return await existing;
+    }
+    const requestVersion = threadListCacheVersion;
+    const requestPromise = requestAppServerWithOverloadProtection("thread/list", params);
+    pendingThreadListRequests.set(key, requestPromise);
+    try {
+      let response = await requestPromise;
+      let merged = mergeObservedThreadsIntoList(observedThreadsById, response, {
+        archived: params.archived === true,
+      });
+      observedThreadsById = merged.observedThreadsById;
+      response = merged.response;
+      if (requestVersion !== threadListCacheVersion) {
+        response = await requestAppServerWithOverloadProtection("thread/list", params);
+        merged = mergeObservedThreadsIntoList(observedThreadsById, response, {
+          archived: params.archived === true,
+        });
+        observedThreadsById = merged.observedThreadsById;
+        response = merged.response;
+      }
+      cachedThreadListResponses.set(key, {
+        expiresAt: Date.now() + THREAD_LIST_CACHE_TTL_MS,
+        response,
+      });
+      return response;
+    } finally {
+      pendingThreadListRequests.delete(key);
+    }
+  }
 
   registerSecureHandle(
     "appserver:initialize",
@@ -3068,18 +3609,74 @@ if (!IS_VITEST) {
       clientInfo: InitializeClientInfo,
       options?: InitializeOptions,
     ) => {
-      const result = await client.request("initialize", {
-        clientInfo,
-        capabilities: options?.capabilities ?? { experimentalApi: false },
-      });
-      client.notify(INITIALIZED_NOTIFICATION.method);
-      return result;
+      return await handleAppServerInitialize(clientInfo, options);
     },
   );
 
+  function extractObservedThreadsFromAppServerResult(
+    method: AppServerMethod,
+    result: unknown,
+  ): WorkspaceThreadLike[] {
+    switch (method) {
+      case "thread/start":
+      case "thread/fork":
+      case "thread/unarchive": {
+        const observed = toWorkspaceThreadLike((result as { thread?: unknown })?.thread);
+        return observed ? [observed] : [];
+      }
+      default:
+        return [];
+    }
+  }
+
+  function rememberObservedThreadsFromAppServerResult(
+    method: AppServerMethod,
+    result: unknown,
+    params: unknown,
+  ) {
+    switch (method) {
+      case "thread/start":
+      case "thread/fork":
+      case "thread/unarchive":
+      case "thread/resume":
+      case "thread/rollback": {
+        const thread = (result as { thread?: unknown })?.thread;
+        if (thread && typeof thread === "object" && !Array.isArray(thread)) {
+          observedThreadsById = rememberObservedThread(
+            observedThreadsById,
+            thread as Thread,
+            false,
+          );
+        }
+        return;
+      }
+      case "thread/archive": {
+        const threadId = (params as { threadId?: unknown })?.threadId;
+        if (typeof threadId === "string" && threadId.trim()) {
+          observedThreadsById = forgetObservedThread(observedThreadsById, threadId);
+        }
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
   registerSecureHandle("appserver:request", async (_evt, method: unknown, params: unknown) => {
     const validated = parseAppServerRequestInvokePayload(method, params);
-    return await client.request(validated.method, validated.params);
+    const result =
+      validated.method === "thread/list"
+        ? await requestThreadListCached(validated.params as RequestParams<"thread/list">)
+        : await requestAppServerWithOverloadProtection(validated.method, validated.params);
+    if (THREAD_LIST_CACHE_INVALIDATION_METHODS.has(validated.method)) {
+      invalidateThreadListCache();
+    }
+    rememberObservedThreadsFromAppServerResult(validated.method, result, validated.params);
+    const observedThreads = extractObservedThreadsFromAppServerResult(validated.method, result);
+    if (observedThreads.length > 0) {
+      await syncWorkspaceProjectsForThreads(observedThreads);
+    }
+    return result;
   });
 
   registerSecureHandle(
@@ -3107,12 +3704,12 @@ if (!IS_VITEST) {
   registerSecureHandle(
     "appserver:config:read",
     async (_evt, params: RequestParams<"config/read">) => {
-      return await client.request("config/read", params);
+      return await requestAppServerWithOverloadProtection("config/read", params);
     },
   );
 
   registerSecureHandle("appserver:configRequirements:read", async () => {
-    return await client.request("configRequirements/read", undefined);
+    return await requestAppServerWithOverloadProtection("configRequirements/read", undefined);
   });
 
   registerSecureHandle(
@@ -3125,14 +3722,25 @@ if (!IS_VITEST) {
   registerSecureHandle(
     "appserver:model:list",
     async (_evt, params: RequestParams<"model/list">) => {
-      return await client.request("model/list", params);
+      const key = JSON.stringify(params ?? null);
+      const existing = pendingModelListRequests.get(key);
+      if (existing) {
+        return await existing;
+      }
+      const requestPromise = requestAppServerWithOverloadProtection("model/list", params);
+      pendingModelListRequests.set(key, requestPromise);
+      try {
+        return await requestPromise;
+      } finally {
+        pendingModelListRequests.delete(key);
+      }
     },
   );
 
   registerSecureHandle(
     "appserver:mcpServerStatus:list",
     async (_evt, params: RequestParams<"mcpServerStatus/list">) => {
-      return await client.request("mcpServerStatus/list", params);
+      return await requestAppServerWithOverloadProtection("mcpServerStatus/list", params);
     },
   );
 
@@ -3144,11 +3752,11 @@ if (!IS_VITEST) {
   );
 
   registerSecureHandle("appserver:account:rateLimits:read", async () => {
-    return await client.request("account/rateLimits/read", undefined);
+    return await requestAppServerWithOverloadProtection("account/rateLimits/read", undefined);
   });
 
   registerSecureHandle("settings:paths:read", async (): Promise<WorkspacePaths> => {
-    const codexHome = resolveCodexHome();
+    const codexHome = resolveAppServerCodexHomePath();
     await ensureDirectory(codexHome);
     return {
       cwd: resolveWorkspaceCwd(),
@@ -3156,23 +3764,163 @@ if (!IS_VITEST) {
     };
   });
 
+  async function syncWorkspaceProjectsForThreads(
+    threads: WorkspaceThreadLike[],
+  ): Promise<WorkspaceProjectsSnapshot> {
+    const persisted = await mutateWorkspaceProjectsState((snapshot) =>
+      syncWorkspaceProjectsWithThreads(snapshot, threads),
+    );
+    return cacheWorkspaceProjectsListSnapshot(toWorkspaceProjectsSnapshot(persisted));
+  }
+
+  async function listThreadsForWorkspaceSync(archived: boolean): Promise<WorkspaceThreadLike[]> {
+    const observedThreads: WorkspaceThreadLike[] = [];
+    let cursor: string | null = null;
+    do {
+      const response = await requestThreadListCached({
+        archived,
+        cursor,
+        sortKey: "updated_at",
+        limit: 100,
+      });
+      for (const thread of response.data) {
+        const observed = toWorkspaceThreadLike(thread);
+        if (observed) {
+          observedThreads.push(observed);
+        }
+      }
+      cursor = response.nextCursor;
+    } while (cursor);
+    return observedThreads;
+  }
+
+  async function syncWorkspaceProjectsFromAppServerThreads(): Promise<WorkspaceProjectsSnapshot> {
+    const activeThreads = await listThreadsForWorkspaceSync(false);
+    const archivedThreads = await listThreadsForWorkspaceSync(true);
+    return await syncWorkspaceProjectsForThreads([...activeThreads, ...archivedThreads]);
+  }
+
+  registerSecureHandle("workspaceProjects:list", async (): Promise<WorkspaceProjectsSnapshot> => {
+    const cached = cachedWorkspaceProjectsListSnapshot;
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.snapshot;
+    }
+    if (pendingWorkspaceProjectsListRequest) {
+      return await pendingWorkspaceProjectsListRequest;
+    }
+    const requestVersion = workspaceProjectsCacheVersion;
+    const requestPromise = (async () => {
+      const snapshot = await syncWorkspaceProjectsFromAppServerThreads();
+      if (requestVersion !== workspaceProjectsCacheVersion) {
+        return cacheWorkspaceProjectsListSnapshot(await readWorkspaceProjectsState());
+      }
+      return cacheWorkspaceProjectsListSnapshot(snapshot);
+    })();
+    pendingWorkspaceProjectsListRequest = requestPromise;
+    try {
+      return await requestPromise;
+    } finally {
+      pendingWorkspaceProjectsListRequest = null;
+    }
+  });
+
+  registerSecureHandle(
+    "workspaceProjects:create",
+    async (_evt, params: unknown): Promise<WorkspaceProjectsSnapshot> => {
+      const validated = parseWorkspaceProjectCreateParams(params);
+      const persisted = await mutateWorkspaceProjectsState((snapshot) =>
+        createWorkspaceProjectInState(snapshot, validated.rootPath, validated.name ?? null),
+      );
+      return cacheWorkspaceProjectsListSnapshot(toWorkspaceProjectsSnapshot(persisted));
+    },
+  );
+
+  registerSecureHandle(
+    "workspaceProjects:select",
+    async (_evt, params: unknown): Promise<WorkspaceProjectsSnapshot> => {
+      const validated = parseWorkspaceProjectSelectParams(params);
+      const persisted = await mutateWorkspaceProjectsState((snapshot) =>
+        selectWorkspaceProjectInState(snapshot, validated.projectId),
+      );
+      return cacheWorkspaceProjectsListSnapshot(toWorkspaceProjectsSnapshot(persisted));
+    },
+  );
+
+  registerSecureHandle(
+    "workspaceProjects:rename",
+    async (_evt, params: unknown): Promise<WorkspaceProjectsSnapshot> => {
+      const validated = parseWorkspaceProjectRenameParams(params);
+      const persisted = await mutateWorkspaceProjectsState((snapshot) =>
+        renameWorkspaceProjectInState(snapshot, validated.projectId, validated.name),
+      );
+      return cacheWorkspaceProjectsListSnapshot(toWorkspaceProjectsSnapshot(persisted));
+    },
+  );
+
+  registerSecureHandle(
+    "workspaceProjects:addRoot",
+    async (_evt, params: unknown): Promise<WorkspaceProjectsSnapshot> => {
+      const validated = parseWorkspaceProjectRootParams(params);
+      const persisted = await mutateWorkspaceProjectsState((snapshot) =>
+        createWorkspaceProjectInState(snapshot, validated.rootPath, null),
+      );
+      return cacheWorkspaceProjectsListSnapshot(toWorkspaceProjectsSnapshot(persisted));
+    },
+  );
+
+  registerSecureHandle(
+    "workspaceProjects:removeRoot",
+    async (_evt, params: unknown): Promise<WorkspaceProjectsSnapshot> => {
+      const validated = parseWorkspaceProjectRootParams(params);
+      const persisted = await mutateWorkspaceProjectsState((snapshot) =>
+        removeWorkspaceProjectRootFromState(snapshot, validated.projectId, validated.rootPath),
+      );
+      return cacheWorkspaceProjectsListSnapshot(toWorkspaceProjectsSnapshot(persisted));
+    },
+  );
+
+  registerSecureHandle(
+    "workspaceProjects:setPrimaryRoot",
+    async (_evt, params: unknown): Promise<WorkspaceProjectsSnapshot> => {
+      const validated = parseWorkspaceProjectRootParams(params);
+      const snapshot = await readWorkspaceProjectsStateRecord();
+      const target = snapshot.projects.find((project) => project.id === validated.projectId) ?? null;
+      if (!target) {
+        throw new Error("Project not found.");
+      }
+      if (workspaceProjectPathKey(target.primaryRoot) !== workspaceProjectPathKey(validated.rootPath)) {
+        throw new Error("Project root not found.");
+      }
+      return cacheWorkspaceProjectsListSnapshot(toWorkspaceProjectsSnapshot(snapshot));
+    },
+  );
+
+  registerSecureHandle(
+    "workspaceProjects:assignThread",
+    async (_evt, params: unknown): Promise<WorkspaceProjectsSnapshot> => {
+      const validated = parseWorkspaceThreadProjectAssignParams(params);
+      const persisted = await mutateWorkspaceProjectsState((snapshot) =>
+        assignThreadWorkspaceProjectInState(snapshot, validated.threadId, validated.projectId),
+      );
+      return cacheWorkspaceProjectsListSnapshot(toWorkspaceProjectsSnapshot(persisted));
+    },
+  );
+
   registerSecureHandle("settings:agents:read", async (): Promise<string> => {
-    const path = resolveCodexHomeChild(AGENTS_FILENAME);
-    return await readTextFileEnsuringExists(path, "");
+    return await readDesktopStateTextFileWithSharedFallback(AGENTS_FILENAME);
   });
 
   registerSecureHandle("settings:agents:write", async (_evt, content: unknown): Promise<void> => {
-    const path = resolveCodexHomeChild(AGENTS_FILENAME);
+    const path = resolveDesktopStateHomeChild(AGENTS_FILENAME);
     await writeTextFileEnsuringParent(path, validateTextPayload(content, "agents.md content"));
   });
 
   registerSecureHandle("settings:remoteSsh:read", async (): Promise<string> => {
-    const path = resolveCodexHomeChild(REMOTE_SSH_FILENAME);
-    return await readTextFileEnsuringExists(path, "");
+    return await readDesktopStateTextFileWithSharedFallback(REMOTE_SSH_FILENAME);
   });
 
   registerSecureHandle("settings:remoteSsh:write", async (_evt, content: unknown): Promise<void> => {
-    const path = resolveCodexHomeChild(REMOTE_SSH_FILENAME);
+    const path = resolveDesktopStateHomeChild(REMOTE_SSH_FILENAME);
     await writeTextFileEnsuringParent(
       path,
       validateTextPayload(content, "remote-ssh-v0.toml content"),
@@ -3306,13 +4054,13 @@ if (!IS_VITEST) {
     async (_evt, params: unknown): Promise<number | null> => {
       const validated = parseWorktreeKeepCountWriteParams(params);
       const value = parseWorktreeKeepCount(validated.value);
-      const state = await readGlobalState();
-      if (value === null) {
-        delete state[WORKTREE_KEEP_COUNT_KEY];
-      } else {
+      await mutateGlobalState((state) => {
+        if (value === null) {
+          delete state[WORKTREE_KEEP_COUNT_KEY];
+          return;
+        }
         state[WORKTREE_KEEP_COUNT_KEY] = value;
-      }
-      await writeGlobalState(state);
+      });
       return value;
     },
   );
@@ -3321,6 +4069,61 @@ if (!IS_VITEST) {
     const safeUrl = validateExternalUrl(url);
     await shell.openExternal(safeUrl.toString());
   });
+
+  registerSecureHandle(CHANNEL_WINDOW_MINIMIZE, async (): Promise<void> => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return;
+    }
+    mainWindow.minimize();
+  });
+
+  registerSecureHandle(CHANNEL_WINDOW_TOGGLE_MAXIMIZE, async (): Promise<DesktopWindowState> => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return { isMaximized: false };
+    }
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+    } else {
+      mainWindow.maximize();
+    }
+    const nextState = readWindowState();
+    sendWindowStateForView();
+    return nextState;
+  });
+
+  registerSecureHandle(CHANNEL_WINDOW_CLOSE, async (): Promise<void> => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return;
+    }
+    mainWindow.close();
+  });
+
+  registerSecureHandle(CHANNEL_WINDOW_STATE_READ, async (): Promise<DesktopWindowState> => {
+    return readWindowState();
+  });
+
+  registerSecureHandle(CHANNEL_PICK_DIRECTORY, async (): Promise<string | null> => {
+    const result = await dialog.showOpenDialog({
+      title: "Add working directory",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    if (result.canceled) {
+      return null;
+    }
+    const selectedPath = result.filePaths[0];
+    return selectedPath ? resolve(selectedPath) : null;
+  });
+
+  registerSecureHandle(CHANNEL_OPEN_PATH, async (_evt, targetPath: unknown) => {
+    const safePath = validateDesktopOpenPath(targetPath);
+    const openTarget = await resolveOpenPathTarget(safePath);
+    const errorMessage = await shell.openPath(openTarget);
+    if (errorMessage) {
+      throw new Error(errorMessage);
+    }
+  });
+
+  await createWindow();
   });
 
   app.on("before-quit", () => {
@@ -3336,3 +4139,4 @@ if (!IS_VITEST) {
     if (process.platform !== "darwin") app.quit();
   });
 }
+

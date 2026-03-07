@@ -1,6 +1,6 @@
 ﻿import { describe, expect, it } from "vitest";
 import { appReducer, createInitialState } from "../appReducer";
-import type { PendingApprovalRequest } from "../appTypes";
+import type { PendingApprovalRequest, ThreadListEntry, ToolEventEntry } from "../appTypes";
 
 function makeCommandApproval(id: string, requestId: string): PendingApprovalRequest {
   return {
@@ -26,6 +26,40 @@ function makeCommandApproval(id: string, requestId: string): PendingApprovalRequ
   };
 }
 
+function makeThread(threadId: string, cwd: string): ThreadListEntry {
+  return {
+    id: threadId,
+    preview: threadId,
+    name: threadId,
+    modelProvider: "openai",
+    cwd,
+    createdAt: 1,
+    updatedAt: 1,
+    status: { type: "active", activeFlags: [] },
+    archived: false,
+    ephemeral: true,
+  };
+}
+
+function makeToolEvent(
+  threadId: string,
+  turnId: string,
+  itemId: string,
+  kind: ToolEventEntry["kind"],
+  detail: string,
+): ToolEventEntry {
+  return {
+    id: `${threadId}-${turnId}-${itemId}-${kind}`,
+    timestamp: 1,
+    kind,
+    threadId,
+    turnId,
+    itemId,
+    title: `tool:${itemId}`,
+    detail,
+  };
+}
+
 describe("appReducer session", () => {
   it("ignores thread-scoped delta actions for non-active thread", () => {
     let state = createInitialState();
@@ -40,6 +74,209 @@ describe("appReducer session", () => {
 
     expect(next).toBe(state);
     expect(next.session.liveAssistantMarkdown).toBe("");
+  });
+
+  it("clears stale runtime content when switching to a thread without a saved view", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-1", "D:/one") });
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-2", "D:/two") });
+    state = appReducer(state, { type: "session/thread", threadId: "thread-1" });
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      prompt: "hello from thread 1",
+    });
+    state = appReducer(state, {
+      type: "session/agent/delta",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      delta: "assistant thread 1",
+    });
+    state = appReducer(state, {
+      type: "session/toolEvent/add",
+      event: makeToolEvent("thread-1", "turn-1", "item-1", "itemStarted", "starting"),
+    });
+
+    const next = appReducer(state, { type: "session/thread", threadId: "thread-2" });
+
+    expect(next.session.threadId).toBe("thread-2");
+    expect(next.session.transcript).toEqual([]);
+    expect(next.session.liveAssistantMarkdown).toBe("");
+    expect(next.session.toolEvents).toEqual([]);
+    expect(next.session.threadViewsById["thread-1"]).toMatchObject({
+      transcript: expect.arrayContaining([
+        expect.objectContaining({
+          role: "user",
+          markdown: "hello from thread 1",
+          turnId: "turn-1",
+        }),
+      ]),
+      liveAssistantMarkdown: "assistant thread 1",
+      toolEvents: [expect.objectContaining({ threadId: "thread-1", turnId: "turn-1" })],
+    });
+  });
+
+  it("restores the saved runtime view when switching back to a previous thread", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-1", "D:/one") });
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-2", "D:/two") });
+    state = appReducer(state, { type: "session/thread", threadId: "thread-1" });
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      prompt: "thread 1 prompt",
+    });
+    state = appReducer(state, {
+      type: "session/agent/delta",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      delta: "thread 1 answer",
+    });
+
+    state = appReducer(state, { type: "session/thread", threadId: "thread-2" });
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-2",
+      turnId: "turn-2",
+      prompt: "thread 2 prompt",
+    });
+    state = appReducer(state, {
+      type: "session/agent/delta",
+      threadId: "thread-2",
+      turnId: "turn-2",
+      delta: "thread 2 answer",
+    });
+
+    const restored = appReducer(state, { type: "session/thread", threadId: "thread-1" });
+
+    expect(restored.session.threadId).toBe("thread-1");
+    expect(restored.session.activeTurnId).toBe("turn-1");
+    expect(restored.session.transcript).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          role: "user",
+          markdown: "thread 1 prompt",
+          turnId: "turn-1",
+        }),
+      ]),
+    );
+    expect(restored.session.liveAssistantMarkdown).toBe("thread 1 answer");
+    expect(restored.session.threadViewsById["thread-2"]).toMatchObject({
+      activeTurnId: "turn-2",
+      liveAssistantMarkdown: "thread 2 answer",
+      transcript: expect.arrayContaining([
+        expect.objectContaining({
+          markdown: "thread 2 prompt",
+          turnId: "turn-2",
+        }),
+      ]),
+    });
+  });
+
+  it("stores hydrated thread content as a dedicated thread view snapshot", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-1", "D:/one") });
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-2", "D:/two") });
+    state = appReducer(state, { type: "session/thread", threadId: "thread-1" });
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      prompt: "thread 1 prompt",
+    });
+
+    const hydrated = appReducer(state, {
+      type: "session/thread/hydrate",
+      threadId: "thread-2",
+      transcript: [
+        {
+          id: "assistant-2",
+          timestamp: 2,
+          role: "assistant",
+          markdown: "hydrated thread 2",
+          turnId: "turn-2",
+        },
+      ],
+      toolEvents: [makeToolEvent("thread-2", "turn-2", "item-2", "itemCompleted", "done")],
+      toolItems: [],
+    });
+
+    expect(hydrated.session.threadId).toBe("thread-2");
+    expect(hydrated.session.transcript).toEqual([
+      expect.objectContaining({
+        role: "assistant",
+        markdown: "hydrated thread 2",
+        turnId: "turn-2",
+      }),
+    ]);
+    expect(hydrated.session.threadViewsById["thread-1"]).toMatchObject({
+      activeTurnId: "turn-1",
+      transcript: expect.arrayContaining([
+        expect.objectContaining({
+          markdown: "thread 1 prompt",
+          turnId: "turn-1",
+        }),
+      ]),
+    });
+    expect(hydrated.session.threadViewsById["thread-2"]).toMatchObject({
+      transcript: expect.arrayContaining([
+        expect.objectContaining({
+          markdown: "hydrated thread 2",
+          turnId: "turn-2",
+        }),
+      ]),
+      toolEvents: [expect.objectContaining({ threadId: "thread-2", turnId: "turn-2" })],
+    });
+  });
+
+  it("updates a background thread snapshot when its turn completes after switching away", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-a", "D:/one") });
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-b", "D:/two") });
+    state = appReducer(state, { type: "session/thread", threadId: "thread-a" });
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-a",
+      turnId: "turn-a",
+      prompt: "hello",
+    });
+    state = appReducer(state, {
+      type: "session/agent/final",
+      threadId: "thread-a",
+      turnId: "turn-a",
+      text: "done",
+    });
+    state = appReducer(state, { type: "session/thread", threadId: "thread-b" });
+
+    const completed = appReducer(state, {
+      type: "session/turn/status",
+      threadId: "thread-a",
+      turnId: "turn-a",
+      status: "completed",
+      error: null,
+    });
+
+    expect(completed.session.threadId).toBe("thread-b");
+    expect(completed.session.threadViewsById["thread-a"]).toMatchObject({
+      activeTurnId: null,
+      running: false,
+      turnStatus: "completed",
+      liveAssistantMarkdown: "",
+      transcript: expect.arrayContaining([
+        expect.objectContaining({
+          role: "user",
+          markdown: "hello",
+          turnId: "turn-a",
+        }),
+        expect.objectContaining({
+          role: "assistant",
+          markdown: "done",
+          turnId: "turn-a",
+        }),
+      ]),
+    });
   });
 
   it("flushes live reasoning/assistant output into transcript when turn completes", () => {
@@ -81,6 +318,34 @@ describe("appReducer session", () => {
       "reasoning",
       "assistant",
     ]);
+  });
+
+  it("preserves multiple finalized assistant segments within the same turn", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      prompt: "Do the work",
+    });
+
+    state = appReducer(state, {
+      type: "session/agent/final",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      text: "First answer chunk",
+    });
+    state = appReducer(state, {
+      type: "session/agent/final",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      text: "Second answer chunk",
+    });
+
+    expect(state.session.liveAssistantMarkdown).toBe("");
+    expect(
+      state.session.transcript.filter((entry) => entry.role === "assistant").map((entry) => entry.markdown),
+    ).toEqual(["First answer chunk", "Second answer chunk"]);
   });
 
   it("requires thread+turn match for plan and diff updates", () => {
@@ -179,6 +444,7 @@ describe("appReducer session", () => {
       threadId: "thread-2",
       transcript: [],
       toolEvents: [],
+      toolItems: [],
     });
 
     expect(hydrated.session.turnPlanExplanation).toBeNull();
@@ -223,18 +489,27 @@ describe("appReducer session", () => {
 
   it("annotates tool events with item trace sequencing", () => {
     let state = createInitialState();
+    state = appReducer(state, { type: "session/thread", threadId: "thread-1" });
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      prompt: "trace tools",
+    });
 
     state = appReducer(state, {
       type: "session/toolEvent/add",
       event: {
         id: "tool-1",
         timestamp: 100,
+        lastUpdatedAt: 100,
         kind: "itemStarted",
         threadId: "thread-1",
         turnId: "turn-1",
         itemId: "item-1",
         title: "command: git status",
         detail: "starting",
+        itemStatus: "inProgress",
       },
     });
     state = appReducer(state, {
@@ -255,12 +530,14 @@ describe("appReducer session", () => {
       event: {
         id: "tool-3",
         timestamp: 120,
+        lastUpdatedAt: 120,
         kind: "itemCompleted",
         threadId: "thread-1",
         turnId: "turn-1",
         itemId: "item-1",
         title: "command: git status",
-        detail: "done",
+        detail: "failed",
+        itemStatus: "failed",
       },
     });
 
@@ -268,7 +545,10 @@ describe("appReducer session", () => {
     expect(state.session.toolEvents[0]?.traceId).toBe("thread-1:turn-1:item-1");
     expect(state.session.toolEvents[0]?.tracePhase).toBe("itemCompleted");
     expect(state.session.toolEvents[0]?.traceSequence).toBe(1);
-    expect(state.session.toolEvents[0]?.detail).toBe("done");
+    expect(state.session.toolEvents[0]?.timestamp).toBe(100);
+    expect(state.session.toolEvents[0]?.lastUpdatedAt).toBe(120);
+    expect(state.session.toolEvents[0]?.itemStatus).toBe("failed");
+    expect(state.session.toolEvents[0]?.detail).toBe("failed");
     expect(state.session.toolEvents[1]?.tracePhase).toBe("delta");
     expect(state.session.toolEvents[1]?.traceSequence).toBe(2);
     expect(state.session.toolEvents[1]?.deltaSequence).toBe(1);
@@ -276,6 +556,13 @@ describe("appReducer session", () => {
 
   it("builds collab observability structures from collab tool events", () => {
     let state = createInitialState();
+    state = appReducer(state, { type: "session/thread", threadId: "thread-1" });
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      prompt: "spawn agent",
+    });
 
     state = appReducer(state, {
       type: "session/toolEvent/add",
@@ -484,6 +771,144 @@ describe("appReducer session", () => {
     });
     expect(state.session.modelReroutes).toHaveLength(1);
     expect(state.session.modelReroutes[0]?.toModel).toBe("openai:gpt-5-mini");
+  });
+
+  it("dismisses model reroute events and clears them on new turns", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/model/rerouted",
+      event: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        fromModel: "deepseek:chat",
+        toModel: "openai:gpt-5-mini",
+        reason: "highRiskCyberActivity",
+      },
+    });
+
+    state = appReducer(state, {
+      type: "session/model/rerouted/dismiss",
+      threadId: "thread-1",
+      turnId: "turn-1",
+    });
+    expect(state.session.modelReroutes).toEqual([]);
+
+    state = appReducer(state, {
+      type: "session/model/rerouted",
+      event: {
+        threadId: "thread-1",
+        turnId: "turn-2",
+        fromModel: "deepseek:chat",
+        toModel: "openai:gpt-5-mini",
+        reason: "highRiskCyberActivity",
+      },
+    });
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-3",
+      prompt: "continue",
+    });
+    expect(state.session.modelReroutes).toEqual([]);
+  });
+
+  it("tracks runtime activity cards and resets them when starting or hydrating a thread", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/activity/upsert",
+      activity: {
+        kind: "dynamicTool",
+        id: "activity-1",
+        requestId: "req-1",
+        timestamp: 10,
+        threadId: "thread-1",
+        turnId: "turn-1",
+        tool: "desktop.execCommand",
+        callId: "call-1",
+        status: "inProgress",
+        argumentsText: '{"command":"echo hi"}',
+        outputText: null,
+        success: null,
+        url: null,
+      },
+    });
+    state = appReducer(state, {
+      type: "session/activity/upsert",
+      activity: {
+        kind: "dynamicTool",
+        id: "activity-1",
+        requestId: "req-1",
+        timestamp: 11,
+        threadId: "thread-1",
+        turnId: "turn-1",
+        tool: "desktop.execCommand",
+        callId: "call-1",
+        status: "completed",
+        argumentsText: '{"command":"echo hi"}',
+        outputText: "exitCode: 0",
+        success: true,
+        url: null,
+      },
+    });
+
+    expect(state.session.activityCards).toHaveLength(1);
+    expect(state.session.activityCards[0]).toMatchObject({
+      status: "completed",
+      outputText: "exitCode: 0",
+    });
+
+    state = appReducer(state, {
+      type: "session/activity/dismiss",
+      activityId: "activity-1",
+    });
+    expect(state.session.activityCards).toEqual([]);
+
+    state = appReducer(state, {
+      type: "session/activity/upsert",
+      activity: {
+        kind: "chatgptAuthRefresh",
+        id: "activity-refresh",
+        requestId: "req-refresh",
+        timestamp: 12,
+        threadId: null,
+        turnId: null,
+        status: "completed",
+        chatgptAccountId: "workspace-1",
+        planType: "plus",
+        detail: null,
+      },
+    });
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-2",
+      prompt: "continue",
+    });
+    expect(state.session.activityCards).toEqual([]);
+
+    state = appReducer(state, {
+      type: "session/activity/upsert",
+      activity: {
+        kind: "chatgptAuthRefresh",
+        id: "activity-refresh-2",
+        requestId: "req-refresh-2",
+        timestamp: 13,
+        threadId: null,
+        turnId: null,
+        status: "failed",
+        chatgptAccountId: "workspace-2",
+        planType: null,
+        detail: "login expired",
+      },
+    });
+    state = appReducer(state, {
+      type: "session/thread/hydrate",
+      threadId: "thread-2",
+      transcript: [],
+      toolEvents: [],
+      toolItems: [],
+    });
+    expect(state.session.activityCards).toEqual([]);
   });
 });
 

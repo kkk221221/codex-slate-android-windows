@@ -1,0 +1,18 @@
+path,id,name,type,depth,x,y,width,height,clip,layout,gap,alignItems,justifyContent,padding,paddingTop,paddingRight,paddingBottom,paddingLeft,cornerRadius,fill,strokeThickness,strokeFill,fontFamily,fontSize,fontWeight,textFill,content,iconFontFamily,iconFontName
+NLB0s,NLB0s,popoverModel,frame,0,884,2893,220,,,vertical,,,,,,,,,8,#FFFFFF,1,#EAEAEA,,,,,,,
+NLB0s/k7w4H,k7w4H,,frame,1,,,,,,,,,,"[8,8,4,8]",8,8,4,8,,,,,,,,,,,
+NLB0s/k7w4H/G0GVx,G0GVx,,text,2,,,,,,,,,,,,,,,,#AAAAAA,,,Inter,11,600,#AAAAAA,CLOUD MODELS,,
+NLB0s/hb1a4,hb1a4,mi2,frame,1,,,fill_container,,,,8,center,,"[6,8,6,8]",6,8,6,8,6,#F6F6F7,,,,,,,,,
+NLB0s/hb1a4/baxAR,baxAR,,frame,2,,,16,16,,,,,,,,,,,,"{""type"":""image"",""enabled"":true,""url"":""./images/claude-color.svg"",""mode"":""fit""}",,,,,,,,,
+NLB0s/hb1a4/bhLe3,bhLe3,,text,2,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Claude 3.5 Sonnet,,
+NLB0s/hb1a4/HC8Iq,HC8Iq,,icon_font,2,,,16,16,,,,,,,,,,,,#111111,,,,,,,,lucide,check
+NLB0s/qWqgD,qWqgD,mi3,frame,1,,,fill_container,,,,8,center,,"[6,8,6,8]",6,8,6,8,6,#FFFFFF,,,,,,,,,
+NLB0s/qWqgD/93Z8h,93Z8h,,frame,2,,,16,16,,,,,,,,,,,,"{""type"":""image"",""enabled"":true,""url"":""./images/deepseek-color.svg"",""mode"":""fit""}",,,,,,,,,
+NLB0s/qWqgD/UhN6Q,UhN6Q,,text,2,,,,,,,,,,,,,,,,#111111,,,Inter,13,normal,#111111,DeepSeek-V3,,
+NLB0s/qWqgD/rx8nK,rx8nK,,frame,2,,,16,16,,,,,,,,,,,,,,,,,,,,,
+NLB0s/hmMOA,hmMOA,,frame,1,,,,,,,,,,"[8,8,4,8]",8,8,4,8,,,,,,,,,,,
+NLB0s/hmMOA/GJTD0,GJTD0,,text,2,,,,,,,,,,,,,,,,#AAAAAA,,,Inter,11,600,#AAAAAA,LOCAL MODELS,,
+NLB0s/LFaWJ,LFaWJ,mi4,frame,1,,,fill_container,,,,8,center,,"[6,8,6,8]",6,8,6,8,6,#FFFFFF,,,,,,,,,
+NLB0s/LFaWJ/bcXXq,bcXXq,,frame,2,,,16,16,,,,,,,,,,,,"{""type"":""image"",""enabled"":true,""url"":""./images/ollama.svg"",""mode"":""fit""}",,,,,,,,,
+NLB0s/LFaWJ/UYmFD,UYmFD,,text,2,,,,,,,,,,,,,,,,#111111,,,Inter,13,normal,#111111,Llama-3-8B-Instruct,,
+NLB0s/LFaWJ/dXmWT,dXmWT,,frame,2,,,16,16,,,,,,,,,,,,,,,,,,,,,

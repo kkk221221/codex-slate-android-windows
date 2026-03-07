@@ -1,5 +1,5 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+﻿import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const isWin = process.platform === "win32";
@@ -10,6 +10,10 @@ function runtimeRoot() {
 
 function pidRecordPath() {
   return join(runtimeRoot(), "desktop-main.json");
+}
+
+function heartbeatPath() {
+  return join(runtimeRoot(), "dev-heartbeat");
 }
 
 function readPid() {
@@ -62,7 +66,11 @@ function isOurElectronProcess(pid) {
   if (!cmd) return false;
   const cwd = process.cwd();
   const expectedMainEntry = join(cwd, "dist", "main", "index.js");
-  return cmd.includes(cwd) && (cmd.includes(expectedMainEntry) || cmd.toLowerCase().includes("electron"));
+  const expectedAppPath = `--app-path="${cwd}"`;
+  return (
+    cmd.toLowerCase().includes("electron") &&
+    (cmd.includes(expectedMainEntry) || cmd.includes(expectedAppPath) || /electron(?:\.exe)?\s+\.$/i.test(cmd))
+  );
 }
 
 function killTree(pid) {
@@ -81,14 +89,37 @@ function killTree(pid) {
   }
 }
 
+async function waitForExit(pid, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!isAlive(pid)) {
+      return true;
+    }
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+  }
+  return !isAlive(pid);
+}
+
+function clearRuntimeMarkers() {
+  for (const path of [pidRecordPath(), heartbeatPath()]) {
+    try {
+      rmSync(path, { force: true });
+    } catch {
+      // ignore
+    }
+  }
+}
+
 const pid = readPid();
 if (!pid) {
   console.log("[dev:kill] no pid record found");
+  clearRuntimeMarkers();
   process.exit(0);
 }
 
 if (!isAlive(pid)) {
   console.log(`[dev:kill] pid ${pid} is not running`);
+  clearRuntimeMarkers();
   process.exit(0);
 }
 
@@ -99,4 +130,9 @@ if (!isOurElectronProcess(pid)) {
 
 console.log(`[dev:kill] killing Electron pid=${pid}`);
 killTree(pid);
-
+const exited = await waitForExit(pid, 10_000);
+if (!exited) {
+  console.error(`[dev:kill] pid ${pid} still alive after timeout`);
+  process.exit(1);
+}
+clearRuntimeMarkers();

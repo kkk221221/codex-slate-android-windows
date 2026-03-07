@@ -13,6 +13,7 @@ import type {
   ServerRequestResponseContext,
   ServerRequestResult,
 } from "../shared/appserver";
+import type { DesktopWindowState } from "../shared/windowControls";
 
 const CHANNEL_SHOW_CONTEXT_MENU = "codex_desktop:show-context-menu";
 const CHANNEL_GET_SENTRY_INIT_OPTIONS = "codex_desktop:get-sentry-init-options";
@@ -20,6 +21,11 @@ const CHANNEL_GET_BUILD_FLAVOR = "codex_desktop:get-build-flavor";
 const CHANNEL_TRIGGER_SENTRY_TEST = "codex_desktop:trigger-sentry-test";
 const CHANNEL_MESSAGE_FROM_VIEW = "codex_desktop:message-from-view";
 const CHANNEL_MESSAGE_FOR_VIEW = "codex_desktop:message-for-view";
+const CHANNEL_WINDOW_MINIMIZE = "codex_desktop:window:minimize";
+const CHANNEL_WINDOW_TOGGLE_MAXIMIZE = "codex_desktop:window:toggle-maximize";
+const CHANNEL_WINDOW_CLOSE = "codex_desktop:window:close";
+const CHANNEL_WINDOW_STATE_READ = "codex_desktop:window:state:read";
+const CHANNEL_WINDOW_STATE_FOR_VIEW = "codex_desktop:window:state:for-view";
 const WINDOW_TYPE = "electron";
 
 function workerFromViewChannel(workerId: string) {
@@ -33,6 +39,8 @@ function workerForViewChannel(workerId: string) {
 type WorkerListener = (payload: unknown) => void;
 const workerSubscribers = new Map<string, Set<WorkerListener>>();
 const workerBridges = new Map<string, ((event: unknown, payload: unknown) => void)>();
+type WindowStateListener = (state: DesktopWindowState) => void;
+const windowStateSubscribers = new Set<WindowStateListener>();
 
 const sentryInitOptions = ipcRenderer.sendSync(CHANNEL_GET_SENTRY_INIT_OPTIONS) ?? {};
 const buildFlavor = ipcRenderer.sendSync(CHANNEL_GET_BUILD_FLAVOR) ?? "dev";
@@ -111,10 +119,31 @@ const electronBridge = {
   getSentryInitOptions: () => sentryInitOptions,
   getAppSessionId: () => sentryInitOptions?.codexAppSessionId,
   getBuildFlavor: () => buildFlavor,
+  minimizeWindow: async () => {
+    await ipcRenderer.invoke(CHANNEL_WINDOW_MINIMIZE);
+  },
+  toggleMaximizeWindow: () => ipcRenderer.invoke(CHANNEL_WINDOW_TOGGLE_MAXIMIZE),
+  closeWindow: async () => {
+    await ipcRenderer.invoke(CHANNEL_WINDOW_CLOSE);
+  },
+  getWindowState: () => ipcRenderer.invoke(CHANNEL_WINDOW_STATE_READ),
+  onWindowStateChange: (listener: WindowStateListener) => {
+    windowStateSubscribers.add(listener);
+    return () => {
+      windowStateSubscribers.delete(listener);
+    };
+  },
 };
 
 ipcRenderer.on(CHANNEL_MESSAGE_FOR_VIEW, (_event, payload) => {
   window.dispatchEvent(new MessageEvent("message", { data: payload }));
+});
+
+ipcRenderer.on(CHANNEL_WINDOW_STATE_FOR_VIEW, (_event, payload) => {
+  const state = payload as DesktopWindowState;
+  for (const listener of windowStateSubscribers) {
+    listener(state);
+  }
 });
 
 contextBridge.exposeInMainWorld("codexWindowType", WINDOW_TYPE);
@@ -166,7 +195,19 @@ const api: CodexDesktopApi = {
   readWorktreeKeepCount: () => ipcRenderer.invoke("settings:worktreeKeepCount:read"),
   writeWorktreeKeepCount: (params) => ipcRenderer.invoke("settings:worktreeKeepCount:write", params),
   readWorkspacePaths: () => ipcRenderer.invoke("settings:paths:read"),
+  listWorkspaceProjects: () => ipcRenderer.invoke("workspaceProjects:list"),
+  createWorkspaceProject: (params) => ipcRenderer.invoke("workspaceProjects:create", params),
+  selectWorkspaceProject: (params) => ipcRenderer.invoke("workspaceProjects:select", params),
+  renameWorkspaceProject: (params) => ipcRenderer.invoke("workspaceProjects:rename", params),
+  addWorkspaceProjectRoot: (params) => ipcRenderer.invoke("workspaceProjects:addRoot", params),
+  removeWorkspaceProjectRoot: (params) => ipcRenderer.invoke("workspaceProjects:removeRoot", params),
+  setWorkspaceProjectPrimaryRoot: (params) =>
+    ipcRenderer.invoke("workspaceProjects:setPrimaryRoot", params),
+  assignThreadWorkspaceProject: (params) =>
+    ipcRenderer.invoke("workspaceProjects:assignThread", params),
+  pickDirectory: () => ipcRenderer.invoke("desktop:pickDirectory"),
   openExternal: (url) => ipcRenderer.invoke("desktop:openExternal", url),
+  openPath: (path) => ipcRenderer.invoke("desktop:openPath", path),
   request: <M extends AppServerMethod>(method: M, params: RequestParams<M>) =>
     ipcRenderer.invoke("appserver:request", method, params) as Promise<RequestResult<M>>,
   onServerRequest: (fn) => {

@@ -72,7 +72,7 @@ export interface IngressVersionPolicy {
 }
 
 export interface IngressValidationContext {
-  session: Pick<SessionState, "threadId" | "activeTurnId">;
+  session: Pick<SessionState, "threadId" | "activeTurnId" | "threadViewsById">;
   versionPolicy?: IngressVersionPolicy;
 }
 
@@ -211,7 +211,7 @@ function extractTurnScopeIdentifiers(
 function validateOrphan(
   method: AppServerNotification["method"],
   params: Record<string, unknown>,
-  session: Pick<SessionState, "threadId" | "activeTurnId">,
+  session: Pick<SessionState, "threadId" | "activeTurnId" | "threadViewsById">,
 ): IngressRejected | null {
   if (!TURN_SCOPED_METHODS.has(method)) {
     return null;
@@ -224,21 +224,22 @@ function validateOrphan(
 
   const { threadId, turnId } = identifiers;
 
-  if (session.threadId && session.threadId !== threadId) {
+  const trackedTurnId =
+    session.threadId === threadId
+      ? session.activeTurnId
+      : session.threadViewsById[threadId]?.activeTurnId ?? null;
+
+  if (!trackedTurnId) {
     return reject(
       "orphan",
-      `Thread mismatch for ${method}. active=${session.threadId}; incoming=${threadId}`,
+      `No tracked turn for incoming ${method}. incomingThread=${threadId}; incomingTurn=${turnId}`,
     );
   }
 
-  if (!session.activeTurnId) {
-    return reject("orphan", `No active turn for incoming ${method}. incomingTurn=${turnId}`);
-  }
-
-  if (session.activeTurnId !== turnId) {
+  if (trackedTurnId !== turnId) {
     return reject(
       "orphan",
-      `Turn mismatch for ${method}. active=${session.activeTurnId}; incoming=${turnId}`,
+      `Turn mismatch for ${method}. tracked=${trackedTurnId}; incoming=${turnId}; thread=${threadId}`,
     );
   }
 

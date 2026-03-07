@@ -1,36 +1,40 @@
-﻿import type { Config } from "../../../protocol/v2/Config";
-import type { ConfigRequirements } from "../../../protocol/v2/ConfigRequirements";
-import type { RequestId } from "../../../protocol/RequestId";
-import type { ApplyPatchApprovalParams } from "../../../protocol/ApplyPatchApprovalParams";
-import type { CommandExecutionApprovalDecision } from "../../../protocol/v2/CommandExecutionApprovalDecision";
-import type { CommandExecutionRequestApprovalParams } from "../../../protocol/v2/CommandExecutionRequestApprovalParams";
-import type { DynamicToolCallParams } from "../../../protocol/v2/DynamicToolCallParams";
-import type { ExecCommandApprovalParams } from "../../../protocol/ExecCommandApprovalParams";
-import type { FileChangeApprovalDecision } from "../../../protocol/v2/FileChangeApprovalDecision";
-import type { FileChangeRequestApprovalParams } from "../../../protocol/v2/FileChangeRequestApprovalParams";
-import type { JsonValue } from "../../../protocol/serde_json/JsonValue";
-import type { Personality } from "../../../protocol/Personality";
-import type { ReasoningSummary } from "../../../protocol/ReasoningSummary";
-import type { ReviewDecision } from "../../../protocol/ReviewDecision";
-import type { Thread } from "../../../protocol/v2/Thread";
-import type { AppInfo } from "../../../protocol/v2/AppInfo";
-import type { ConfigWarningNotification } from "../../../protocol/v2/ConfigWarningNotification";
-import type { DeprecationNoticeNotification } from "../../../protocol/v2/DeprecationNoticeNotification";
-import type { ModelReroutedNotification } from "../../../protocol/v2/ModelReroutedNotification";
-import type { ToolRequestUserInputParams } from "../../../protocol/v2/ToolRequestUserInputParams";
-import type { TurnPlanStep } from "../../../protocol/v2/TurnPlanStep";
-import type { TurnStatus } from "../../../protocol/v2/TurnStatus";
-import type { CollabAgentState } from "../../../protocol/v2/CollabAgentState";
-import type { CollabAgentStatus } from "../../../protocol/v2/CollabAgentStatus";
-import type { CollabAgentTool } from "../../../protocol/v2/CollabAgentTool";
-import type { CollabAgentToolCallStatus } from "../../../protocol/v2/CollabAgentToolCallStatus";
-import type { AskForApproval } from "../../../protocol/v2/AskForApproval";
-import type { SandboxPolicy } from "../../../protocol/v2/SandboxPolicy";
-import type { CollaborationMode } from "../../../protocol/CollaborationMode";
-import type { ReasoningEffort } from "../../../protocol/ReasoningEffort";
-import type { McpServerStatus } from "../../../protocol/v2/McpServerStatus";
-import type { SkillsListEntry } from "../../../protocol/v2/SkillsListEntry";
-import type { RateLimitSnapshot } from "../../../protocol/v2/RateLimitSnapshot";
+import type { Config } from "../../protocol/v2/Config";
+import type { ConfigRequirements } from "../../protocol/v2/ConfigRequirements";
+import type { RequestId } from "../../protocol/RequestId";
+import type { ApplyPatchApprovalParams } from "../../protocol/ApplyPatchApprovalParams";
+import type { CommandExecutionApprovalDecision } from "../../protocol/v2/CommandExecutionApprovalDecision";
+import type { CommandExecutionRequestApprovalParams } from "../../protocol/v2/CommandExecutionRequestApprovalParams";
+import type { DynamicToolCallParams } from "../../protocol/v2/DynamicToolCallParams";
+import type { ExecCommandApprovalParams } from "../../protocol/ExecCommandApprovalParams";
+import type { FileChangeApprovalDecision } from "../../protocol/v2/FileChangeApprovalDecision";
+import type { FileChangeRequestApprovalParams } from "../../protocol/v2/FileChangeRequestApprovalParams";
+import type { JsonValue } from "../../protocol/serde_json/JsonValue";
+import type { Personality } from "../../protocol/Personality";
+import type { ReasoningSummary } from "../../protocol/ReasoningSummary";
+import type { ReviewDecision } from "../../protocol/ReviewDecision";
+import type { Thread } from "../../protocol/v2/Thread";
+import type { ThreadItem } from "../../protocol/v2/ThreadItem";
+import type { AppInfo } from "../../protocol/v2/AppInfo";
+import type { ConfigWarningNotification } from "../../protocol/v2/ConfigWarningNotification";
+import type { DeprecationNoticeNotification } from "../../protocol/v2/DeprecationNoticeNotification";
+import type { ModelReroutedNotification } from "../../protocol/v2/ModelReroutedNotification";
+import type { ToolRequestUserInputParams } from "../../protocol/v2/ToolRequestUserInputParams";
+import type { TurnPlanStep } from "../../protocol/v2/TurnPlanStep";
+import type { TurnStatus } from "../../protocol/v2/TurnStatus";
+import type { CollabAgentState } from "../../protocol/v2/CollabAgentState";
+import type { CollabAgentStatus } from "../../protocol/v2/CollabAgentStatus";
+import type { CollabAgentTool } from "../../protocol/v2/CollabAgentTool";
+import type { CollabAgentToolCallStatus } from "../../protocol/v2/CollabAgentToolCallStatus";
+import type { AskForApproval } from "../../protocol/v2/AskForApproval";
+import type { SandboxPolicy } from "../../protocol/v2/SandboxPolicy";
+import type { CollaborationMode } from "../../protocol/CollaborationMode";
+import type { ReasoningEffort } from "../../protocol/ReasoningEffort";
+import type { McpServerStatus } from "../../protocol/v2/McpServerStatus";
+import type { SkillsListEntry } from "../../protocol/v2/SkillsListEntry";
+import type { RateLimitSnapshot } from "../../protocol/v2/RateLimitSnapshot";
+import type { Account } from "../../protocol/v2/Account";
+import type { AuthMode } from "../../protocol/AuthMode";
+import type { WorkspaceProject } from "../../shared/appserver";
 
 export type PageId = "session" | "settings";
 export type ConnectionState = "idle" | "initializing" | "ready" | "error";
@@ -50,6 +54,7 @@ export interface TranscriptEntry {
   timestamp: number;
   role: MessageRole;
   markdown: string;
+  turnId?: string | null;
 }
 
 export interface ThreadListEntry {
@@ -75,16 +80,19 @@ export type ToolEventKind =
   | "planDelta";
 
 export type ToolEventTracePhase = "itemStarted" | "delta" | "itemCompleted";
+export type ToolEventItemStatus = "inProgress" | "completed" | "failed" | "declined";
 
 export interface ToolEventEntry {
   id: string;
   timestamp: number;
+  lastUpdatedAt?: number;
   kind: ToolEventKind;
   threadId: string;
   turnId: string;
   itemId: string;
   title: string;
   detail: string;
+  itemStatus?: ToolEventItemStatus;
   traceId?: string;
   tracePhase?: ToolEventTracePhase;
   traceSequence?: number;
@@ -183,11 +191,16 @@ export type PendingApprovalRequest =
   | DynamicToolApprovalRequest
   | ApplyPatchApprovalRequest
   | ExecCommandApprovalRequest;
+
+// Some server-side approval decisions are object variants (e.g. acceptWithExecpolicyAmendment).
+// The UI stores user choice as a string, so we encode those object decisions as JSON.
+export type EncodedCommandDecision = `cmdDecision:${string}`;
 export type ApprovalDecisionValue =
   | CommandExecutionApprovalDecision
   | FileChangeApprovalDecision
   | ReviewDecision
   | `toolInput:${string}`
+  | EncodedCommandDecision
   | "submit";
 export type ApprovalDecisionInput = Extract<ApprovalDecisionValue, string>;
 
@@ -214,12 +227,75 @@ export interface SessionGitWorkerState {
   lastUpdatedAt: number | null;
 }
 
+interface SessionActivityBase {
+  id: string;
+  requestId: RequestId;
+  timestamp: number;
+  threadId: string | null;
+  turnId: string | null;
+}
+
+export interface DynamicToolActivityCard extends SessionActivityBase {
+  kind: "dynamicTool";
+  tool: string;
+  callId: string;
+  status: "inProgress" | "completed";
+  argumentsText: string;
+  outputText: string | null;
+  success: boolean | null;
+  url: string | null;
+}
+
+export interface ChatGptAuthRefreshActivityCard extends SessionActivityBase {
+  kind: "chatgptAuthRefresh";
+  status: "completed" | "failed";
+  chatgptAccountId: string | null;
+  planType: string | null;
+  detail: string | null;
+}
+
+export type SessionActivityCard =
+  | DynamicToolActivityCard
+  | ChatGptAuthRefreshActivityCard;
+
+export interface SessionThreadViewState {
+  activeTurnId: string | null;
+  turnStatus: TurnStatus | "idle";
+  running: boolean;
+  error: string | null;
+  interrupting: boolean;
+  steering: boolean;
+  transcript: TranscriptEntry[];
+  liveAssistantMarkdown: string;
+  liveReasoningMarkdown: string;
+  turnPlanExplanation: string | null;
+  turnPlanSteps: TurnPlanStep[];
+  turnPlanDelta: string;
+  turnDiff: string;
+  toolEvents: ToolEventEntry[];
+  toolItems: ThreadItem[];
+  agentsRegistry: Record<string, AgentRegistryEntry>;
+  agentsByParentThread: Record<string, string[]>;
+  collabLinks: Record<string, CollabLinkEntry>;
+  modelReroutes: ModelReroutedNotification[];
+  activityCards: SessionActivityCard[];
+  approvals: PendingApprovalRequest[];
+  resolvedApprovalRequests: Array<{ requestId: RequestId; timestamp: number }>;
+  allowWritesUnder: string[];
+}
+
 export interface SessionState {
   threadId: string | null;
   selectedThreadId: string | null;
+  mainView: "chat" | "skills";
+  projects: WorkspaceProject[];
+  selectedProjectId: string | null;
+  threadProjectIdsByThreadId: Record<string, string>;
   threads: ThreadListEntry[];
   threadsLoading: boolean;
   threadsError: string | null;
+  projectsLoading: boolean;
+  projectsError: string | null;
   showArchivedThreads: boolean;
   activeTurnId: string | null;
   turnStatus: TurnStatus | "idle";
@@ -241,11 +317,16 @@ export interface SessionState {
   turnPlanDelta: string;
   turnDiff: string;
   toolEvents: ToolEventEntry[];
+  toolItems: ThreadItem[];
   agentsRegistry: Record<string, AgentRegistryEntry>;
   agentsByParentThread: Record<string, string[]>;
   collabLinks: Record<string, CollabLinkEntry>;
   modelReroutes: ModelReroutedNotification[];
+  activityCards: SessionActivityCard[];
   approvals: PendingApprovalRequest[];
+  resolvedApprovalRequests: Array<{ requestId: RequestId; timestamp: number }>;
+  allowWritesUnder: string[];
+  threadViewsById: Record<string, SessionThreadViewState>;
   git: SessionGitWorkerState;
 }
 
@@ -333,6 +414,19 @@ export interface AccountRateLimitsState {
   lastLoadedAt: number | null;
 }
 
+export interface AccountSettingsState {
+  loading: boolean;
+  loginPending: boolean;
+  error: string | null;
+  authMode: AuthMode | null;
+  account: Account | null;
+  requiresOpenaiAuth: boolean;
+  lastLoadedAt: number | null;
+  lastLoginId: string | null;
+  lastLoginSuccess: boolean | null;
+  lastLoginError: string | null;
+}
+
 export interface SettingsState {
   loading: boolean;
   saving: boolean;
@@ -349,6 +443,7 @@ export interface SettingsState {
   appsCatalogUpdatedAt: number | null;
   mcp: McpSettingsState;
   skills: SkillsSettingsState;
+  account: AccountSettingsState;
   accountRateLimits: AccountRateLimitsState;
   modelsByok: ModelByokSettingsState;
 }
@@ -381,6 +476,21 @@ export type AppAction =
   | { type: "session/thread"; threadId: string | null }
   | { type: "session/thread/closed"; threadId: string }
   | { type: "session/thread/select"; threadId: string | null }
+  | { type: "session/projects/load/start" }
+  | {
+      type: "session/projects/load/success";
+      projects: WorkspaceProject[];
+      selectedProjectId: string | null;
+      threadProjectIdsByThreadId: Record<string, string>;
+    }
+  | { type: "session/projects/load/error"; error: string }
+  | { type: "session/project/select"; projectId: string | null }
+  | {
+      type: "session/project/threadAssignment";
+      threadId: string;
+      projectId: string | null;
+    }
+  | { type: "session/mainView/set"; mainView: SessionState["mainView"] }
   | { type: "session/threads/load/start" }
   | { type: "session/threads/load/success"; threads: ThreadListEntry[] }
   | { type: "session/threads/load/error"; error: string }
@@ -394,6 +504,7 @@ export type AppAction =
       threadId: string;
       transcript: TranscriptEntry[];
       toolEvents: ToolEventEntry[];
+      toolItems: ThreadItem[];
     }
   | { type: "session/turn/start"; threadId: string; turnId: string; prompt: string }
   | { type: "session/turn/startedRemote"; threadId: string; turnId: string }
@@ -424,7 +535,11 @@ export type AppAction =
   | { type: "session/agent/final"; threadId: string; turnId: string; text: string }
   | { type: "session/reasoning/final"; threadId: string; turnId: string; text: string }
   | { type: "session/toolEvent/add"; event: ToolEventEntry }
+  | { type: "session/toolItem/upsert"; threadId: string; item: ThreadItem }
   | { type: "session/model/rerouted"; event: ModelReroutedNotification }
+  | { type: "session/model/rerouted/dismiss"; threadId: string; turnId: string }
+  | { type: "session/activity/upsert"; activity: SessionActivityCard }
+  | { type: "session/activity/dismiss"; activityId: string }
   | { type: "session/interrupt/start" }
   | { type: "session/interrupt/end" }
   | { type: "session/steer/start" }
@@ -434,6 +549,7 @@ export type AppAction =
   | { type: "session/approval/submitted"; approvalId: string }
   | { type: "session/approval/error"; approvalId: string; error: string }
   | { type: "session/approval/resolved"; requestId: RequestId }
+  | { type: "session/allowWritesUnder/add"; root: string }
   | { type: "session/git/requestStart"; method: string; requestId: string }
   | { type: "session/git/requestSuccess"; method: string; requestId: string; value: unknown }
   | { type: "session/git/requestError"; method: string; requestId: string; error: string }
@@ -453,7 +569,9 @@ export type AppAction =
   | { type: "settings/save/success"; note: string; savedValue: string }
   | { type: "settings/save/error"; error: string }
   | { type: "settings/configWarning/upsert"; warning: ConfigWarningNotification }
+  | { type: "settings/configWarning/dismiss"; summary: string }
   | { type: "settings/deprecationNotice/upsert"; notice: DeprecationNoticeNotification }
+  | { type: "settings/deprecationNotice/dismiss"; summary: string }
   | { type: "settings/apps/listUpdated"; apps: AppInfo[]; timestamp: number }
   | { type: "settings/mcp/load/start" }
   | {
@@ -474,6 +592,7 @@ export type AppAction =
       error: string | null;
       timestamp: number;
     }
+  | { type: "settings/mcp/oauth/dismiss"; name: string }
   | { type: "settings/skills/scanTargets"; scanTargets: SkillsScanTarget[] }
   | { type: "settings/skills/load/start"; forceReload: boolean }
   | { type: "settings/skills/load/success"; data: SkillsListEntry[] }
@@ -481,6 +600,21 @@ export type AppAction =
   | { type: "settings/skills/toggle/start"; path: string }
   | { type: "settings/skills/toggle/success"; path: string; effectiveEnabled: boolean }
   | { type: "settings/skills/toggle/error"; path: string; error: string }
+  | { type: "settings/account/load/start" }
+  | {
+      type: "settings/account/load/success";
+      account: Account | null;
+      requiresOpenaiAuth: boolean;
+    }
+  | { type: "settings/account/load/error"; error: string }
+  | { type: "settings/account/authMode"; authMode: AuthMode | null }
+  | { type: "settings/account/login/start" }
+  | {
+      type: "settings/account/login/completed";
+      loginId: string | null;
+      success: boolean;
+      error: string | null;
+    }
   | { type: "settings/account/rateLimits/load/start" }
   | {
       type: "settings/account/rateLimits/load/success";
@@ -532,9 +666,15 @@ export const INITIAL_APP_STATE: AppState = {
   session: {
     threadId: null,
     selectedThreadId: null,
+    mainView: "chat",
+    projects: [],
+    selectedProjectId: null,
+    threadProjectIdsByThreadId: {},
     threads: [],
     threadsLoading: false,
     threadsError: null,
+    projectsLoading: false,
+    projectsError: null,
     showArchivedThreads: false,
     activeTurnId: null,
     turnStatus: "idle",
@@ -566,11 +706,16 @@ export const INITIAL_APP_STATE: AppState = {
     turnPlanDelta: "",
     turnDiff: "",
     toolEvents: [],
+    toolItems: [],
     agentsRegistry: {},
     agentsByParentThread: {},
     collabLinks: {},
     modelReroutes: [],
+    activityCards: [],
     approvals: [],
+    resolvedApprovalRequests: [],
+    allowWritesUnder: [],
+    threadViewsById: {},
     git: {
       requestingByMethod: {},
       requestIdsByMethod: {},
@@ -613,6 +758,18 @@ export const INITIAL_APP_STATE: AppState = {
       data: [],
       scanTargets: [],
       lastLoadedAt: null,
+    },
+    account: {
+      loading: false,
+      loginPending: false,
+      error: null,
+      authMode: null,
+      account: null,
+      requiresOpenaiAuth: false,
+      lastLoadedAt: null,
+      lastLoginId: null,
+      lastLoginSuccess: null,
+      lastLoginError: null,
     },
     accountRateLimits: {
       loading: false,

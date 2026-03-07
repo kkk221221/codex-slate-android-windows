@@ -53,6 +53,25 @@ describe("useSessionController ingress pipeline", () => {
           notificationHandler = null;
         };
       }),
+      readAccount: vi.fn(async () => ({
+        account: {
+          type: "chatgpt",
+          email: "kkk@example.com",
+          planType: "plus",
+        },
+        requiresOpenaiAuth: false,
+      })),
+      readAccountRateLimits: vi.fn(async () => ({
+        rateLimits: {
+          limitId: "codex",
+          limitName: "Codex",
+          primary: null,
+          secondary: null,
+          credits: null,
+          planType: null,
+        },
+        rateLimitsByLimitId: {},
+      })),
     } as unknown as Window["codex"];
   });
 
@@ -167,6 +186,43 @@ describe("useSessionController ingress pipeline", () => {
     expect(actions[0].entry.label).toBe("Ingress notification dropped");
     expect(actions[0].entry.detail).toContain("reason=orphan");
     expect(actions.find((action) => action.type === "session/turn/planDelta")).toBeUndefined();
+  });
+
+  it("refreshes account state after successful browser login completion", async () => {
+    const state = createInitialState();
+    const dispatch = vi.fn<(action: AppAction) => void>();
+
+    renderHook(() =>
+      useSessionController({
+        state,
+        dispatch,
+        ready: true,
+      }),
+    );
+
+    if (!notificationHandler) {
+      throw new Error("Notification handler was not registered");
+    }
+
+    await act(async () => {
+      notificationHandler?.({
+        method: "account/login/completed",
+        params: {
+          loginId: "login-1",
+          success: true,
+          error: null,
+        },
+      } as unknown as AppServerNotification);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const actionTypes = dispatch.mock.calls.map(([action]) => action.type);
+    expect(actionTypes).toContain("settings/account/login/completed");
+    expect(actionTypes).toContain("settings/account/load/start");
+    expect(actionTypes).toContain("settings/account/load/success");
+    expect(actionTypes).toContain("settings/account/rateLimits/load/start");
+    expect(actionTypes).toContain("settings/account/rateLimits/load/success");
   });
 });
 

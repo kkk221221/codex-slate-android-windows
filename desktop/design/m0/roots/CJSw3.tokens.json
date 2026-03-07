@@ -1,0 +1,49 @@
+{
+  "fill": [
+    "#111111",
+    "#F6F6F7",
+    "#FFFFFF"
+  ],
+  "strokeFill": [
+    "#EAEAEA"
+  ],
+  "strokeThickness": [
+    "1"
+  ],
+  "cornerRadius": [
+    "6",
+    "8"
+  ],
+  "gap": [
+    "2",
+    "8"
+  ],
+  "padding": [
+    "[6,8,6,8]"
+  ],
+  "fontFamily": [
+    "Inter"
+  ],
+  "fontSize": [
+    "13"
+  ],
+  "fontWeight": [
+    "500",
+    "600"
+  ],
+  "iconFontFamily": [
+    "lucide"
+  ],
+  "iconFontName": [
+    "check",
+    "shield-alert"
+  ],
+  "width": [
+    "16",
+    "260",
+    "fill_container"
+  ],
+  "height": [
+    "16"
+  ]
+}

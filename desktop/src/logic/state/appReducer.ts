@@ -1,28 +1,34 @@
 ﻿import type { AppAction, AppState, ToolEventEntry, TranscriptEntry } from "./appTypes";
+import type { SessionThreadViewState } from "./appTypes";
 import { INITIAL_APP_STATE } from "./appTypes";
+import { filterThreadsForProject, resolveThreadProjectId } from "./session/workspaceProjects";
 
 const MAX_LOGS = 500;
 const MAX_TOOL_EVENTS = 500;
 const MAX_COLLAB_LINKS = 500;
 const MAX_MODEL_REROUTES = 200;
+const MAX_ACTIVITY_CARDS = 100;
 const MAX_SETTINGS_NOTICE_ITEMS = 200;
 
 function appendTranscriptEntry(
   transcript: TranscriptEntry[],
   role: TranscriptEntry["role"],
   markdown: string,
+  turnId?: string | null,
 ): TranscriptEntry[] {
   const trimmed = markdown.trim();
   if (!trimmed) {
     return transcript;
   }
+  const timestamp = Math.max(Date.now(), (transcript[transcript.length - 1]?.timestamp ?? 0) + 1);
   return [
     ...transcript,
     {
       id: `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      timestamp: Date.now(),
+      timestamp,
       role,
       markdown: trimmed,
+      turnId: turnId ?? null,
     },
   ];
 }
@@ -45,6 +51,185 @@ function upsertThread(
   return [...next].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+function emptySessionThreadView(): SessionThreadViewState {
+  return {
+    activeTurnId: null,
+    turnStatus: "idle",
+    running: false,
+    error: null,
+    interrupting: false,
+    steering: false,
+    transcript: [],
+    liveAssistantMarkdown: "",
+    liveReasoningMarkdown: "",
+    turnPlanExplanation: null,
+    turnPlanSteps: [],
+    turnPlanDelta: "",
+    turnDiff: "",
+    toolEvents: [],
+    toolItems: [],
+    agentsRegistry: {},
+    agentsByParentThread: {},
+    collabLinks: {},
+    modelReroutes: [],
+    activityCards: [],
+    approvals: [],
+    resolvedApprovalRequests: [],
+    allowWritesUnder: [],
+  };
+}
+
+function cloneSessionThreadView(view: SessionThreadViewState): SessionThreadViewState {
+  return {
+    ...view,
+    transcript: [...view.transcript],
+    turnPlanSteps: [...view.turnPlanSteps],
+    toolEvents: [...view.toolEvents],
+    toolItems: [...view.toolItems],
+    agentsRegistry: { ...view.agentsRegistry },
+    agentsByParentThread: Object.fromEntries(
+      Object.entries(view.agentsByParentThread).map(([threadId, children]) => [threadId, [...children]]),
+    ),
+    collabLinks: { ...view.collabLinks },
+    modelReroutes: [...view.modelReroutes],
+    activityCards: [...view.activityCards],
+    approvals: [...view.approvals],
+    resolvedApprovalRequests: [...view.resolvedApprovalRequests],
+    allowWritesUnder: [...view.allowWritesUnder],
+  };
+}
+
+function captureSessionThreadView(session: AppState["session"]): SessionThreadViewState {
+  return cloneSessionThreadView({
+    activeTurnId: session.activeTurnId,
+    turnStatus: session.turnStatus,
+    running: session.running,
+    error: session.error,
+    interrupting: session.interrupting,
+    steering: session.steering,
+    transcript: session.transcript,
+    liveAssistantMarkdown: session.liveAssistantMarkdown,
+    liveReasoningMarkdown: session.liveReasoningMarkdown,
+    turnPlanExplanation: session.turnPlanExplanation,
+    turnPlanSteps: session.turnPlanSteps,
+    turnPlanDelta: session.turnPlanDelta,
+    turnDiff: session.turnDiff,
+    toolEvents: session.toolEvents,
+    toolItems: session.toolItems,
+    agentsRegistry: session.agentsRegistry,
+    agentsByParentThread: session.agentsByParentThread,
+    collabLinks: session.collabLinks,
+    modelReroutes: session.modelReroutes,
+    activityCards: session.activityCards,
+    approvals: session.approvals,
+    resolvedApprovalRequests: session.resolvedApprovalRequests,
+    allowWritesUnder: session.allowWritesUnder,
+  });
+}
+
+function saveCurrentThreadView(session: AppState["session"]): Record<string, SessionThreadViewState> {
+  if (!session.threadId) {
+    return session.threadViewsById;
+  }
+  return {
+    ...session.threadViewsById,
+    [session.threadId]: captureSessionThreadView(session),
+  };
+}
+
+function applySessionThreadView(
+  session: AppState["session"],
+  threadId: string | null,
+): AppState["session"] {
+  const threadViewsById = saveCurrentThreadView(session);
+  const nextView =
+    threadId === null
+      ? emptySessionThreadView()
+      : cloneSessionThreadView(threadViewsById[threadId] ?? emptySessionThreadView());
+  return {
+    ...session,
+    threadId,
+    selectedThreadId: threadId ?? session.selectedThreadId,
+    threadViewsById,
+    ...nextView,
+  };
+}
+
+function trackedTurnIdForThread(session: AppState["session"], threadId: string): string | null {
+  if (session.threadId === threadId) {
+    return session.activeTurnId;
+  }
+  return session.threadViewsById[threadId]?.activeTurnId ?? null;
+}
+
+function getTrackedThreadView(
+  session: AppState["session"],
+  threadId: string,
+): SessionThreadViewState | null {
+  if (session.threadId === threadId) {
+    return captureSessionThreadView(session);
+  }
+  const existing = session.threadViewsById[threadId];
+  return existing ? cloneSessionThreadView(existing) : null;
+}
+
+function updateTrackedThreadView(
+  session: AppState["session"],
+  threadId: string,
+  updater: (view: SessionThreadViewState) => SessionThreadViewState,
+): AppState["session"] | null {
+  const trackedView = getTrackedThreadView(session, threadId);
+  if (!trackedView) {
+    return null;
+  }
+  const nextView = cloneSessionThreadView(updater(cloneSessionThreadView(trackedView)));
+  const threadViewsById = {
+    ...session.threadViewsById,
+    [threadId]: nextView,
+  };
+
+  if (session.threadId === threadId) {
+    return {
+      ...session,
+      threadViewsById,
+      ...nextView,
+    };
+  }
+
+  return {
+    ...session,
+    threadViewsById,
+  };
+}
+
+function selectThreadForProject(
+  state: AppState,
+  projectId: string | null,
+  preferredThreadId?: string | null,
+): string | null {
+  if (preferredThreadId) {
+    const preferredThread = state.session.threads.find((thread) => thread.id === preferredThreadId) ?? null;
+    if (
+      preferredThread &&
+      (projectId === null ||
+        resolveThreadProjectId(
+          preferredThread,
+          state.session.projects,
+          state.session.threadProjectIdsByThreadId,
+        ) === projectId)
+    ) {
+      return preferredThreadId;
+    }
+  }
+  const threads = filterThreadsForProject(
+    state.session.threads,
+    state.session.projects,
+    state.session.threadProjectIdsByThreadId,
+    projectId,
+  );
+  return threads[0]?.id ?? null;
+}
+
 function shouldIgnoreThreadScopedAction(
   state: AppState,
   threadId: string,
@@ -60,10 +245,11 @@ function shouldIgnoreTurnScopedAction(
   threadId: string,
   turnId: string,
 ): boolean {
-  if (shouldIgnoreThreadScopedAction(state, threadId)) {
+  const trackedTurnId = trackedTurnIdForThread(state.session, threadId);
+  if (!trackedTurnId) {
     return true;
   }
-  return state.session.activeTurnId !== turnId;
+  return trackedTurnId !== turnId;
 }
 
 function withToolEvent(
@@ -112,6 +298,7 @@ function withToolEvent(
     ...event,
     id: previous.id,
     timestamp: previous.timestamp,
+    lastUpdatedAt: event.lastUpdatedAt ?? event.timestamp,
     traceId: previous.traceId ?? traceId,
     tracePhase: phase,
     traceSequence: previous.traceSequence ?? 1,
@@ -151,6 +338,7 @@ function annotateToolEvent(
       traceId,
       tracePhase,
       traceSequence,
+      lastUpdatedAt: event.lastUpdatedAt ?? event.timestamp,
     };
   }
   const priorDeltas = sameTraceEvents.filter((item) => tracePhaseFor(item) === "delta").length;
@@ -160,7 +348,21 @@ function annotateToolEvent(
     tracePhase,
     traceSequence,
     deltaSequence: event.deltaSequence ?? priorDeltas + 1,
+    lastUpdatedAt: event.lastUpdatedAt ?? event.timestamp,
   };
+}
+
+function upsertToolItem(
+  toolItems: AppState["session"]["toolItems"],
+  item: AppState["session"]["toolItems"][number],
+): AppState["session"]["toolItems"] {
+  const index = toolItems.findIndex((candidate) => candidate.id === item.id);
+  if (index < 0) {
+    return [...toolItems, item];
+  }
+  const next = [...toolItems];
+  next[index] = item;
+  return next;
 }
 
 function normalizeToolEvents(
@@ -191,6 +393,19 @@ function mergeUniqueStrings(values: string[]): string[] {
 
 function withTailLimit<T>(items: T[], limit: number): T[] {
   return items.length > limit ? items.slice(items.length - limit) : items;
+}
+
+function upsertActivityCard(
+  activityCards: AppState["session"]["activityCards"],
+  activity: AppState["session"]["activityCards"][number],
+): AppState["session"]["activityCards"] {
+  const next = activityCards.some((item) => item.id === activity.id)
+    ? activityCards.map((item) => (item.id === activity.id ? activity : item))
+    : [...activityCards, activity];
+  return withTailLimit(
+    [...next].sort((left, right) => left.timestamp - right.timestamp),
+    MAX_ACTIVITY_CARDS,
+  );
 }
 
 function configWarningKey(warning: AppState["settings"]["configWarnings"][number]): string {
@@ -401,31 +616,17 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         session: { ...state.session, rollbackDraft: action.value },
       };
-    case "session/newThread/reset":
+    case "session/newThread/reset": {
+      const nextSession = applySessionThreadView(state.session, action.threadId);
       return {
         ...state,
         session: {
-          ...state.session,
-          threadId: action.threadId,
+          ...nextSession,
           selectedThreadId: action.threadId,
-          activeTurnId: null,
-          turnStatus: "idle",
-          running: false,
-          error: null,
-          transcript: [],
-          liveAssistantMarkdown: "",
-          liveReasoningMarkdown: "",
-          turnPlanExplanation: null,
-          turnPlanSteps: [],
-          turnPlanDelta: "",
-          turnDiff: "",
-          toolEvents: [],
-          agentsRegistry: {},
-          agentsByParentThread: {},
-          collabLinks: {},
-          approvals: [],
+          mainView: "chat",
         },
       };
+    }
     case "session/panel/open":
       return {
         ...state,
@@ -436,14 +637,19 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         session: { ...state.session, panelOpen: true, panelTab: action.tab },
       };
-    case "session/thread":
+    case "session/mainView/set":
       return {
         ...state,
         session: {
           ...state.session,
-          threadId: action.threadId,
-          selectedThreadId: action.threadId ?? state.session.selectedThreadId,
+          mainView: action.mainView,
+          panelOpen: action.mainView === "chat" ? state.session.panelOpen : false,
         },
+      };
+    case "session/thread":
+      return {
+        ...state,
+        session: applySessionThreadView(state.session, action.threadId),
       };
     case "session/thread/closed": {
       const activeThreadClosed = state.session.threadId === action.threadId;
@@ -451,49 +657,161 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const fallbackSelection = selectedThreadClosed
         ? state.session.threads.find((thread) => thread.id !== action.threadId)?.id ?? null
         : state.session.selectedThreadId;
+      const nextThreadViewsById = { ...state.session.threadViewsById };
+      delete nextThreadViewsById[action.threadId];
+      const nextSessionBase = {
+        ...state.session,
+        threadViewsById: nextThreadViewsById,
+        threads: state.session.threads.map((thread) =>
+          thread.id === action.threadId
+            ? { ...thread, status: { type: "notLoaded" as const } }
+            : thread,
+        ),
+        selectedThreadId: fallbackSelection,
+      };
+      const nextSession = activeThreadClosed
+        ? {
+            ...applySessionThreadView({ ...nextSessionBase, threadId: null }, null),
+            selectedThreadId: fallbackSelection,
+          }
+        : nextSessionBase;
       return {
         ...state,
-        session: {
-          ...state.session,
-          threads: state.session.threads.map((thread) =>
-            thread.id === action.threadId
-              ? { ...thread, status: { type: "notLoaded" } }
-              : thread,
-          ),
-          selectedThreadId: fallbackSelection,
-          ...(activeThreadClosed
-            ? {
-                threadId: null,
-                activeTurnId: null,
-                turnStatus: "idle",
-                running: false,
-                interrupting: false,
-                steering: false,
-                approvals: [],
-              }
-            : {}),
-        },
+        session: nextSession,
       };
     }
     case "session/thread/select":
       return {
         ...state,
-        session: { ...state.session, selectedThreadId: action.threadId },
+        session: {
+          ...state.session,
+          selectedThreadId: action.threadId,
+          selectedProjectId:
+            action.threadId === null
+              ? state.session.selectedProjectId
+              : (() => {
+                  const thread = state.session.threads.find((entry) => entry.id === action.threadId) ?? null;
+                  if (!thread) {
+                    return state.session.selectedProjectId;
+                  }
+                  return (
+                    resolveThreadProjectId(
+                      thread,
+                      state.session.projects,
+                      state.session.threadProjectIdsByThreadId,
+                    ) ?? state.session.selectedProjectId
+                  );
+                })(),
+          mainView: "chat",
+        },
       };
+    case "session/projects/load/start":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          projectsLoading: true,
+          projectsError: null,
+        },
+      };
+    case "session/projects/load/success": {
+      const nextState = {
+        ...state,
+        session: {
+          ...state.session,
+          projectsLoading: false,
+          projectsError: null,
+          projects: action.projects,
+          selectedProjectId: action.selectedProjectId ?? action.projects[0]?.id ?? null,
+          threadProjectIdsByThreadId: action.threadProjectIdsByThreadId,
+        },
+      };
+      const selectedThreadId = selectThreadForProject(
+        nextState,
+        nextState.session.selectedProjectId,
+        nextState.session.selectedThreadId ?? nextState.session.threadId,
+      );
+      return {
+        ...nextState,
+        session: {
+          ...nextState.session,
+          selectedThreadId,
+        },
+      };
+    }
+    case "session/projects/load/error":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          projectsLoading: false,
+          projectsError: action.error,
+        },
+      };
+    case "session/project/select": {
+      const nextState = {
+        ...state,
+        session: {
+          ...state.session,
+          selectedProjectId: action.projectId,
+          mainView: "chat" as const,
+        },
+      };
+      return {
+        ...nextState,
+        session: {
+          ...nextState.session,
+          selectedThreadId: selectThreadForProject(
+            nextState,
+            action.projectId,
+            nextState.session.selectedThreadId,
+          ),
+        },
+      };
+    }
+    case "session/project/threadAssignment": {
+      const nextThreadProjectIds = { ...state.session.threadProjectIdsByThreadId };
+      if (action.projectId === null) {
+        delete nextThreadProjectIds[action.threadId];
+      } else {
+        nextThreadProjectIds[action.threadId] = action.projectId;
+      }
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          threadProjectIdsByThreadId: nextThreadProjectIds,
+          selectedProjectId:
+            state.session.selectedThreadId === action.threadId && action.projectId !== null
+              ? action.projectId
+              : state.session.selectedProjectId,
+        },
+      };
+    }
     case "session/threads/load/start":
       return {
         ...state,
         session: { ...state.session, threadsLoading: true, threadsError: null },
       };
     case "session/threads/load/success": {
-      const fallbackSelection = state.session.selectedThreadId ?? state.session.threadId ?? action.threads[0]?.id ?? null;
-      return {
+      const nextState = {
         ...state,
         session: {
           ...state.session,
           threadsLoading: false,
           threadsError: null,
           threads: action.threads,
+        },
+      };
+      const fallbackSelection = selectThreadForProject(
+        nextState,
+        nextState.session.selectedProjectId,
+        nextState.session.selectedThreadId ?? nextState.session.threadId ?? action.threads[0]?.id ?? null,
+      );
+      return {
+        ...nextState,
+        session: {
+          ...nextState.session,
           selectedThreadId: fallbackSelection,
         },
       };
@@ -550,27 +868,42 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       {
         const normalizedToolEvents = normalizeToolEvents(action.toolEvents);
         const collabObservability = deriveCollabObservabilityFromToolEvents(normalizedToolEvents);
+        const nextView = cloneSessionThreadView({
+          activeTurnId: null,
+          turnStatus: "idle",
+          running: false,
+          error: null,
+          interrupting: false,
+          steering: false,
+          transcript: action.transcript,
+          liveAssistantMarkdown: "",
+          liveReasoningMarkdown: "",
+          turnPlanExplanation: null,
+          turnPlanSteps: [],
+          turnPlanDelta: "",
+          turnDiff: "",
+          toolEvents: normalizedToolEvents,
+          toolItems: action.toolItems,
+          agentsRegistry: collabObservability.agentsRegistry,
+          agentsByParentThread: collabObservability.agentsByParentThread,
+          collabLinks: collabObservability.collabLinks,
+          modelReroutes: [],
+          activityCards: [],
+          approvals: [],
+          resolvedApprovalRequests: [],
+          allowWritesUnder: [],
+        });
         return {
           ...state,
           session: {
             ...state.session,
             threadId: action.threadId,
             selectedThreadId: action.threadId,
-            activeTurnId: null,
-            turnStatus: "idle",
-            running: false,
-            error: null,
-            transcript: action.transcript,
-            toolEvents: normalizedToolEvents,
-            agentsRegistry: collabObservability.agentsRegistry,
-            agentsByParentThread: collabObservability.agentsByParentThread,
-            collabLinks: collabObservability.collabLinks,
-            liveAssistantMarkdown: "",
-            liveReasoningMarkdown: "",
-            turnPlanExplanation: null,
-            turnPlanSteps: [],
-            turnPlanDelta: "",
-            turnDiff: "",
+            threadViewsById: {
+              ...saveCurrentThreadView(state.session),
+              [action.threadId]: nextView,
+            },
+            ...nextView,
           },
         };
       }
@@ -587,185 +920,260 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           error: null,
           liveAssistantMarkdown: "",
           liveReasoningMarkdown: "",
+          modelReroutes: [],
+          activityCards: [],
           turnPlanExplanation: null,
           turnPlanSteps: [],
           turnPlanDelta: "",
           turnDiff: "",
-          transcript: appendTranscriptEntry(state.session.transcript, "user", action.prompt),
+          transcript: appendTranscriptEntry(state.session.transcript, "user", action.prompt, action.turnId),
         },
       };
     case "session/turn/startedRemote":
       if (shouldIgnoreThreadScopedAction(state, action.threadId)) {
         return state;
       }
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          threadId: action.threadId,
-          selectedThreadId: action.threadId,
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
           activeTurnId: action.turnId,
           turnStatus: "inProgress",
           running: true,
           error: null,
+          modelReroutes: [],
+          activityCards: [],
           turnPlanExplanation: null,
           turnPlanSteps: [],
           turnPlanDelta: "",
           turnDiff: "",
-        },
-      };
+        }));
+        if (!nextSession) {
+          return state;
+        }
+        return {
+          ...state,
+          session: nextSession,
+        };
+      }
     case "session/turn/status": {
       if (shouldIgnoreTurnScopedAction(state, action.threadId, action.turnId)) {
         return state;
       }
-      const nextTranscript = action.status === "failed" && action.error
-        ? appendTranscriptEntry(
-            state.session.transcript,
-            "system",
-            `**Turn failed**\n\n${action.error}`,
-          )
-        : state.session.transcript;
-      if (action.status === "inProgress") {
-        return {
-          ...state,
-          session: {
-            ...state.session,
+      const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => {
+        const nextTranscript = action.status === "failed" && action.error
+          ? appendTranscriptEntry(
+              view.transcript,
+              "system",
+              `**Turn failed**\n\n${action.error}`,
+              action.turnId,
+            )
+          : view.transcript;
+        if (action.status === "inProgress") {
+          return {
+            ...view,
             turnStatus: action.status,
             running: true,
-          },
-        };
-      }
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          threadId: action.threadId,
-          selectedThreadId: action.threadId,
+          };
+        }
+        return {
+          ...view,
           activeTurnId: null,
           turnStatus: action.status,
           running: false,
           error: action.error ?? null,
           transcript: appendTranscriptEntry(
-            appendTranscriptEntry(nextTranscript, "reasoning", state.session.liveReasoningMarkdown),
+            appendTranscriptEntry(
+              nextTranscript,
+              "reasoning",
+              view.liveReasoningMarkdown,
+              action.turnId,
+            ),
             "assistant",
-            state.session.liveAssistantMarkdown,
+            view.liveAssistantMarkdown,
+            action.turnId,
           ),
           liveAssistantMarkdown: "",
           liveReasoningMarkdown: "",
-        },
+        };
+      });
+      if (!nextSession) {
+        return state;
+      }
+      return {
+        ...state,
+        session: nextSession,
       };
     }
     case "session/turn/plan":
       if (shouldIgnoreTurnScopedAction(state, action.threadId, action.turnId)) {
         return state;
       }
-      return {
-        ...state,
-        session: {
-          ...state.session,
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
           turnPlanExplanation: action.explanation,
           turnPlanSteps: action.steps,
-        },
-      };
+        }));
+        if (!nextSession) {
+          return state;
+        }
+        return {
+          ...state,
+          session: nextSession,
+        };
+      }
     case "session/turn/planDelta":
       if (shouldIgnoreTurnScopedAction(state, action.threadId, action.turnId)) {
         return state;
       }
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          turnPlanDelta: `${state.session.turnPlanDelta}${action.delta}`,
-        },
-      };
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
+          turnPlanDelta: `${view.turnPlanDelta}${action.delta}`,
+        }));
+        if (!nextSession) {
+          return state;
+        }
+        return {
+          ...state,
+          session: nextSession,
+        };
+      }
     case "session/turn/diff":
       if (shouldIgnoreTurnScopedAction(state, action.threadId, action.turnId)) {
         return state;
       }
-      return {
-        ...state,
-        session: {
-          ...state.session,
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
           turnDiff: action.diff,
-        },
-      };
+        }));
+        if (!nextSession) {
+          return state;
+        }
+        return {
+          ...state,
+          session: nextSession,
+        };
+      }
     case "session/agent/delta":
       if (shouldIgnoreTurnScopedAction(state, action.threadId, action.turnId)) {
         return state;
       }
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          threadId: action.threadId,
-          selectedThreadId: action.threadId,
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
           activeTurnId: action.turnId,
           running: true,
           turnStatus: "inProgress",
-          liveAssistantMarkdown: `${state.session.liveAssistantMarkdown}${action.delta}`,
-        },
-      };
+          liveAssistantMarkdown: `${view.liveAssistantMarkdown}${action.delta}`,
+        }));
+        if (!nextSession) {
+          return state;
+        }
+        return {
+          ...state,
+          session: nextSession,
+        };
+      }
     case "session/reasoning/delta":
       if (shouldIgnoreTurnScopedAction(state, action.threadId, action.turnId)) {
         return state;
       }
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          threadId: action.threadId,
-          selectedThreadId: action.threadId,
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
           activeTurnId: action.turnId,
           running: true,
           turnStatus: "inProgress",
-          liveReasoningMarkdown: `${state.session.liveReasoningMarkdown}${action.delta}`,
-        },
-      };
+          liveReasoningMarkdown: `${view.liveReasoningMarkdown}${action.delta}`,
+        }));
+        if (!nextSession) {
+          return state;
+        }
+        return {
+          ...state,
+          session: nextSession,
+        };
+      }
     case "session/agent/final":
       if (shouldIgnoreTurnScopedAction(state, action.threadId, action.turnId)) {
         return state;
       }
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          threadId: action.threadId,
-          selectedThreadId: action.threadId,
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
           activeTurnId: action.turnId,
           running: true,
           turnStatus: "inProgress",
-          liveAssistantMarkdown: action.text,
-        },
-      };
+          transcript: appendTranscriptEntry(view.transcript, "assistant", action.text, action.turnId),
+          liveAssistantMarkdown: "",
+        }));
+        if (!nextSession) {
+          return state;
+        }
+        return {
+          ...state,
+          session: nextSession,
+        };
+      }
     case "session/reasoning/final":
       if (shouldIgnoreTurnScopedAction(state, action.threadId, action.turnId)) {
         return state;
       }
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          threadId: action.threadId,
-          selectedThreadId: action.threadId,
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
           activeTurnId: action.turnId,
           running: true,
           turnStatus: "inProgress",
-          liveReasoningMarkdown: action.text,
-        },
-      };
-    case "session/toolEvent/add":
-      {
-        const nextToolEvents = withToolEvent(state.session.toolEvents, action.event);
-        const collabObservability = deriveCollabObservabilityFromToolEvents(nextToolEvents);
+          transcript: appendTranscriptEntry(view.transcript, "reasoning", action.text, action.turnId),
+          liveReasoningMarkdown: "",
+        }));
+        if (!nextSession) {
+          return state;
+        }
         return {
           ...state,
-          session: {
-            ...state.session,
+          session: nextSession,
+        };
+      }
+    case "session/toolEvent/add":
+      if (shouldIgnoreTurnScopedAction(state, action.event.threadId, action.event.turnId)) {
+        return state;
+      }
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.event.threadId, (view) => {
+          const nextToolEvents = withToolEvent(view.toolEvents, action.event);
+          const collabObservability = deriveCollabObservabilityFromToolEvents(nextToolEvents);
+          return {
+            ...view,
             toolEvents: nextToolEvents,
             agentsRegistry: collabObservability.agentsRegistry,
             agentsByParentThread: collabObservability.agentsByParentThread,
             collabLinks: collabObservability.collabLinks,
-          },
+          };
+        });
+        if (!nextSession) {
+          return state;
+        }
+        return {
+          ...state,
+          session: nextSession,
+        };
+      }
+    case "session/toolItem/upsert":
+      {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
+          toolItems: upsertToolItem(view.toolItems, action.item),
+        }));
+        if (!nextSession) {
+          return state;
+        }
+        return {
+          ...state,
+          session: nextSession,
         };
       }
     case "session/model/rerouted": {
@@ -786,6 +1194,32 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         },
       };
     }
+    case "session/model/rerouted/dismiss":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          modelReroutes: state.session.modelReroutes.filter(
+            (item) => item.threadId !== action.threadId || item.turnId !== action.turnId,
+          ),
+        },
+      };
+    case "session/activity/upsert":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          activityCards: upsertActivityCard(state.session.activityCards, action.activity),
+        },
+      };
+    case "session/activity/dismiss":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          activityCards: state.session.activityCards.filter((item) => item.id !== action.activityId),
+        },
+      };
     case "session/interrupt/start":
       return {
         ...state,
@@ -866,8 +1300,28 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         session: {
           ...state.session,
           approvals: state.session.approvals.filter((item) => item.requestId !== action.requestId),
+          resolvedApprovalRequests: [
+            ...state.session.resolvedApprovalRequests,
+            { requestId: action.requestId, timestamp: Date.now() },
+          ].slice(-50),
         },
       };
+    case "session/allowWritesUnder/add": {
+      const root = action.root.trim();
+      if (!root) {
+        return state;
+      }
+      if (state.session.allowWritesUnder.includes(root)) {
+        return state;
+      }
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          allowWritesUnder: [...state.session.allowWritesUnder, root].slice(-50),
+        },
+      };
+    }
     case "session/git/requestStart":
       return {
         ...state,
@@ -954,8 +1408,22 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         },
       };
     case "session/error":
-      if (action.threadId && shouldIgnoreThreadScopedAction(state, action.threadId)) {
-        return state;
+      if (action.threadId) {
+        const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
+          ...view,
+          running: false,
+          turnStatus: "failed",
+          error: action.error,
+        }));
+        if (nextSession) {
+          return {
+            ...state,
+            session: nextSession,
+          };
+        }
+        if (shouldIgnoreThreadScopedAction(state, action.threadId)) {
+          return state;
+        }
       }
       return {
         ...state,
@@ -1066,6 +1534,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         },
       };
     }
+    case "settings/configWarning/dismiss":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          configWarnings: state.settings.configWarnings.filter((item) => item.summary !== action.summary),
+        },
+      };
     case "settings/deprecationNotice/upsert": {
       const key = deprecationNoticeKey(action.notice);
       const existingIndex = state.settings.deprecationNotices.findIndex(
@@ -1085,6 +1561,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         },
       };
     }
+    case "settings/deprecationNotice/dismiss":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          deprecationNotices: state.settings.deprecationNotices.filter((item) => item.summary !== action.summary),
+        },
+      };
     case "settings/apps/listUpdated":
       return {
         ...state,
@@ -1210,6 +1694,20 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           },
         },
       };
+    case "settings/mcp/oauth/dismiss": {
+      const nextLatest = { ...state.settings.mcp.oauthLatestByServer };
+      delete nextLatest[action.name];
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          mcp: {
+            ...state.settings.mcp,
+            oauthLatestByServer: nextLatest,
+          },
+        },
+      };
+    }
     case "settings/skills/scanTargets":
       return {
         ...state,
@@ -1312,6 +1810,84 @@ export function appReducer(state: AppState, action: AppAction): AppState {
               [action.path]: false,
             },
             error: action.error,
+          },
+        },
+      };
+    case "settings/account/load/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          account: {
+            ...state.settings.account,
+            loading: true,
+            error: null,
+          },
+        },
+      };
+    case "settings/account/load/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          account: {
+            ...state.settings.account,
+            loading: false,
+            error: null,
+            account: action.account,
+            requiresOpenaiAuth: action.requiresOpenaiAuth,
+            lastLoadedAt: Date.now(),
+          },
+        },
+      };
+    case "settings/account/load/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          account: {
+            ...state.settings.account,
+            loading: false,
+            error: action.error,
+          },
+        },
+      };
+    case "settings/account/authMode":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          account: {
+            ...state.settings.account,
+            authMode: action.authMode,
+          },
+        },
+      };
+    case "settings/account/login/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          account: {
+            ...state.settings.account,
+            loginPending: true,
+            error: null,
+            lastLoginError: null,
+          },
+        },
+      };
+    case "settings/account/login/completed":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          account: {
+            ...state.settings.account,
+            loginPending: false,
+            lastLoginId: action.loginId,
+            lastLoginSuccess: action.success,
+            lastLoginError: action.error,
+            error: action.success ? state.settings.account.error : (action.error ?? state.settings.account.error),
           },
         },
       };
@@ -1586,6 +2162,6 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 }
 
 export function createInitialState(): AppState {
-  return INITIAL_APP_STATE;
+  return structuredClone(INITIAL_APP_STATE);
 }
 

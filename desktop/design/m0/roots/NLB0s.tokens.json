@@ -1,0 +1,54 @@
+{
+  "fill": [
+    "#111111",
+    "#AAAAAA",
+    "#F6F6F7",
+    "#FFFFFF",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/claude-color.svg\",\"mode\":\"fit\"}",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/deepseek-color.svg\",\"mode\":\"fit\"}",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/ollama.svg\",\"mode\":\"fit\"}"
+  ],
+  "strokeFill": [
+    "#EAEAEA"
+  ],
+  "strokeThickness": [
+    "1"
+  ],
+  "cornerRadius": [
+    "6",
+    "8"
+  ],
+  "gap": [
+    "8"
+  ],
+  "padding": [
+    "[6,8,6,8]",
+    "[8,8,4,8]"
+  ],
+  "fontFamily": [
+    "Inter"
+  ],
+  "fontSize": [
+    "11",
+    "13"
+  ],
+  "fontWeight": [
+    "500",
+    "600",
+    "normal"
+  ],
+  "iconFontFamily": [
+    "lucide"
+  ],
+  "iconFontName": [
+    "check"
+  ],
+  "width": [
+    "16",
+    "220",
+    "fill_container"
+  ],
+  "height": [
+    "16"
+  ]
+}

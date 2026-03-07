@@ -1243,30 +1243,65 @@ function SettingsGeneral({
 }) {
   return (
     <div className="settings-body settings-body--general">
-      <section className="generic-card">
-        <div className="generic-card__title">Developer Instructions</div>
-        <textarea
-          className="generic-textarea"
-          value={settings.developerInstructionsDraft}
-          onChange={(event) => onDeveloperInstructionsChange(event.target.value)}
-        />
-        <div className="generic-actions">
-          <button type="button" className="secondary-btn" onClick={() => void controller.loadSettingsConfig()}>
-            Reload
-          </button>
-          <button
-            type="button"
-            className="secondary-btn secondary-btn--primary"
-            onClick={() => void controller.saveDeveloperInstructions()}
-          >
-            Save
-          </button>
+      <section className="generic-card settings-general__hero">
+        <div className="settings-general__hero-header">
+          <div>
+            <div className="generic-card__title">Developer instructions</div>
+            <p className="settings-desc">
+              These instructions are prepended to future turns. Use them for project conventions, coding standards, and collaboration rules you want Codex to keep following.
+            </p>
+          </div>
+          <div className="settings-general__meta">
+            <span className="settings-general__meta-pill">Origin {settings.originHint ?? "--"}</span>
+            <span className="settings-general__meta-pill">Version {settings.configVersionHint ?? "--"}</span>
+          </div>
         </div>
-        <div className="muted">
-          Origin: {settings.originHint ?? "--"} | Version: {settings.configVersionHint ?? "--"}
+
+        <div className="settings-general__tips">
+          <div className="settings-general__tip">
+            <div className="settings-general__tip-title">Keep it operational</div>
+            <div className="settings-general__tip-body">Prefer concrete rules like testing expectations, review bar, and repo-specific patterns.</div>
+          </div>
+          <div className="settings-general__tip">
+            <div className="settings-general__tip-title">Avoid prompt noise</div>
+            <div className="settings-general__tip-body">Skip one-off requests and schedule details here. Save only defaults that should apply to many future turns.</div>
+          </div>
         </div>
       </section>
-      {settings.saveNote ? <p className="muted">{settings.saveNote}</p> : null}
+
+      <section className="generic-card settings-general__editor-card">
+        <div className="settings-general__editor-header">
+          <div className="generic-card__title">Instruction editor</div>
+          <div className="settings-general__editor-note">
+            {settings.developerInstructionsDraft.trim().length > 0
+              ? `${settings.developerInstructionsDraft.trim().length} characters`
+              : "No instructions saved yet"}
+          </div>
+        </div>
+        <textarea
+          className="generic-textarea settings-general__textarea"
+          value={settings.developerInstructionsDraft}
+          placeholder="Example: Always explain risky changes, preserve existing design system patterns, and prefer unit tests for reducers and controllers."
+          onChange={(event) => onDeveloperInstructionsChange(event.target.value)}
+        />
+        <div className="settings-general__footer">
+          <div className="settings-general__status">
+            {settings.saveNote ? <span className="settings-general__status-note">{settings.saveNote}</span> : <span className="muted">Changes apply to future turns after you save.</span>}
+          </div>
+          <div className="generic-actions">
+            <button type="button" className="secondary-btn" onClick={() => void controller.loadSettingsConfig()}>
+              Reload
+            </button>
+            <button
+              type="button"
+              className="secondary-btn secondary-btn--primary"
+              onClick={() => void controller.saveDeveloperInstructions()}
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      </section>
       {settings.error ? <p className="error">{settings.error}</p> : null}
     </div>
   );

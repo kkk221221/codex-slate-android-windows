@@ -1,0 +1,162 @@
+path,id,name,type,depth,x,y,width,height,clip,layout,gap,alignItems,justifyContent,padding,paddingTop,paddingRight,paddingBottom,paddingLeft,cornerRadius,fill,strokeThickness,strokeFill,fontFamily,fontSize,fontWeight,textFill,content,iconFontFamily,iconFontName
+P8dIt,P8dIt,Session Screen (Prototype),frame,0,0,975,1280,820,true,,,,,,,,,,,#FFFFFF,,,,,,,,,
+P8dIt/hkET9,hkET9,Sidebar,frame,1,,,320,fill_container,true,vertical,4,,,"[16,12,16,12]",16,12,16,12,,#F6F6F7,,,,,,,,,
+P8dIt/hkET9/tu98x,tu98x,topNav,frame,2,,,fill_container,,,vertical,2,,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/tu98x/plEPz,plEPz,newThread,frame,3,,,fill_container,,,,10,center,space_between,"[6,12,6,8]",6,12,6,8,8,#FFFFFF00,0,,,,,,,,
+P8dIt/hkET9/tu98x/plEPz/OnCQM,OnCQM,group,frame,4,,,,,,,10,center,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/tu98x/plEPz/OnCQM/1vXdk,1vXdk,,icon_font,5,,,14,14,,,,,,,,,,,,#555555,,,,,,,,Material Symbols Rounded,edit
+P8dIt/hkET9/tu98x/plEPz/OnCQM/mraI5,mraI5,,text,5,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,New thread,,
+P8dIt/hkET9/tu98x/plEPz/gs9v5,gs9v5,,icon_font,4,,,14,14,,,,,,,,,,,,#AAAAAA,,,,,,,,lucide,panel-left
+P8dIt/hkET9/tu98x/1cNat,1cNat,automations,frame,3,,,fill_container,,,,10,center,,"[6,12,6,12]",6,12,6,12,8,,,,,,,,,,
+P8dIt/hkET9/tu98x/1cNat/PId8f,PId8f,,icon_font,4,,,14,14,,,,,,,,,,,,#555555,,,,,,,,Material Symbols Rounded,schedule
+P8dIt/hkET9/tu98x/1cNat/OwFo6,OwFo6,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Automations,,
+P8dIt/hkET9/tu98x/5fyXT,5fyXT,skills,frame,3,,,fill_container,,,,10,center,,"[6,12,6,12]",6,12,6,12,8,,,,,,,,,,
+P8dIt/hkET9/tu98x/5fyXT/DfSva,DfSva,,icon_font,4,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,layers
+P8dIt/hkET9/tu98x/5fyXT/ipp0b,ipp0b,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Skills,,
+P8dIt/hkET9/3uppr,3uppr,threadsHeader,frame,2,,,fill_container,,,,,center,space_between,"[24,8,8,12]",24,8,8,12,,,,,,,,,,,
+P8dIt/hkET9/3uppr/I7um7,I7um7,,text,3,,,,,,,,,,,,,,,,#888888,,,Inter,13,500,#888888,Threads,,
+P8dIt/hkET9/3uppr/cvni5,cvni5,threadsHeaderActions,frame,3,,,,,,,8,,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/3uppr/cvni5/xt5Ar,xt5Ar,,icon_font,4,,,14,14,,,,,,,,,,,,#888888,,,,,,,,lucide,folder-plus
+P8dIt/hkET9/hvXnW,hvXnW,astroFolder,frame,2,,,fill_container,,,vertical,2,,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/Y9WRf,Y9WRf,astroTitle,frame,3,,,fill_container,,,,8,center,,"[6,12,6,12]",6,12,6,12,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/Y9WRf/wbQEO,wbQEO,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/Y9WRf/wbQEO/qmAag,qmAag,,icon_font,5,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,folder
+P8dIt/hkET9/hvXnW/Y9WRf/6MaP5,6MaP5,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,AstroScope,,
+P8dIt/hkET9/hvXnW/T4nqU,T4nqU,t1,frame,3,,,fill_container,,,,8,center,,"[6,8,6,12]",6,8,6,12,10,#E0E9FB,,,,,,,,,
+P8dIt/hkET9/hvXnW/T4nqU/Iudyu,Iudyu,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/T4nqU/Iudyu/4K9xM,4K9xM,,icon_font,5,,,12,12,,,,,,,,,,,,#888888,,,,,,,,lucide,pin
+P8dIt/hkET9/hvXnW/T4nqU/2ozKk,2ozKk,TitleClip,frame,4,,,fill_container,14,true,,,center,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/T4nqU/2ozKk/4dG5w,4dG5w,,text,5,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Update design for Liquid Glass,,
+P8dIt/hkET9/hvXnW/T4nqU/mnlNT,mnlNT,stats1,frame,4,,,80,,,,8,center,end,,,,,,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/T4nqU/mnlNT/ba7Xz,ba7Xz,,text,5,,,,,,,,,,,,,,,,#6B7280,,,Inter,12,normal,#6B7280,+47 -20,,
+P8dIt/hkET9/hvXnW/T4nqU/IfWVC,IfWVC,RightAction,frame,4,,,24,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/T4nqU/IfWVC/3gxS9,3gxS9,,icon_font,5,,,14,14,,,,,,,,,,,,#444444,,,,,,,,lucide,archive
+P8dIt/hkET9/hvXnW/Nq4CC,Nq4CC,t2,frame,3,,,fill_container,,,,8,center,,"[6,8,6,12]",6,8,6,12,,#FFFFFF00,,,,,,,,,
+P8dIt/hkET9/hvXnW/Nq4CC/ZHZ7j,ZHZ7j,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/Nq4CC/3jcUG,3jcUG,TitleClip,frame,4,,,fill_container,14,true,,,center,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/Nq4CC/3jcUG/qCk3K,qCk3K,,text,5,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Investigate build errors,,
+P8dIt/hkET9/hvXnW/Nq4CC/hpSuF,hpSuF,RightMeta,frame,4,,,80,14,,,,center,end,,,,,,,,,,,,,,,,
+P8dIt/hkET9/hvXnW/Nq4CC/hpSuF/y5dMn,y5dMn,,text,5,,,,,,,,,,,,,,,,#AAAAAA,,,Inter,12,normal,#AAAAAA,10h,,
+P8dIt/hkET9/hvXnW/Nq4CC/F7CgE,F7CgE,RightAction,frame,4,,,24,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT,aYvUT,WFolder,frame,2,,,fill_container,,,vertical,2,,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/7CYQL,7CYQL,WTitle,frame,3,,,fill_container,,,,8,center,,"[6,12,6,12]",6,12,6,12,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/7CYQL/impjp,impjp,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/7CYQL/impjp/Hpx9Z,Hpx9Z,,icon_font,5,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,folder
+P8dIt/hkET9/aYvUT/7CYQL/aoF0S,aoF0S,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Wanderlust,,
+P8dIt/hkET9/aYvUT/JMreQ,JMreQ,w1,frame,3,,,fill_container,,,,8,center,,"[6,8,6,12]",6,8,6,12,,#FFFFFF00,,,,,,,,,
+P8dIt/hkET9/aYvUT/JMreQ/j8dej,j8dej,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/JMreQ/pL0Oq,pL0Oq,TitleClip,frame,4,,,fill_container,14,true,,,center,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/JMreQ/pL0Oq/j3pal,j3pal,,text,5,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Migrate Realtime speech-to-speech,,
+P8dIt/hkET9/aYvUT/JMreQ/z0FwH,z0FwH,RightMeta,frame,4,,,80,14,,,,center,end,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/JMreQ/z0FwH/rFpiX,rFpiX,,text,5,,,,,,,,,,,,,,,,#AAAAAA,,,Inter,12,normal,#AAAAAA,3m,,
+P8dIt/hkET9/aYvUT/JMreQ/XJnpF,XJnpF,RightAction,frame,4,,,24,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/6OYlp,6OYlp,w2,frame,3,,,fill_container,,,,8,center,,"[6,8,6,12]",6,8,6,12,,#FFFFFF00,,,,,,,,,
+P8dIt/hkET9/aYvUT/6OYlp/LyTVW,LyTVW,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/6OYlp/pZEHl,pZEHl,TitleClip,frame,4,,,fill_container,14,true,,,center,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/6OYlp/pZEHl/EpkMJ,EpkMJ,,text,5,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Upgrade Next.js and Conversations,,
+P8dIt/hkET9/aYvUT/6OYlp/whm0P,whm0P,RightMeta,frame,4,,,80,14,,,,center,end,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/6OYlp/whm0P/OP4my,OP4my,,text,5,,,,,,,,,,,,,,,,#AAAAAA,,,Inter,12,normal,#AAAAAA,8m,,
+P8dIt/hkET9/aYvUT/6OYlp/QB9Tb,QB9Tb,RightAction,frame,4,,,24,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/KpvTG,KpvTG,w3,frame,3,,,fill_container,,,,8,center,,"[6,8,6,12]",6,8,6,12,,#FFFFFF00,,,,,,,,,
+P8dIt/hkET9/aYvUT/KpvTG/8VwuG,8VwuG,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/KpvTG/pP2cY,pP2cY,TitleClip,frame,4,,,fill_container,14,true,,,center,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/KpvTG/pP2cY/OTYMu,OTYMu,,text,5,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Add Travel Log screen,,
+P8dIt/hkET9/aYvUT/KpvTG/qmzXi,qmzXi,statsW3,frame,4,,,80,,,,8,center,end,,,,,,,,,,,,,,,,
+P8dIt/hkET9/aYvUT/KpvTG/qmzXi/Npb40,Npb40,,text,5,,,,,,,,,,,,,,,,#888888,,,Inter,12,normal,#888888,+427 -0,,
+P8dIt/hkET9/aYvUT/KpvTG/qmzXi/lqvNx,lqvNx,,text,5,,,,,,,,,,,,,,,,#AAAAAA,,,Inter,12,normal,#AAAAAA,4h,,
+P8dIt/hkET9/aYvUT/KpvTG/3fu8o,3fu8o,RightAction,frame,4,,,24,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/RQTDu,RQTDu,FFolder,frame,2,,,fill_container,,,vertical,2,,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/RQTDu/0aR5a,0aR5a,FTitle,frame,3,,,fill_container,,,,8,center,,"[6,12,6,12]",6,12,6,12,,,,,,,,,,,
+P8dIt/hkET9/RQTDu/0aR5a/wtLU4,wtLU4,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/RQTDu/0aR5a/wtLU4/5kGJc,5kGJc,,icon_font,5,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,folder
+P8dIt/hkET9/RQTDu/0aR5a/NyuDw,NyuDw,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,FitnessTracker,,
+P8dIt/hkET9/RQTDu/fqYOG,fqYOG,f1,frame,3,,,fill_container,,,,8,center,,"[6,8,6,12]",6,8,6,12,,#FFFFFF00,,,,,,,,,
+P8dIt/hkET9/RQTDu/fqYOG/G3xs6,G3xs6,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/RQTDu/fqYOG/Zz5Yk,Zz5Yk,TitleClip,frame,4,,,fill_container,14,true,,,center,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/RQTDu/fqYOG/Zz5Yk/pdRrU,pdRrU,,text,5,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Implement Figma home screen,,
+P8dIt/hkET9/RQTDu/fqYOG/5lryQ,5lryQ,statsF1,frame,4,,,80,,,,8,center,end,,,,,,,,,,,,,,,,
+P8dIt/hkET9/RQTDu/fqYOG/5lryQ/EoHTb,EoHTb,,text,5,,,,,,,,,,,,,,,,#888888,,,Inter,12,normal,#888888,+302 -3,,
+P8dIt/hkET9/RQTDu/fqYOG/5lryQ/V0xCB,V0xCB,,text,5,,,,,,,,,,,,,,,,#AAAAAA,,,Inter,12,normal,#AAAAAA,3h,,
+P8dIt/hkET9/RQTDu/fqYOG/vsqZa,vsqZa,RightAction,frame,4,,,24,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/BrR1L,BrR1L,CFolder,frame,2,,,fill_container,,,vertical,2,,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/BrR1L/FOk9l,FOk9l,CTitle,frame,3,,,fill_container,,,,8,center,,"[6,12,6,12]",6,12,6,12,,,,,,,,,,,
+P8dIt/hkET9/BrR1L/FOk9l/XPfrA,XPfrA,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/BrR1L/FOk9l/XPfrA/w1giW,w1giW,,icon_font,5,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,folder
+P8dIt/hkET9/BrR1L/FOk9l/boLMq,boLMq,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,ChatGPT,,
+P8dIt/hkET9/YFzPX,YFzPX,XFolder,frame,2,,,fill_container,,,vertical,2,,,,,,,,,,,,,,,,,,
+P8dIt/hkET9/YFzPX/KOj3e,KOj3e,XTitle,frame,3,,,fill_container,,,,8,center,,"[6,12,6,12]",6,12,6,12,,,,,,,,,,,
+P8dIt/hkET9/YFzPX/KOj3e/OVoTW,OVoTW,LeadSlot,frame,4,,,14,14,,,,center,center,,,,,,,,,,,,,,,,
+P8dIt/hkET9/YFzPX/KOj3e/OVoTW/ggu8L,ggu8L,,icon_font,5,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,folder
+P8dIt/hkET9/YFzPX/KOj3e/TIQTM,TIQTM,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Codex,,
+P8dIt/REetz,REetz,Main,frame,1,,,fill_container,fill_container,,vertical,,,,,,,,,,#FAFAFA,,,,,,,,,
+P8dIt/REetz/7WWe9,7WWe9,Toolbar,frame,2,,,fill_container,44,,,,center,space_between,"[0,16,0,16]",0,16,0,16,,#F3F3F3,,,,,,,,,
+P8dIt/REetz/7WWe9/Aq8Xe,Aq8Xe,toolbarTitle,text,3,,,,,,,,,,,,,,,,#111111,,,Inter,13,600,#111111,New thread,,
+P8dIt/REetz/7WWe9/X5Nue,X5Nue,rightGroup,frame,3,,,,,,,12,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/7WWe9/X5Nue/X97Rb,X97Rb,btnGroup,frame,4,,,,,,,8,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/7WWe9/X5Nue/X97Rb/GbjKQ,GbjKQ,openBtn,frame,5,,,,,,,6,,,"[4,10,4,10]",4,10,4,10,8,#EAEAEA,,,,,,,,,
+P8dIt/REetz/7WWe9/X5Nue/X97Rb/GbjKQ/MYV7h,MYV7h,openIcon,frame,6,,,18,18,,,,center,center,,,,,,4,#0A6BFF,,,,,,,,,
+P8dIt/REetz/7WWe9/X5Nue/X97Rb/GbjKQ/MYV7h/d3sYl,d3sYl,,icon_font,7,,,12,12,,,,,,,,,,,,#FFFFFF,,,,,,,,lucide,hammer
+P8dIt/REetz/7WWe9/X5Nue/X97Rb/GbjKQ/RQ6QR,RQ6QR,,text,6,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Open,,
+P8dIt/REetz/7WWe9/X5Nue/X97Rb/GbjKQ/14D74,14D74,,icon_font,6,,,12,12,,,,,,,,,,,,#666666,,,,,,,,lucide,chevron-down
+P8dIt/REetz/7WWe9/X5Nue/X97Rb/7AAQP,7AAQP,commitBtn,frame,5,,,,,,,6,,,"[4,10,4,10]",4,10,4,10,8,#EAEAEA,,,,,,,,,
+P8dIt/REetz/7WWe9/X5Nue/X97Rb/7AAQP/4KbOM,4KbOM,commitIcon,icon_font,6,,,16,16,,,,,,,,,,,,#111111,,,,,,,,lucide,git-commit
+P8dIt/REetz/7WWe9/X5Nue/X97Rb/7AAQP/KKdxI,KKdxI,,text,6,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Commit,,
+P8dIt/REetz/7WWe9/X5Nue/X97Rb/7AAQP/UXTts,UXTts,,icon_font,6,,,12,12,,,,,,,,,,,,#666666,,,,,,,,lucide,chevron-down
+P8dIt/REetz/7WWe9/X5Nue/ouCOK,ouCOK,,rectangle,4,,,1,20,,,,,,,,,,,,#DDDDDD,,,,,,,,,
+P8dIt/REetz/7WWe9/X5Nue/aGofx,aGofx,statusGroup,frame,4,,,,,,,12,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/7WWe9/X5Nue/aGofx/WKAgL,WKAgL,termIcon,icon_font,5,,,16,16,,,,,,,,,,,,#555555,,,,,,,,lucide,terminal
+P8dIt/REetz/7WWe9/X5Nue/aGofx/LVbCd,LVbCd,plusIcon,icon_font,5,,,16,16,,,,,,,,,,,,#555555,,,,,,,,lucide,square-plus
+P8dIt/REetz/7WWe9/X5Nue/aGofx/ZXoig,ZXoig,diffs,frame,5,,,,,,,4,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/7WWe9/X5Nue/aGofx/ZXoig/lVKLf,lVKLf,,text,6,,,,,,,,,,,,,,,,#10B981,,,Inter,12,500,#10B981,+0,,
+P8dIt/REetz/7WWe9/X5Nue/aGofx/ZXoig/DeqZ7,DeqZ7,,text,6,,,,,,,,,,,,,,,,#EF4444,,,Inter,12,500,#EF4444,-5,,
+P8dIt/REetz/7WWe9/X5Nue/aGofx/Q4EZq,Q4EZq,panelIcon,icon_font,5,,,16,16,,,,,,,,,,,,#555555,,,,,,,,lucide,panel-right
+P8dIt/REetz/sTCSp,sTCSp,Transcript,frame,2,,,fill_container,fill_container,,vertical,12,center,space_between,,,,,,,#FFFFFF00,,,,,,,,,
+P8dIt/REetz/sTCSp/5JQGE,5JQGE,welcome,frame,3,,,fill_container,fill_container,,vertical,16,center,center,,,,,,,,,,,,,,,,
+P8dIt/REetz/sTCSp/5JQGE/R5Z48,R5Z48,,icon_font,4,,,48,48,,,,,,,,,,,,#111111,,,,,,,,lucide,cloud
+P8dIt/REetz/sTCSp/5JQGE/l85t2,l85t2,titleRow,frame,4,,,,,,vertical,8,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/sTCSp/5JQGE/l85t2/xjtyo,xjtyo,,text,5,,,,,,,,,,,,,,,,#111111,,,Inter,32,600,#111111,Let's build,,
+P8dIt/REetz/sTCSp/5JQGE/l85t2/utzLk,utzLk,astroRow,frame,5,,,,,,,4,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/sTCSp/5JQGE/l85t2/utzLk/bmSfG,bmSfG,,text,6,,,,,,,,,,,,,,,,#888888,,,Inter,24,500,#888888,AstroScope,,
+P8dIt/REetz/sTCSp/5JQGE/l85t2/utzLk/AmbTy,AmbTy,,icon_font,6,,,24,24,,,,,,,,,,,,#888888,,,,,,,,lucide,chevron-down
+P8dIt/REetz/sTCSp/5o3S9,5o3S9,sugRow,frame,3,,,800,,,vertical,12,,,,,,,,,,,,,,,,,,
+P8dIt/REetz/sTCSp/5o3S9/XEh99,XEh99,sugHeader,frame,4,,,fill_container,,,,,,end,,,,,,,,,,,,,,,,
+P8dIt/REetz/sTCSp/5o3S9/XEh99/CV9TL,CV9TL,,text,5,,,,,,,,,,,,,,,,#AAAAAA,,,Inter,12,500,#AAAAAA,Explore more,,
+P8dIt/REetz/sTCSp/5o3S9/C2cy3,C2cy3,sugCards,frame,4,,,fill_container,,,,16,,,,,,,,,,,,,,,,,,
+P8dIt/REetz/sTCSp/5o3S9/C2cy3/IKIWh,IKIWh,card1,frame,5,,,fill_container,,,vertical,12,,,,,,,,12,#FFFFFF,1,#EAEBF0,,,,,,,
+P8dIt/REetz/sTCSp/5o3S9/C2cy3/IKIWh/iCx40,iCx40,,icon_font,6,,,24,24,,,,,,,,,,,,#888888,,,,,,,,lucide,gamepad-2
+P8dIt/REetz/sTCSp/5o3S9/C2cy3/IKIWh/sPzZP,sPzZP,,text,6,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Create a classic snake game,,
+P8dIt/REetz/sTCSp/5o3S9/C2cy3/UiaZx,UiaZx,card2,frame,5,,,fill_container,,,vertical,12,,,,,,,,12,#FFFFFF,1,#EAEBF0,,,,,,,
+P8dIt/REetz/sTCSp/5o3S9/C2cy3/UiaZx/1kqR2,1kqR2,,icon_font,6,,,24,24,,,,,,,,,,,,#0066FF,,,,,,,,lucide,search
+P8dIt/REetz/sTCSp/5o3S9/C2cy3/UiaZx/DhLUt,DhLUt,,text,6,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Find and fix a bugs in my code,,
+P8dIt/REetz/sTCSp/5o3S9/C2cy3/ttVsY,ttVsY,card3,frame,5,,,fill_container,,,vertical,12,,,,,,,,12,#FFFFFF,1,#EAEBF0,,,,,,,
+P8dIt/REetz/sTCSp/5o3S9/C2cy3/ttVsY/XVnOj,XVnOj,,icon_font,6,,,24,24,,,,,,,,,,,,#888888,,,,,,,,lucide,file-text
+P8dIt/REetz/sTCSp/5o3S9/C2cy3/ttVsY/X0Chg,X0Chg,,text,6,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Summarize this app in a $pdf,,
+P8dIt/REetz/It0xO,It0xO,Composer,frame,2,,,fill_container,160,,vertical,12,center,,"[0,16,16,16]",0,16,16,16,,#FFFFFF00,,,,,,,,,
+P8dIt/REetz/It0xO/Znvh9,Znvh9,composeBox,frame,3,,,800,,,vertical,40,,,"[16,16,12,16]",16,16,12,16,16,#FFFFFF,1,#EAEBF0,,,,,,,
+P8dIt/REetz/It0xO/Znvh9/tZRH7,tZRH7,,text,4,,,,,,,,,,,,,,,,#AAAAAA,,,Inter,13,normal,#AAAAAA,"Ask Codex anything, @ to add files, / for commands",,
+P8dIt/REetz/It0xO/Znvh9/WiXqI,WiXqI,composeActions,frame,4,,,fill_container,,,,,center,space_between,,,,,,,,,,,,,,,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG,iltSG,leftA,frame,5,,,,,,,16,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/GmIAL,GmIAL,,icon_font,6,,,16,16,,,,,,,,,,,,#888888,,,,,,,,lucide,plus
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/02scP,02scP,btnCode,frame,6,,,,,,,6,center,,"[6,12,6,12]",6,12,6,12,20,#F6F6F7,,,,,,,,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/02scP/X38Ol,X38Ol,,icon_font,7,,,14,14,,,,,,,,,,,,#111111,,,,,,,,lucide,code
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/02scP/forbc,forbc,,text,7,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Code,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/02scP/EPyuK,EPyuK,,icon_font,7,,,14,14,,,,,,,,,,,,#111111,,,,,,,,lucide,chevron-down
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/VRjoG,VRjoG,btnModel,frame,6,,,,,,,4,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/VRjoG/BJsZC,BJsZC,,text,7,,,,,,,,,,,,,,,,#555555,,,Inter,13,500,#555555,GPT-5.2-Codex,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/VRjoG/kPi0I,kPi0I,,icon_font,7,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,chevron-down
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/1m49f,1m49f,btnSize,frame,6,,,,,,,4,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/1m49f/HVOhV,HVOhV,,text,7,,,,,,,,,,,,,,,,#555555,,,Inter,13,500,#555555,Medium,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/iltSG/1m49f/LoEbz,LoEbz,,icon_font,7,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,chevron-down
+P8dIt/REetz/It0xO/Znvh9/WiXqI/9kwq3,9kwq3,rightA,frame,5,,,,,,,16,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/9kwq3/bt99u,bt99u,,icon_font,6,,,16,16,,,,,,,,,,,,#888888,,,,,,,,lucide,lock
+P8dIt/REetz/It0xO/Znvh9/WiXqI/9kwq3/rhRgA,rhRgA,,icon_font,6,,,16,16,,,,,,,,,,,,#888888,,,,,,,,lucide,mic
+P8dIt/REetz/It0xO/Znvh9/WiXqI/9kwq3/Q1Vdt,Q1Vdt,btnSend,frame,6,,,32,32,,,,center,center,,,,,,16,#888888,,,,,,,,,
+P8dIt/REetz/It0xO/Znvh9/WiXqI/9kwq3/Q1Vdt/9CDWH,9CDWH,,icon_font,7,,,16,16,,,,,,,,,,,,#FFFFFF,,,,,,,,lucide,arrow-up
+P8dIt/REetz/It0xO/SpuMI,SpuMI,statusBar,frame,3,,,800,,,,,center,space_between,"[0,8,0,8]",0,8,0,8,,,,,,,,,,,
+P8dIt/REetz/It0xO/SpuMI/yW6wT,yW6wT,leftStatus,frame,4,,,,,,,6,center,,"[4,10,4,10]",4,10,4,10,16,#F3F4F6,1,#D97706,,,,,,,
+P8dIt/REetz/It0xO/SpuMI/yW6wT/NkR4h,NkR4h,,icon_font,5,,,14,14,,,,,,,,,,,,#D97706,,,,,,,,lucide,shield-alert
+P8dIt/REetz/It0xO/SpuMI/yW6wT/kbQVR,kbQVR,,text,5,,,,,,,,,,,,,,,,#D97706,,,Inter,13,500,#D97706,Full access,,
+P8dIt/REetz/It0xO/SpuMI/yW6wT/7XliR,7XliR,,icon_font,5,,,14,14,,,,,,,,,,,,#D97706,,,,,,,,lucide,chevron-down
+P8dIt/REetz/It0xO/SpuMI/Ksca1,Ksca1,rightStatus,frame,4,,,,,,,6,center,,,,,,,,,,,,,,,,,
+P8dIt/REetz/It0xO/SpuMI/Ksca1/TqP18,TqP18,,icon_font,5,,,14,14,,,,,,,,,,,,#888888,,,,,,,,lucide,git-branch
+P8dIt/REetz/It0xO/SpuMI/Ksca1/VrWek,VrWek,,text,5,,,,,,,,,,,,,,,,#888888,,,Inter,13,normal,#888888,romain/codex-demo,,

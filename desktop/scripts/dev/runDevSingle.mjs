@@ -102,11 +102,17 @@ function isOurElectronProcess(pid) {
   const cmd = commandLineForPid(pid);
   if (!cmd) return false;
 
-  // electron-vite launches Electron with the app entry as an argument.
-  // Require the current workspace path to avoid killing unrelated processes on PID reuse.
   const cwd = process.cwd();
   const expectedMainEntry = join(cwd, "dist", "main", "index.js");
-  return cmd.includes(cwd) && (cmd.includes(expectedMainEntry) || cmd.toLowerCase().includes("electron"));
+  const expectedAppPath = `--app-path="${cwd}"`;
+  return (
+    cmd.toLowerCase().includes("electron") &&
+    (
+      cmd.includes(expectedMainEntry) ||
+      cmd.includes(expectedAppPath) ||
+      /electron(?:\.exe)?\s+\.$/i.test(cmd)
+    )
+  );
 }
 
 async function waitForExit(pid, timeoutMs) {

@@ -78,12 +78,18 @@ export interface FunctionCallOutputInput {
 export interface ResponsesCreateRequest {
   model?: string;
   stream?: boolean;
+  store?: boolean;
   instructions?: string;
   max_output_tokens?: number;
   tools?: GatewayToolDefinition[];
-  tool_choice?: string;
+  tool_choice?: unknown;
   parallel_tool_calls?: boolean;
   input?: unknown;
+  reasoning?: unknown;
+  include?: unknown;
+  prompt_cache_key?: unknown;
+  text?: unknown;
+  [key: string]: unknown;
 }
 
 export interface AnthropicAdapterOptions {
@@ -97,6 +103,7 @@ export interface AnthropicAdapterOptions {
 
 export interface OpenAiAdapterOptions {
   baseUrl?: string;
+  chatgptBaseUrl?: string;
   apiKey?: string;
   timeoutMs?: number;
   fetchFn?: typeof fetch;

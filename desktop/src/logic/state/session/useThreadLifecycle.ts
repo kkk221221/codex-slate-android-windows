@@ -4,6 +4,7 @@ import { parseErrorMessage } from "../eventFlow";
 import { hydrateFromTurns } from "./sessionModel";
 import type { AppAction, AppState, ThreadListEntry } from "../appTypes";
 import { DEFAULT_DYNAMIC_TOOLS } from "./dynamicTools";
+import { resolvePreferredProjectRoot, resolveThreadProjectId } from "./workspaceProjects";
 
 export interface UseThreadLifecycleParams {
   state: AppState;
@@ -13,7 +14,14 @@ export interface UseThreadLifecycleParams {
 
 export interface ThreadLifecycleApi {
   loadThreads: (options?: { includeArchived?: boolean }) => Promise<void>;
-  startNewThreadNow: () => Promise<void>;
+  loadWorkspaceProjects: () => Promise<void>;
+  selectWorkspaceProject: (projectId: string | null) => Promise<void>;
+  createWorkspaceProjectFromDirectory: (rootPath: string, name?: string | null) => Promise<void>;
+  renameWorkspaceProject: (projectId: string, name: string) => Promise<void>;
+  addDirectoryToSelectedProject: (rootPath: string) => Promise<void>;
+  removeWorkspaceProjectRoot: (projectId: string, rootPath: string) => Promise<void>;
+  setWorkspaceProjectPrimaryRoot: (projectId: string, rootPath: string) => Promise<void>;
+  startNewThreadNow: (cwd?: string | null) => Promise<void>;
   renameSelectedThread: (name: string) => Promise<void>;
   compactSelectedThread: () => Promise<void>;
   hydrateThread: (threadId?: string | null) => Promise<void>;
@@ -63,11 +71,67 @@ function asPositiveInt(value: string, fallback: number): number {
   return parsed;
 }
 
+function isUnmaterializedThreadIncludeTurnsError(message: string): boolean {
+  return /includeTurns is unavailable before first user message/i.test(message);
+}
+
 export function useThreadLifecycle({
   state,
   dispatch,
   ready,
 }: UseThreadLifecycleParams): ThreadLifecycleApi {
+  const ensureThreadWorkspaceProject = useCallback(
+    async (thread: ThreadListEntry): Promise<string | null> => {
+      if (typeof window.codex.assignThreadWorkspaceProject !== "function") {
+        return resolveThreadProjectId(
+          thread,
+          state.session.projects,
+          state.session.threadProjectIdsByThreadId,
+        );
+      }
+
+      let projects = state.session.projects;
+      let threadProjectIdsByThreadId = state.session.threadProjectIdsByThreadId;
+      let projectId =
+        state.session.selectedProjectId ??
+        resolveThreadProjectId(thread, projects, threadProjectIdsByThreadId);
+
+      if (!projectId && thread.cwd.trim() && typeof window.codex.createWorkspaceProject === "function") {
+        const snapshot = await window.codex.createWorkspaceProject({ rootPath: thread.cwd, name: null });
+        projects = snapshot.projects;
+        threadProjectIdsByThreadId = snapshot.threadProjectIdsByThreadId;
+        dispatch({
+          type: "session/projects/load/success",
+          projects: snapshot.projects,
+          selectedProjectId: snapshot.selectedProjectId,
+          threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+        });
+        projectId = resolveThreadProjectId(thread, projects, threadProjectIdsByThreadId);
+      }
+
+      if (!projectId) {
+        return null;
+      }
+
+      await window.codex.assignThreadWorkspaceProject({
+        threadId: thread.id,
+        projectId,
+      });
+      dispatch({
+        type: "session/project/threadAssignment",
+        threadId: thread.id,
+        projectId,
+      });
+      return projectId;
+    },
+    [
+      dispatch,
+      state.session.projects,
+      state.session.selectedProjectId,
+      state.session.threadProjectIdsByThreadId,
+    ],
+  );
+
   const fetchThreadPages = useCallback(
     async (archived: boolean): Promise<ThreadListEntry[]> => {
       const threads: ThreadListEntry[] = [];
@@ -101,9 +165,21 @@ export function useThreadLifecycle({
         const archivedThreads = includeArchived
           ? await fetchThreadPages(true)
           : [];
+        const fetchedThreads = mergeThreads([...activeThreads, ...archivedThreads]);
+        const currentThreadIdsToKeep = new Set(
+          [state.session.threadId, state.session.selectedThreadId].filter(
+            (threadId): threadId is string => typeof threadId === "string" && threadId.length > 0,
+          ),
+        );
+        const localThreadsToKeep = state.session.threads.filter(
+          (thread) =>
+            currentThreadIdsToKeep.has(thread.id) &&
+            !fetchedThreads.some((candidate) => candidate.id === thread.id),
+        );
+        const threads = mergeThreads([...fetchedThreads, ...localThreadsToKeep]);
         dispatch({
           type: "session/threads/load/success",
-          threads: mergeThreads([...activeThreads, ...archivedThreads]),
+          threads,
         });
       } catch (error) {
         dispatch({
@@ -112,20 +188,160 @@ export function useThreadLifecycle({
         });
       }
     },
-    [dispatch, fetchThreadPages, ready, state.session.showArchivedThreads],
+    [
+      dispatch,
+      fetchThreadPages,
+      ready,
+      state.session.selectedThreadId,
+      state.session.showArchivedThreads,
+      state.session.threadId,
+      state.session.threads,
+    ],
   );
 
-  const startNewThreadNow = useCallback(async () => {
+  const loadWorkspaceProjects = useCallback(async () => {
+    if (!ready) {
+      return;
+    }
+    dispatch({ type: "session/projects/load/start" });
+    try {
+      const snapshot = await window.codex.listWorkspaceProjects();
+      dispatch({
+        type: "session/projects/load/success",
+        projects: snapshot.projects,
+        selectedProjectId: snapshot.selectedProjectId,
+        threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/projects/load/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
+  const selectWorkspaceProject = useCallback(async (projectId: string | null) => {
     if (!ready) {
       return;
     }
     try {
+      const snapshot = await window.codex.selectWorkspaceProject({ projectId });
+      dispatch({
+        type: "session/projects/load/success",
+        projects: snapshot.projects,
+        selectedProjectId: snapshot.selectedProjectId,
+        threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
+  const createWorkspaceProjectFromDirectory = useCallback(async (rootPath: string, name?: string | null) => {
+    if (!ready) {
+      return;
+    }
+    try {
+      const snapshot = await window.codex.createWorkspaceProject({ rootPath, name: name ?? null });
+      dispatch({
+        type: "session/projects/load/success",
+        projects: snapshot.projects,
+        selectedProjectId: snapshot.selectedProjectId,
+        threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
+  const renameWorkspaceProject = useCallback(async (projectId: string, name: string) => {
+    if (!ready) {
+      return;
+    }
+    try {
+      const snapshot = await window.codex.renameWorkspaceProject({ projectId, name });
+      dispatch({
+        type: "session/projects/load/success",
+        projects: snapshot.projects,
+        selectedProjectId: snapshot.selectedProjectId,
+        threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
+  const addDirectoryToSelectedProject = useCallback(async (rootPath: string) => {
+    await createWorkspaceProjectFromDirectory(rootPath);
+  }, [createWorkspaceProjectFromDirectory]);
+
+  const removeWorkspaceProjectRoot = useCallback(async (projectId: string, rootPath: string) => {
+    if (!ready) {
+      return;
+    }
+    try {
+      const snapshot = await window.codex.removeWorkspaceProjectRoot({ projectId, rootPath });
+      dispatch({
+        type: "session/projects/load/success",
+        projects: snapshot.projects,
+        selectedProjectId: snapshot.selectedProjectId,
+        threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
+  const setWorkspaceProjectPrimaryRoot = useCallback(async (projectId: string, rootPath: string) => {
+    if (!ready) {
+      return;
+    }
+    try {
+      const snapshot = await window.codex.setWorkspaceProjectPrimaryRoot({ projectId, rootPath });
+      dispatch({
+        type: "session/projects/load/success",
+        projects: snapshot.projects,
+        selectedProjectId: snapshot.selectedProjectId,
+        threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
+  const startNewThreadNow = useCallback(async (cwd?: string | null) => {
+    if (!ready) {
+      return;
+    }
+    try {
+      const selectedProjectRoot = resolvePreferredProjectRoot(
+        state.session.projects,
+        state.session.selectedProjectId,
+      );
+      const effectiveCwd = cwd && cwd.trim() ? cwd.trim() : selectedProjectRoot;
       const response = await window.codex.startThread({
-        ephemeral: true,
+        ...(effectiveCwd ? { cwd: effectiveCwd } : {}),
+        ephemeral: false,
         experimentalRawEvents: false,
         persistExtendedHistory: true,
         dynamicTools: DEFAULT_DYNAMIC_TOOLS,
       });
+      await ensureThreadWorkspaceProject(toThreadListEntry(response.thread, false));
       dispatch({
         type: "session/thread/upsert",
         thread: toThreadListEntry(response.thread, false),
@@ -140,7 +356,7 @@ export function useThreadLifecycle({
         error: parseErrorMessage(error),
       });
     }
-  }, [dispatch, ready]);
+  }, [dispatch, ensureThreadWorkspaceProject, ready, state.session.projects, state.session.selectedProjectId]);
 
   const renameSelectedThread = useCallback(async (name: string) => {
     const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
@@ -199,6 +415,10 @@ export function useThreadLifecycle({
       if (!ready || !threadId) {
         return;
       }
+      const thread = state.session.threads.find((candidate) => candidate.id === threadId) ?? null;
+      if (thread?.ephemeral) {
+        return;
+      }
       try {
         const response = await window.codex.readThread({
           threadId,
@@ -217,12 +437,17 @@ export function useThreadLifecycle({
           threadId: response.thread.id,
           transcript: hydrated.transcript,
           toolEvents: hydrated.toolEvents,
+          toolItems: hydrated.toolItems,
         });
       } catch (error) {
+        const parsed = parseErrorMessage(error);
+        if (isUnmaterializedThreadIncludeTurnsError(parsed)) {
+          return;
+        }
         dispatch({
           type: "session/error",
           threadId,
-          error: parseErrorMessage(error),
+          error: parsed,
         });
       }
     },
@@ -252,6 +477,7 @@ export function useThreadLifecycle({
         threadId: response.thread.id,
         transcript: hydrated.transcript,
         toolEvents: hydrated.toolEvents,
+        toolItems: hydrated.toolItems,
       });
     } catch (error) {
       dispatch({
@@ -272,6 +498,7 @@ export function useThreadLifecycle({
         threadId: selectedThreadId,
         persistExtendedHistory: true,
       });
+      await ensureThreadWorkspaceProject(toThreadListEntry(response.thread, false));
       dispatch({
         type: "session/thread/upsert",
         thread: toThreadListEntry(response.thread, false),
@@ -287,7 +514,7 @@ export function useThreadLifecycle({
         error: parseErrorMessage(error),
       });
     }
-  }, [dispatch, ready, state.session.selectedThreadId, state.session.threadId]);
+  }, [dispatch, ensureThreadWorkspaceProject, ready, state.session.selectedThreadId, state.session.threadId]);
 
   const archiveSelectedThread = useCallback(async () => {
     const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
@@ -358,6 +585,7 @@ export function useThreadLifecycle({
         threadId: response.thread.id,
         transcript: hydrated.transcript,
         toolEvents: hydrated.toolEvents,
+        toolItems: hydrated.toolItems,
       });
     } catch (error) {
       dispatch({
@@ -370,6 +598,13 @@ export function useThreadLifecycle({
 
   return {
     loadThreads,
+    loadWorkspaceProjects,
+    selectWorkspaceProject,
+    createWorkspaceProjectFromDirectory,
+    renameWorkspaceProject,
+    addDirectoryToSelectedProject,
+    removeWorkspaceProjectRoot,
+    setWorkspaceProjectPrimaryRoot,
     startNewThreadNow,
     renameSelectedThread,
     compactSelectedThread,

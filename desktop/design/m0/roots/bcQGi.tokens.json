@@ -1,0 +1,91 @@
+{
+  "fill": [
+    "#111111",
+    "#555555",
+    "#6B7280",
+    "#7C2D12",
+    "#9A3412",
+    "#E5E7EB",
+    "#E8F0FE",
+    "#F6F6F7",
+    "#F9FAFB",
+    "#FFF7ED",
+    "#FFFFFF"
+  ],
+  "strokeFill": [
+    "#D1D5DB",
+    "#EAEAEA",
+    "#FED7AA"
+  ],
+  "strokeThickness": [
+    "1"
+  ],
+  "cornerRadius": [
+    "10",
+    "6",
+    "8",
+    "999"
+  ],
+  "gap": [
+    "12",
+    "2",
+    "24",
+    "4",
+    "6",
+    "8"
+  ],
+  "padding": [
+    "[16,0,16,0]",
+    "[2,8,2,8]",
+    "[4,8,4,8]",
+    "[6,8,6,8]",
+    "[8,10,8,10]",
+    "[8,16,8,16]"
+  ],
+  "fontFamily": [
+    "Inter"
+  ],
+  "fontSize": [
+    "12",
+    "13",
+    "14",
+    "16"
+  ],
+  "fontWeight": [
+    "500",
+    "600",
+    "normal"
+  ],
+  "iconFontFamily": [
+    "lucide"
+  ],
+  "iconFontName": [
+    "chevron-right",
+    "cpu",
+    "folder",
+    "layers",
+    "plug",
+    "refresh-cw",
+    "scan",
+    "settings",
+    "shield-alert",
+    "user"
+  ],
+  "width": [
+    "1280",
+    "14",
+    "16",
+    "300",
+    "36",
+    "fill_container"
+  ],
+  "height": [
+    "0",
+    "14",
+    "16",
+    "20",
+    "56",
+    "820",
+    "fill_container"
+  ]
+}

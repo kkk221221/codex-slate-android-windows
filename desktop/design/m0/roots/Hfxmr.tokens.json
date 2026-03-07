@@ -1,0 +1,103 @@
+{
+  "fill": [
+    "#10B981",
+    "#111111",
+    "#555555",
+    "#6B7280",
+    "#888888",
+    "#E8F0FE",
+    "#F6F6F7",
+    "#F9FAFB",
+    "#FFFFFF",
+    "{\"type\":\"gradient\",\"gradientType\":\"linear\",\"enabled\":true,\"rotation\":90,\"size\":{\"height\":1},\"colors\":[{\"color\":\"#FAFAFA\",\"position\":0},{\"color\":\"#F3F4F6\",\"position\":1}]}",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/claude-color.svg\",\"mode\":\"fit\"}",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/deepseek-color.svg\",\"mode\":\"fit\"}",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/gemini-color.svg\",\"mode\":\"fit\"}",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/grok.svg\",\"mode\":\"fit\"}",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/ollama.svg\",\"mode\":\"fit\"}",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/openai.svg\",\"mode\":\"fit\"}",
+    "{\"type\":\"image\",\"enabled\":true,\"url\":\"./images/qwen-color.svg\",\"mode\":\"fit\"}"
+  ],
+  "strokeFill": [
+    "#D1D5DB",
+    "#EAEAEA"
+  ],
+  "strokeThickness": [
+    "1"
+  ],
+  "cornerRadius": [
+    "10",
+    "6",
+    "8"
+  ],
+  "gap": [
+    "12",
+    "16",
+    "32",
+    "4",
+    "6",
+    "8"
+  ],
+  "padding": [
+    "[10,20,10,20]",
+    "[16,0,16,0]",
+    "[4,8,4,8]",
+    "[8,12,8,12]",
+    "[8,16,8,16]"
+  ],
+  "fontFamily": [
+    "Inter",
+    "monospace"
+  ],
+  "fontSize": [
+    "12",
+    "13",
+    "14",
+    "15",
+    "16"
+  ],
+  "fontWeight": [
+    "500",
+    "600",
+    "normal"
+  ],
+  "iconFontFamily": [
+    "lucide"
+  ],
+  "iconFontName": [
+    "check",
+    "cpu",
+    "eye-off",
+    "layers",
+    "plug",
+    "refresh-cw",
+    "settings",
+    "user"
+  ],
+  "width": [
+    "12",
+    "1280",
+    "130",
+    "14",
+    "16",
+    "180",
+    "22",
+    "220",
+    "300",
+    "44",
+    "8",
+    "80",
+    "fill_container"
+  ],
+  "height": [
+    "12",
+    "14",
+    "16",
+    "22",
+    "44",
+    "56",
+    "8",
+    "820",
+    "fill_container"
+  ]
+}

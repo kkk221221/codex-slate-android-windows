@@ -9,6 +9,8 @@ export default defineConfig({
     include: [
       "src/logic/state/__tests__/**/*.test.ts",
       "src/logic/state/__tests__/**/*.test.tsx",
+      "src/renderer/**/__tests__/**/*.test.ts",
+      "src/renderer/**/__tests__/**/*.test.tsx",
     ],
     clearMocks: true,
     restoreMocks: true,

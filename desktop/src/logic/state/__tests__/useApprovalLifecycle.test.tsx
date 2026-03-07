@@ -52,6 +52,10 @@ function renderLifecycle(state = createInitialState()) {
   return { dispatch, hook };
 }
 
+function dispatchedActions(dispatch: ReturnType<typeof renderLifecycle>["dispatch"]) {
+  return dispatch.mock.calls.map(([action]) => action);
+}
+
 describe("useApprovalLifecycle", () => {
   beforeEach(() => {
     serverRequestHandler = null;
@@ -218,7 +222,7 @@ describe("useApprovalLifecycle", () => {
   });
 
   it("auto-resolves non-approval dynamic tools", async () => {
-    renderLifecycle();
+    const { dispatch } = renderLifecycle();
     if (!serverRequestHandler) {
       throw new Error("Server request handler was not registered");
     }
@@ -268,6 +272,39 @@ describe("useApprovalLifecycle", () => {
 
     expect(openExternalMock).toHaveBeenCalledWith("https://example.com");
     expect(execCommandMock).not.toHaveBeenCalled();
+
+    const activities = dispatchedActions(dispatch).filter(
+      (action): action is Extract<AppAction, { type: "session/activity/upsert" }> =>
+        action.type === "session/activity/upsert",
+    );
+    expect(activities).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          activity: expect.objectContaining({
+            kind: "dynamicTool",
+            tool: "desktop.echo",
+            status: "inProgress",
+          }),
+        }),
+        expect.objectContaining({
+          activity: expect.objectContaining({
+            kind: "dynamicTool",
+            tool: "desktop.echo",
+            status: "completed",
+            success: true,
+          }),
+        }),
+        expect.objectContaining({
+          activity: expect.objectContaining({
+            kind: "dynamicTool",
+            tool: "desktop.openExternal",
+            status: "completed",
+            success: true,
+            url: "https://example.com",
+          }),
+        }),
+      ]),
+    );
   });
 
   it("requires approval before running desktop.execCommand dynamic tool", async () => {
@@ -331,7 +368,14 @@ describe("useApprovalLifecycle", () => {
     const enqueueAction = dispatch.mock.calls
       .map(([action]) => action)
       .find(
-        (action): action is Extract<AppAction, { type: "session/approval/enqueue" }> =>
+        (
+          action,
+        ): action is Extract<AppAction, { type: "session/approval/enqueue" }> & {
+          approval: Extract<
+            Extract<AppAction, { type: "session/approval/enqueue" }>["approval"],
+            { kind: "dynamicTool" }
+          >;
+        } =>
           action.type === "session/approval/enqueue" && action.approval.kind === "dynamicTool",
       );
     expect(enqueueAction?.approval.availableDecisions).toEqual(["accept", "decline", "cancel"]);
@@ -360,8 +404,38 @@ describe("useApprovalLifecycle", () => {
         timeoutMs: 2000,
       }),
     );
-    const execArgs = execCommandMock.mock.calls[0]?.[0];
+    const firstExecCall = execCommandMock.mock.calls.at(0);
+    expect(firstExecCall).toBeDefined();
+    if (!firstExecCall) {
+      throw new Error("Expected execCommand to be called");
+    }
+    const execArgs = firstExecCall.at(0) as unknown as { command: string[] } | undefined;
+    if (!execArgs) {
+      throw new Error("Expected execCommand args");
+    }
     expect(execArgs.command.at(-1)).toBe("echo hi");
+
+    expect(dispatchedActions(dispatch)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "session/activity/upsert",
+          activity: expect.objectContaining({
+            kind: "dynamicTool",
+            tool: "desktop.execCommand",
+            status: "inProgress",
+          }),
+        }),
+        expect.objectContaining({
+          type: "session/activity/upsert",
+          activity: expect.objectContaining({
+            kind: "dynamicTool",
+            tool: "desktop.execCommand",
+            status: "completed",
+            success: true,
+          }),
+        }),
+      ]),
+    );
   });
 
   it("maps non-dynamic decisions to cancel for dynamicTool approvals", async () => {
@@ -456,6 +530,52 @@ describe("useApprovalLifecycle", () => {
           q1: { answers: ["safe"] },
         },
       },
+    );
+  });
+
+  it("records ChatGPT auth refresh activity in the real session store", async () => {
+    const { dispatch } = renderLifecycle();
+    if (!serverRequestHandler) {
+      throw new Error("Server request handler was not registered");
+    }
+
+    act(() => {
+      serverRequestHandler?.({
+        method: "account/chatgptAuthTokens/refresh",
+        id: "req-refresh",
+        params: {
+          reason: "unauthorized",
+          previousAccountId: "acct-1",
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(resolveServerRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "account/chatgptAuthTokens/refresh",
+          id: "req-refresh",
+        }),
+        {
+          accessToken: "token-123",
+          chatgptAccountId: "acct-1",
+          chatgptPlanType: "plus",
+        },
+      );
+    });
+
+    expect(dispatchedActions(dispatch)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "session/activity/upsert",
+          activity: expect.objectContaining({
+            kind: "chatgptAuthRefresh",
+            status: "completed",
+            chatgptAccountId: "acct-1",
+            planType: "plus",
+          }),
+        }),
+      ]),
     );
   });
 

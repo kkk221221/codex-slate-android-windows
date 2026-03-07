@@ -13,6 +13,8 @@ import type {
   ApprovalDecisionInput,
   PendingApprovalRequest,
 } from "../appTypes";
+import type { CommandExecutionApprovalDecision } from "../../../protocol/v2/CommandExecutionApprovalDecision";
+import type { FileChangeApprovalDecision } from "../../../protocol/v2/FileChangeApprovalDecision";
 
 export interface UseApprovalLifecycleParams {
   state: AppState;
@@ -35,7 +37,16 @@ function makeUnsupportedMethodError(method: string): ServerRequestError {
   };
 }
 
-function toServerRequestResponseContext(request: AppServerRequest): ServerRequestResponseContext {
+function toServerRequestResponseContext(
+  request: AppServerRequest | { method: string },
+): ServerRequestResponseContext {
+  if (!("params" in request)) {
+    return {
+      method: request.method,
+      threadId: null,
+    };
+  }
+
   switch (request.method) {
     case "item/commandExecution/requestApproval":
     case "item/fileChange/requestApproval":
@@ -57,10 +68,13 @@ function toServerRequestResponseContext(request: AppServerRequest): ServerReques
         threadId: null,
       };
     default:
-      return {
-        method: request.method,
-        threadId: null,
-      };
+      {
+        const method = (request as AppServerRequest).method;
+        return {
+          method,
+          threadId: null,
+        };
+      }
   }
 }
 
@@ -181,6 +195,31 @@ function buildToolInputResponse(decision: ApprovalDecisionInput) {
 }
 
 function buildCommandDecision(decision: ApprovalDecisionInput) {
+  if (decision.startsWith("cmdDecision:")) {
+    const json = decision.slice("cmdDecision:".length).trim();
+    if (!json) {
+      return "cancel" satisfies CommandExecutionApprovalDecision;
+    }
+    return JSON.parse(json) as CommandExecutionApprovalDecision;
+  }
+  switch (decision) {
+    case "accept":
+    case "acceptForSession":
+    case "decline":
+    case "cancel":
+      return decision;
+    case "approved_for_session":
+      return "acceptForSession";
+    case "approved":
+      return "accept";
+    case "denied":
+      return "decline";
+    default:
+      return "cancel";
+  }
+}
+
+function buildFileDecision(decision: ApprovalDecisionInput): FileChangeApprovalDecision {
   switch (decision) {
     case "accept":
     case "acceptForSession":
@@ -305,6 +344,55 @@ function makeToolTextResult(text: string, success: boolean): ServerRequestResult
   };
 }
 
+function makeDynamicToolActivity(
+  request: ServerRequestPayload<"item/tool/call">,
+  status: "inProgress" | "completed",
+  result?: ServerRequestResult<"item/tool/call">,
+): AppState["session"]["activityCards"][number] {
+  const args = asToolArgs(request.params.arguments);
+  const outputText =
+    status === "completed"
+      ? result?.contentItems
+          ?.map((item) => (item.type === "inputText" ? item.text : `[image] ${item.imageUrl}`))
+          .join("\n\n") ?? null
+      : null;
+  return {
+    kind: "dynamicTool",
+    id: `activity-${String(request.id)}`,
+    requestId: request.id,
+    timestamp: Date.now(),
+    threadId: request.params.threadId,
+    turnId: request.params.turnId,
+    tool: request.params.tool,
+    callId: request.params.callId,
+    status,
+    argumentsText: JSON.stringify(request.params.arguments ?? {}, null, 2),
+    outputText,
+    success: status === "completed" ? (result?.success ?? null) : null,
+    url: request.params.tool === "desktop.openExternal" ? asOptionalString(args.url) : null,
+  };
+}
+
+function makeChatGptAuthRefreshActivity(
+  request: Extract<AppServerRequest, { method: "account/chatgptAuthTokens/refresh" }>,
+  status: "completed" | "failed",
+  payload?: { chatgptAccountId: string; chatgptPlanType: string | null },
+  detail?: string | null,
+): AppState["session"]["activityCards"][number] {
+  return {
+    kind: "chatgptAuthRefresh",
+    id: `activity-${String(request.id)}`,
+    requestId: request.id,
+    timestamp: Date.now(),
+    threadId: null,
+    turnId: null,
+    status,
+    chatgptAccountId: payload?.chatgptAccountId ?? request.params.previousAccountId ?? null,
+    planType: payload?.chatgptPlanType ?? null,
+    detail: detail ?? null,
+  };
+}
+
 function buildShellCommand(command: string): string[] {
   const isWindows =
     typeof navigator !== "undefined" &&
@@ -379,26 +467,6 @@ async function executeDynamicToolCall(
   );
 }
 
-async function resolveDynamicToolCall(request: AppServerRequest): Promise<void> {
-  if (request.method !== "item/tool/call") {
-    return;
-  }
-  try {
-    const result = await executeDynamicToolCall(request);
-    await window.codex.resolveServerRequest(request, result);
-  } catch (error) {
-    await window.codex.resolveServerRequest(request, {
-      contentItems: [
-        {
-          type: "inputText",
-          text: `Dynamic tool call failed: ${parseErrorMessage(error)}`,
-        },
-      ],
-      success: false,
-    });
-  }
-}
-
 async function resolveDynamicToolCallApproval(
   request: ServerRequestPayload<"item/tool/call">,
   decision: ApprovalDecisionInput,
@@ -411,9 +479,11 @@ async function resolveDynamicToolCallApproval(
   return makeToolTextResult(`Dynamic tool call ${label} by user.`, false);
 }
 
-async function resolveChatGptAuthRefresh(request: AppServerRequest): Promise<void> {
+async function executeChatGptAuthRefresh(
+  request: Extract<AppServerRequest, { method: "account/chatgptAuthTokens/refresh" }>,
+): Promise<{ accessToken: string; chatgptAccountId: string; chatgptPlanType: string | null }> {
   if (request.method !== "account/chatgptAuthTokens/refresh") {
-    return;
+    throw new Error("Unsupported request method for ChatGPT auth refresh");
   }
   const authStatus = (await (window.codex.request as (...args: unknown[]) => Promise<unknown>)(
     "getAuthStatus",
@@ -429,11 +499,11 @@ async function resolveChatGptAuthRefresh(request: AppServerRequest): Promise<voi
     (config.config?.forced_chatgpt_workspace_id ?? "default-workspace");
   const accessToken = authStatus?.authToken ?? "";
 
-  await (window.codex.resolveServerRequest as (...args: unknown[]) => Promise<void>)(request, {
+  return {
     accessToken,
     chatgptAccountId,
     chatgptPlanType: planType,
-  });
+  };
 }
 
 export function useApprovalLifecycle({
@@ -441,7 +511,7 @@ export function useApprovalLifecycle({
   dispatch,
   ready,
 }: UseApprovalLifecycleParams): ApprovalLifecycleApi {
-  const requestMapRef = useRef<Map<string, AppServerRequest>>(new Map());
+  const requestMapRef = useRef<Map<AppServerRequest["id"], AppServerRequest>>(new Map());
 
   useEffect(() => {
     if (!ready) {
@@ -481,12 +551,54 @@ export function useApprovalLifecycle({
         }
 
         if (request.method === "item/tool/call") {
-          await resolveDynamicToolCall(request);
+          dispatch({
+            type: "session/activity/upsert",
+            activity: makeDynamicToolActivity(request, "inProgress"),
+          });
+          try {
+            const result = await executeDynamicToolCall(request);
+            dispatch({
+              type: "session/activity/upsert",
+              activity: makeDynamicToolActivity(request, "completed", result),
+            });
+            await window.codex.resolveServerRequest(request, result);
+          } catch (error) {
+            const failure = makeToolTextResult(
+              `Dynamic tool call failed: ${parseErrorMessage(error)}`,
+              false,
+            );
+            dispatch({
+              type: "session/activity/upsert",
+              activity: makeDynamicToolActivity(request, "completed", failure),
+            });
+            await window.codex.resolveServerRequest(request, failure);
+          }
           return;
         }
 
         if (request.method === "account/chatgptAuthTokens/refresh") {
-          await resolveChatGptAuthRefresh(request);
+          try {
+            const payload = await executeChatGptAuthRefresh(request);
+            dispatch({
+              type: "session/activity/upsert",
+              activity: makeChatGptAuthRefreshActivity(request, "completed", payload),
+            });
+            await (window.codex.resolveServerRequest as (...args: unknown[]) => Promise<void>)(
+              request,
+              payload,
+            );
+          } catch (error) {
+            dispatch({
+              type: "session/activity/upsert",
+              activity: makeChatGptAuthRefreshActivity(
+                request,
+                "failed",
+                undefined,
+                parseErrorMessage(error),
+              ),
+            });
+            throw error;
+          }
           return;
         }
 
@@ -530,7 +642,14 @@ export function useApprovalLifecycle({
             result = { decision: buildCommandDecision(decision) };
             break;
           case "file":
-            result = { decision: buildCommandDecision(decision) };
+            {
+              const mapped = buildFileDecision(decision);
+              const grantRoot = approval.params.grantRoot ?? null;
+              if (mapped === "acceptForSession" && typeof grantRoot === "string" && grantRoot.trim().length > 0) {
+                dispatch({ type: "session/allowWritesUnder/add", root: grantRoot });
+              }
+              result = { decision: mapped };
+            }
             break;
           case "toolInput":
             if (!decision.startsWith("toolInput:")) {
@@ -539,10 +658,22 @@ export function useApprovalLifecycle({
             result = buildToolInputResponse(decision);
             break;
           case "dynamicTool":
-            result = await resolveDynamicToolCallApproval(
-              request as ServerRequestPayload<"item/tool/call">,
-              decision,
-            );
+            {
+              const dynamicToolRequest = request as ServerRequestPayload<"item/tool/call">;
+              dispatch({
+                type: "session/activity/upsert",
+                activity: makeDynamicToolActivity(dynamicToolRequest, "inProgress"),
+              });
+              const dynamicToolResult = await resolveDynamicToolCallApproval(
+                dynamicToolRequest,
+                decision,
+              );
+              result = dynamicToolResult;
+              dispatch({
+                type: "session/activity/upsert",
+                activity: makeDynamicToolActivity(dynamicToolRequest, "completed", dynamicToolResult),
+              });
+            }
             break;
           case "applyPatch":
             result = { decision: buildReviewDecision(decision) };
@@ -562,6 +693,19 @@ export function useApprovalLifecycle({
           approvalId,
         });
       } catch (error) {
+        const request = approval.kind === "dynamicTool"
+          ? (requestMapRef.current.get(approval.requestId) ?? makeRequestFromApproval(approval)) as ServerRequestPayload<"item/tool/call">
+          : null;
+        if (request) {
+          dispatch({
+            type: "session/activity/upsert",
+            activity: makeDynamicToolActivity(
+              request,
+              "completed",
+              makeToolTextResult(`Dynamic tool call failed: ${parseErrorMessage(error)}`, false),
+            ),
+          });
+        }
         dispatch({
           type: "session/approval/error",
           approvalId,

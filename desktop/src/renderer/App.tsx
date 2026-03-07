@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { CollaborationMode } from "../protocol/CollaborationMode";
 import type { ReasoningEffort } from "../protocol/ReasoningEffort";
 import type { AskForApproval } from "../protocol/v2/AskForApproval";
@@ -6,6 +6,7 @@ import type { SandboxPolicy } from "../protocol/v2/SandboxPolicy";
 import {
   type ApprovalDecisionInput,
   AppStoreProvider,
+  dispatchSystemLog,
   parseErrorMessage,
   type ToolInputApprovalRequest,
   useAppStore,
@@ -27,8 +28,11 @@ import {
   ConfirmThreadArchiveCard,
 } from "./components/session/SystemCards";
 import { ModalDialog } from "./components/shared/ModalDialog";
+import { WindowChrome } from "./components/shared/WindowChrome";
 import { SettingsScreen } from "./components/settings/SettingsScreen";
 import { ensureDevCodexStub } from "./devCodexStub";
+import { bootstrapWindowsSandbox } from "./windowsSandboxBootstrap";
+import { resolvePreferredProjectRoot, resolveThreadProjectId } from "../logic/state/session/workspaceProjects";
 
 const CLIENT_INFO = {
   name: "codex-full",
@@ -70,6 +74,15 @@ function extractDiffStats(value: unknown): { added: number; removed: number } {
   const added = typeof rawAdded === "number" && Number.isFinite(rawAdded) ? rawAdded : 0;
   const removed = typeof rawRemoved === "number" && Number.isFinite(rawRemoved) ? rawRemoved : 0;
   return { added, removed };
+}
+
+function workspaceLabelFromCwd(cwd: string | null): string | null {
+  if (!cwd) {
+    return null;
+  }
+  const normalized = cwd.replace(/\\/g, "/").replace(/\/+$/, "");
+  const segments = normalized.split("/").filter(Boolean);
+  return segments.at(-1) ?? cwd;
 }
 
 function modeLabel(mode: CollaborationMode | null): string {
@@ -120,6 +133,9 @@ function SessionApp() {
   const [voiceDialogOpen, setVoiceDialogOpen] = useState(false);
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
+  const [windowsSandboxFallbackReason, setWindowsSandboxFallbackReason] = useState<string | null>(null);
+  const [composerOverlayHeight, setComposerOverlayHeight] = useState(160);
+  const composerStackRef = useRef<HTMLDivElement | null>(null);
   const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
 
   useEffect(() => {
@@ -141,6 +157,24 @@ function SessionApp() {
           await window.codex.initialize(CLIENT_INFO, {
             capabilities: { experimentalApi: true },
           });
+          const sandboxBootstrap = await bootstrapWindowsSandbox(window.codex);
+          if (sandboxBootstrap.status === "fallback") {
+            const reason = sandboxBootstrap.error ?? "Windows sandbox setup failed.";
+            setWindowsSandboxFallbackReason(reason);
+            dispatch({
+              type: "session/startDraft/update",
+              patch: {
+                approvalPolicy: FULL_ACCESS_APPROVAL_POLICY,
+                sandboxPolicy: FULL_ACCESS_SANDBOX_POLICY,
+              },
+            });
+            dispatchSystemLog(
+              dispatch,
+              "Windows sandbox unavailable",
+              `${reason} Falling back to full access so file changes can still run on Windows.`,
+              "err",
+            );
+          }
           dispatch({ type: "init/success" });
           return;
         } catch (error) {
@@ -157,14 +191,22 @@ function SessionApp() {
     })();
   }, [dispatch]);
 
+  const loadWorkspaceProjects = controller.loadWorkspaceProjects;
   const loadThreads = controller.loadThreads;
   const updateTurnStartDraft = controller.updateTurnStartDraft;
+  const loadWorkspaceProjectsRef = useRef(loadWorkspaceProjects);
+  const loadThreadsRef = useRef(loadThreads);
+  loadWorkspaceProjectsRef.current = loadWorkspaceProjects;
+  loadThreadsRef.current = loadThreads;
   useEffect(() => {
     if (!ready) {
       return;
     }
-    void loadThreads({ includeArchived: state.session.showArchivedThreads });
-  }, [loadThreads, ready, state.session.showArchivedThreads]);
+    void (async () => {
+      await loadWorkspaceProjectsRef.current();
+      await loadThreadsRef.current({ includeArchived: state.session.showArchivedThreads });
+    })();
+  }, [ready, state.session.showArchivedThreads]);
 
   useEffect(() => {
     if (!ready) {
@@ -223,7 +265,12 @@ function SessionApp() {
     }
     return state.session.threads.find((thread) => thread.id === selectedThreadId) ?? null;
   }, [selectedThreadId, state.session.threads]);
-  const currentCwd = selectedThread?.cwd ?? null;
+  const selectedProject = useMemo(
+    () => state.session.projects.find((project) => project.id === state.session.selectedProjectId) ?? null,
+    [state.session.projects, state.session.selectedProjectId],
+  );
+  const currentCwd = selectedThread?.cwd ?? selectedProject?.primaryRoot ?? null;
+  const workspaceLabel = selectedProject?.name ?? workspaceLabelFromCwd(currentCwd);
 
   const refreshSyncedBranchState = controller.refreshSyncedBranchState;
   useEffect(() => {
@@ -249,6 +296,7 @@ function SessionApp() {
   const toolInputApproval = state.session.approvals.find(
     (approval): approval is ToolInputApprovalRequest => approval.kind === "toolInput",
   ) ?? null;
+  const hasTurnPlan = state.session.turnPlanSteps.length > 0;
   const hasPendingApprovals = state.session.approvals.length > 0;
   const resolvedModelDraft =
     state.session.startDraft.model ?? availableModels[0]?.model ?? "anthropic:claude-3.5-sonnet";
@@ -333,6 +381,19 @@ function SessionApp() {
       });
   };
 
+  const onAddDirectory = () => {
+    void window.codex.pickDirectory()
+      .then((pickedPath) => {
+        if (!pickedPath) {
+          return;
+        }
+        return controller.createWorkspaceProjectFromDirectory(pickedPath);
+      })
+      .catch((error) => {
+        dispatch({ type: "session/error", error: parseErrorMessage(error) });
+      });
+  };
+
   const onToggleArchiveSelected = () => {
     if (!selectedThreadId) {
       return;
@@ -382,6 +443,22 @@ function SessionApp() {
   };
 
   const onPermissionChange = (mode: "default" | "full") => {
+    if (mode === "default" && windowsSandboxFallbackReason) {
+      dispatchSystemLog(
+        dispatch,
+        "Default permissions unavailable",
+        `${windowsSandboxFallbackReason} Keep this session on full access to avoid Windows file-change failures.`,
+        "err",
+      );
+      dispatch({
+        type: "session/startDraft/update",
+        patch: {
+          approvalPolicy: FULL_ACCESS_APPROVAL_POLICY,
+          sandboxPolicy: FULL_ACCESS_SANDBOX_POLICY,
+        },
+      });
+      return;
+    }
     controller.updateTurnStartDraft({
       approvalPolicy: mode === "full" ? FULL_ACCESS_APPROVAL_POLICY : null,
       sandboxPolicy: mode === "full" ? FULL_ACCESS_SANDBOX_POLICY : null,
@@ -438,300 +515,391 @@ function SessionApp() {
 
   if (state.page === "settings") {
     return (
-      <SettingsScreen
-        ready={ready}
-        settingsDomain={state.settingsDomain}
-        settings={state.settings}
-        controller={settingsController}
-        onDomainChange={(domain) => dispatch({ type: "ui/page", page: "settings", settingsDomain: domain })}
-        onBackToSession={() => dispatch({ type: "ui/page", page: "session" })}
-        onDeveloperInstructionsChange={(value) => dispatch({ type: "settings/draft", value })}
-        onStartMcpChat={() => {
-          dispatch({ type: "session/mainView/set", mainView: "chat" });
-          dispatch({ type: "session/prompt", prompt: MCP_BUILD_VIA_CHAT_PROMPT });
-          dispatch({ type: "ui/page", page: "session" });
-        }}
-      />
+      <div className="window-shell window-shell--settings">
+        <WindowChrome variant="settings" />
+        <div className="window-shell__body">
+          <SettingsScreen
+            ready={ready}
+            settingsDomain={state.settingsDomain}
+            settings={state.settings}
+            controller={settingsController}
+            onDomainChange={(domain) => dispatch({ type: "ui/page", page: "settings", settingsDomain: domain })}
+            onBackToSession={() => dispatch({ type: "ui/page", page: "session" })}
+            onDeveloperInstructionsChange={(value) => dispatch({ type: "settings/draft", value })}
+            onStartMcpChat={() => {
+              dispatch({ type: "session/mainView/set", mainView: "chat" });
+              dispatch({ type: "session/prompt", prompt: MCP_BUILD_VIA_CHAT_PROMPT });
+              dispatch({ type: "ui/page", page: "session" });
+            }}
+          />
+        </div>
+      </div>
     );
   }
 
   const mainView = state.session.mainView;
   const showChat = mainView === "chat";
 
+  useLayoutEffect(() => {
+    if (!showChat) {
+      setComposerOverlayHeight(0);
+      return;
+    }
+
+    const node = composerStackRef.current;
+    if (!node) {
+      return;
+    }
+
+    const updateHeight = () => {
+      const nextHeight = Math.ceil(node.getBoundingClientRect().height);
+      if (nextHeight > 0) {
+        setComposerOverlayHeight(nextHeight);
+      }
+    };
+
+    updateHeight();
+
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => {
+      updateHeight();
+    });
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, [hasTurnPlan, showChat, toolInputApproval, state.session.running]);
+
+  const sessionMainStyle = {
+    "--session-main-bottom-inset": `${showChat ? composerOverlayHeight : 0}px`,
+  } as CSSProperties;
+
   return (
-    <div className={`session-layout${showChat && state.session.panelOpen ? " has-right-panel" : ""}`}>
-      <SessionSidebar
-        threads={state.session.threads}
-        selectedThreadId={selectedThreadId}
-        loading={state.session.threadsLoading}
-        error={state.session.threadsError}
-        selectedRowStyle={state.session.running ? "outlined" : "filled"}
-        selectedRowActions={state.session.running ? "running" : "archive"}
-        rollbackDraft={state.session.rollbackDraft}
-        onRollbackDraftChange={(value) => dispatch({ type: "session/rollback/draft", value })}
-        onStartNewThread={() => void controller.startNewThreadNow()}
-        onRefreshThreads={() => void controller.loadThreads({ includeArchived: state.session.showArchivedThreads })}
-        onOpenAutomations={() => setAutomationDialogOpen(true)}
-        showArchivedThreads={state.session.showArchivedThreads}
-        onToggleShowArchived={() =>
-          dispatch({
-            type: "session/threads/showArchived",
-            value: !state.session.showArchivedThreads,
-          })
-        }
-        onSelectThread={(threadId) => {
-          dispatch({ type: "session/thread/select", threadId });
-          dispatch({ type: "session/thread", threadId });
-        }}
-        onRenameSelectedThread={(name) => void controller.renameSelectedThread(name)}
-        onResumeSelectedThread={() => void controller.resumeSelectedThread()}
-        onForkSelectedThread={() => void controller.forkSelectedThread()}
-        onCompactSelectedThread={() => void controller.compactSelectedThread()}
-        onRollbackSelectedThread={() => void controller.rollbackSelectedThread()}
-        onToggleArchiveSelected={onToggleArchiveSelected}
-        onCreateSelectedWorktree={onCreateWorktree}
-        skillsActive={mainView === "skills"}
-        onToggleSkills={() =>
-          dispatch({
-            type: "session/mainView/set",
-            mainView: mainView === "skills" ? "chat" : "skills",
-          })
-        }
-        settingsActive={false}
-        onOpenSettings={() => dispatch({ type: "ui/page", page: "settings", settingsDomain: "general" })}
-      />
-
-      <main className="session-main">
-        {showChat ? (
-          <>
-            <SessionToolbar
-              title={selectedThread?.name ?? "New thread"}
-              gitBusy={gitBusy}
-              diffAdded={diffStats.added}
-              diffRemoved={diffStats.removed}
-              showWorktree={state.session.transcript.length === 0 && !state.session.running && !hasPendingApprovals}
-              onOpenWorkspace={onOpenWorkspace}
-              onCommit={onCommit}
-              onCreateWorktree={onCreateWorktree}
-              onOpenToolPanel={() => {
-                controller.setPanelOpen(true);
-                controller.selectPanelTab("toolEvents");
-              }}
-              onToggleRightPanel={() => controller.setPanelOpen(!state.session.panelOpen)}
-            />
-
-            <SessionTranscript
-              transcript={state.session.transcript}
-              liveAssistantMarkdown={state.session.liveAssistantMarkdown}
-              error={state.session.error}
-              gitError={gitError}
-              running={state.session.running}
-              toolEvents={state.session.toolEvents}
-              agentsRegistry={state.session.agentsRegistry}
-              suppressEmptyState={hasPendingApprovals}
-              onUsePromptSuggestion={onUsePromptSuggestion}
-            >
-              <SessionRuntimeCards
-                currentThreadId={state.session.threadId}
-                currentTurnId={state.session.activeTurnId}
-                modelReroutes={state.session.modelReroutes}
-                activityCards={state.session.activityCards}
-                onDismissActivity={onDismissRuntimeActivity}
-                onDismissModelReroute={onDismissModelReroute}
-                onStopTurn={state.session.running ? requestStopTurn : undefined}
-              />
-              <SessionApprovals
-                approvals={state.session.approvals}
-                resolvedRequests={state.session.resolvedApprovalRequests}
-                allowWritesUnder={state.session.allowWritesUnder}
-                onSubmitDecision={onSubmitApproval}
-              />
-              <SessionExecutionPlan steps={state.session.turnPlanSteps} />
-            </SessionTranscript>
-
-            <SessionComposer
-              ready={ready}
-              running={state.session.running}
-              variant={toolInputApproval ? "pending" : state.session.running ? "running" : "default"}
-              promptDraft={state.session.running ? state.session.steerDraft : state.session.promptDraft}
-              modelDraft={resolvedModelDraft}
-              modelOptions={availableModels}
-              effortValue={state.session.startDraft.effort}
-              effortLabel={effortLabel(state.session.startDraft.effort)}
-              modeLabel={modeLabel(state.session.startDraft.collaborationMode)}
-              cwdLabel={currentCwd ?? "workspace"}
-              permissionMode={permissionMode}
-              pendingContent={
-                toolInputApproval ? (
-                  <SessionToolInputWizard approval={toolInputApproval} onSubmitDecision={onSubmitApproval} />
-                ) : undefined
+    <div className={`window-shell window-shell--session${showChat && state.session.panelOpen ? " has-right-panel" : ""}`}>
+      <WindowChrome variant="session" hasRightPanel={showChat && state.session.panelOpen} />
+      <div className="window-shell__body">
+        <div className={`session-layout${showChat && state.session.panelOpen ? " has-right-panel" : ""}`}>
+          <SessionSidebar
+            projects={state.session.projects}
+            selectedProjectId={state.session.selectedProjectId}
+            threadProjectIdsByThreadId={state.session.threadProjectIdsByThreadId}
+            threads={state.session.threads}
+            selectedThreadId={selectedThreadId}
+            loading={state.session.threadsLoading}
+            error={state.session.threadsError}
+            projectsLoading={state.session.projectsLoading}
+            projectsError={state.session.projectsError}
+            selectedRowStyle={state.session.running ? "outlined" : "filled"}
+            selectedRowActions={state.session.running ? "running" : "archive"}
+            rollbackDraft={state.session.rollbackDraft}
+            onRollbackDraftChange={(value) => dispatch({ type: "session/rollback/draft", value })}
+            onStartNewThread={() =>
+              void controller.startNewThreadNow(
+                resolvePreferredProjectRoot(state.session.projects, state.session.selectedProjectId),
+              )
+            }
+            onRefreshThreads={() => void controller.loadThreads({ includeArchived: state.session.showArchivedThreads })}
+            onOpenAutomations={() => setAutomationDialogOpen(true)}
+            showArchivedThreads={state.session.showArchivedThreads}
+            onToggleShowArchived={() =>
+              dispatch({
+                type: "session/threads/showArchived",
+                value: !state.session.showArchivedThreads,
+              })
+            }
+            onSelectProject={(projectId) => void controller.selectWorkspaceProject(projectId)}
+            onOpenProjectRoot={(rootPath) => {
+              void window.codex.openPath(rootPath).catch((error) => {
+                dispatch({ type: "session/error", error: parseErrorMessage(error) });
+              });
+            }}
+            onRemoveWorkspaceProjectRoot={(projectId, rootPath) =>
+              void controller.removeWorkspaceProjectRoot(projectId, rootPath)
+            }
+            onRenameProject={(projectId, name) => void controller.renameWorkspaceProject(projectId, name)}
+            onSelectThread={(threadId) => {
+              const thread = state.session.threads.find((entry) => entry.id === threadId) ?? null;
+              const projectId = thread
+                ? resolveThreadProjectId(
+                    thread,
+                    state.session.projects,
+                    state.session.threadProjectIdsByThreadId,
+                  )
+                : null;
+              if (projectId !== null) {
+                void controller.selectWorkspaceProject(projectId);
+              } else {
+                void controller.selectWorkspaceProject(null);
               }
-              onPromptChange={(prompt) =>
-                dispatch(state.session.running ? { type: "session/steer/draft", value: prompt } : { type: "session/prompt", prompt })
-              }
-              onPromptKeyDown={onPromptKeyDown}
-              onInsertPromptToken={onInsertPromptToken}
-              onSend={() => void (state.session.running ? controller.steerTurn() : controller.runTurn())}
-              onStop={requestStopTurn}
-              onSelectMode={onSelectMode}
-              onModelInput={onRequestModelChange}
-              onSelectEffort={onSelectEffort}
-              onPermissionChange={onPermissionChange}
-              onOpenVoiceInputHelp={() => setVoiceDialogOpen(true)}
-            />
-          </>
-        ) : (
-          <SessionSkillsView
-            ready={ready}
-            settings={state.settings}
-            controller={settingsController}
-            currentCwd={currentCwd}
+              dispatch({ type: "session/thread/select", threadId });
+              dispatch({ type: "session/thread", threadId });
+            }}
+            onRenameSelectedThread={(name) => void controller.renameSelectedThread(name)}
+            onResumeSelectedThread={() => void controller.resumeSelectedThread()}
+            onForkSelectedThread={() => void controller.forkSelectedThread()}
+            onCompactSelectedThread={() => void controller.compactSelectedThread()}
+            onRollbackSelectedThread={() => void controller.rollbackSelectedThread()}
+            onToggleArchiveSelected={onToggleArchiveSelected}
+            onCreateSelectedWorktree={onCreateWorktree}
+            onAddDirectory={onAddDirectory}
+            skillsActive={mainView === "skills"}
+            onToggleSkills={() =>
+              dispatch({
+                type: "session/mainView/set",
+                mainView: mainView === "skills" ? "chat" : "skills",
+              })
+            }
+            settingsActive={false}
+            onOpenSettings={() => dispatch({ type: "ui/page", page: "settings", settingsDomain: "general" })}
           />
-        )}
-      </main>
 
-      {showChat ? (
-        <SessionRightPanel
-          open={state.session.panelOpen}
-          tab={state.session.panelTab}
-          toolEvents={state.session.toolEvents}
-          planSteps={state.session.turnPlanSteps}
-          turnDiff={state.session.turnDiff}
-          onSelectTab={(tab) => controller.selectPanelTab(tab)}
-        />
-      ) : null}
+          <main className="session-main" style={sessionMainStyle}>
+            {showChat ? (
+              <>
+                <SessionToolbar
+                  title={selectedThread?.name ?? "New thread"}
+                  gitBusy={gitBusy}
+                  diffAdded={diffStats.added}
+                  diffRemoved={diffStats.removed}
+                  showWorktree={state.session.transcript.length === 0 && !state.session.running && !hasPendingApprovals}
+                  onOpenWorkspace={onOpenWorkspace}
+                  onCommit={onCommit}
+                  onCreateWorktree={onCreateWorktree}
+                  onOpenToolPanel={() => {
+                    controller.setPanelOpen(true);
+                    controller.selectPanelTab("toolEvents");
+                  }}
+                  onToggleRightPanel={() => controller.setPanelOpen(!state.session.panelOpen)}
+                />
 
-      <ModalDialog
-        open={archiveDialogOpen}
-        title="Archive thread"
-        description={selectedThread?.name ?? selectedThread?.preview ?? "Archive the selected thread?"}
-        onClose={() => setArchiveDialogOpen(false)}
-      >
-        <ConfirmThreadArchiveCard
-          onCancel={() => setArchiveDialogOpen(false)}
-          onConfirm={() => {
-            setArchiveDialogOpen(false);
-            void controller.archiveSelectedThread();
-          }}
-        />
-      </ModalDialog>
+                <SessionTranscript
+                  transcript={state.session.transcript}
+                  liveAssistantMarkdown={state.session.liveAssistantMarkdown}
+                  error={state.session.error}
+                  gitError={gitError}
+                  activeTurnId={state.session.activeTurnId}
+                  running={state.session.running}
+                  toolEvents={state.session.toolEvents}
+                  toolItems={state.session.toolItems}
+                  agentsRegistry={state.session.agentsRegistry}
+                  suppressEmptyState={hasPendingApprovals}
+                  onUsePromptSuggestion={onUsePromptSuggestion}
+                  workspaceLabel={workspaceLabel}
+                  workspacePath={currentCwd}
+                >
+                  <SessionRuntimeCards
+                    currentThreadId={state.session.threadId}
+                    currentTurnId={state.session.activeTurnId}
+                    modelReroutes={state.session.modelReroutes}
+                    activityCards={state.session.activityCards}
+                    onDismissActivity={onDismissRuntimeActivity}
+                    onDismissModelReroute={onDismissModelReroute}
+                    onStopTurn={state.session.running ? requestStopTurn : undefined}
+                  />
+                  <SessionApprovals
+                    approvals={state.session.approvals}
+                    allowWritesUnder={state.session.allowWritesUnder}
+                    onSubmitDecision={onSubmitApproval}
+                  />
+                </SessionTranscript>
+                <div
+                  ref={composerStackRef}
+                  className={`session-main__composer-stack${hasTurnPlan ? " session-main__composer-stack--with-plan" : ""}`}
+                >
+                  <SessionComposer
+                    ready={ready}
+                    running={state.session.running}
+                    variant={toolInputApproval ? "pending" : state.session.running ? "running" : "default"}
+                    promptDraft={state.session.running ? state.session.steerDraft : state.session.promptDraft}
+                    modelDraft={resolvedModelDraft}
+                    modelOptions={availableModels}
+                    effortValue={state.session.startDraft.effort}
+                    effortLabel={effortLabel(state.session.startDraft.effort)}
+                    modeLabel={modeLabel(state.session.startDraft.collaborationMode)}
+                    cwdLabel={currentCwd ?? "workspace"}
+                    permissionMode={permissionMode}
+                    pendingContent={
+                      toolInputApproval ? (
+                        <SessionToolInputWizard approval={toolInputApproval} onSubmitDecision={onSubmitApproval} />
+                      ) : undefined
+                    }
+                    onPromptChange={(prompt) =>
+                      dispatch(
+                        state.session.running
+                          ? { type: "session/steer/draft", value: prompt }
+                          : { type: "session/prompt", prompt },
+                      )
+                    }
+                    onPromptKeyDown={onPromptKeyDown}
+                    onInsertPromptToken={onInsertPromptToken}
+                    onSend={() => void (state.session.running ? controller.steerTurn() : controller.runTurn())}
+                    onStop={requestStopTurn}
+                    onSelectMode={onSelectMode}
+                    onModelInput={onRequestModelChange}
+                    onSelectEffort={onSelectEffort}
+                    onPermissionChange={onPermissionChange}
+                    onOpenVoiceInputHelp={() => setVoiceDialogOpen(true)}
+                  />
+                  <SessionExecutionPlan steps={state.session.turnPlanSteps} />
+                </div>
+              </>
+            ) : (
+              <SessionSkillsView
+                ready={ready}
+                settings={state.settings}
+                controller={settingsController}
+                currentCwd={currentCwd}
+                extraRoots={[]}
+              />
+            )}
+          </main>
 
-      <ModalDialog
-        open={stopDialogOpen}
-        title="Stop running turn"
-        description={
-          state.session.threadId && state.session.activeTurnId
-            ? `Thread ${state.session.threadId} | Turn ${state.session.activeTurnId}`
-            : "Stop the currently running turn?"
-        }
-        onClose={() => setStopDialogOpen(false)}
-      >
-        <ConfirmStopTurnCard
-          threadId={state.session.threadId ?? "--"}
-          turnId={state.session.activeTurnId ?? "--"}
-          onKeepRunning={() => setStopDialogOpen(false)}
-          onStop={() => {
-            setStopDialogOpen(false);
-            void controller.interruptTurn();
-          }}
-        />
-      </ModalDialog>
+          {showChat ? (
+            <SessionRightPanel
+              open={state.session.panelOpen}
+              tab={state.session.panelTab}
+              toolEvents={state.session.toolEvents}
+              planSteps={state.session.turnPlanSteps}
+              turnDiff={state.session.turnDiff}
+              onSelectTab={(tab) => controller.selectPanelTab(tab)}
+            />
+          ) : null}
+        </div>
 
-      <ModalDialog
-        open={commitDialogOpen}
-        title="Commit changes"
-        description={currentCwd ? `Repository: ${currentCwd}` : "No repository selected."}
-        onClose={() => {
-          if (!commitSubmitting) {
-            setCommitDialogOpen(false);
-            setCommitError(null);
+        <ModalDialog
+          open={archiveDialogOpen}
+          title="Archive thread"
+          description={selectedThread?.name ?? selectedThread?.preview ?? "Archive the selected thread?"}
+          onClose={() => setArchiveDialogOpen(false)}
+        >
+          <ConfirmThreadArchiveCard
+            onCancel={() => setArchiveDialogOpen(false)}
+            onConfirm={() => {
+              setArchiveDialogOpen(false);
+              void controller.archiveSelectedThread();
+            }}
+          />
+        </ModalDialog>
+
+        <ModalDialog
+          open={stopDialogOpen}
+          title="Stop running turn"
+          description={
+            state.session.threadId && state.session.activeTurnId
+              ? `Thread ${state.session.threadId} | Turn ${state.session.activeTurnId}`
+              : "Stop the currently running turn?"
           }
-        }}
-      >
-        <form
-          className="modal-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitCommit();
+          onClose={() => setStopDialogOpen(false)}
+        >
+          <ConfirmStopTurnCard
+            threadId={state.session.threadId ?? "--"}
+            turnId={state.session.activeTurnId ?? "--"}
+            onKeepRunning={() => setStopDialogOpen(false)}
+            onStop={() => {
+              setStopDialogOpen(false);
+              void controller.interruptTurn();
+            }}
+          />
+        </ModalDialog>
+
+        <ModalDialog
+          open={commitDialogOpen}
+          title="Commit changes"
+          description={currentCwd ? `Repository: ${currentCwd}` : "No repository selected."}
+          onClose={() => {
+            if (!commitSubmitting) {
+              setCommitDialogOpen(false);
+              setCommitError(null);
+            }
           }}
         >
-          <label className="modal-field">
-            <span className="modal-field__label">Commit message</span>
-            <input
-              className="modal-input"
-              value={commitMessage}
-              onChange={(event) => setCommitMessage(event.target.value)}
-              placeholder="chore: update"
-              autoFocus
-            />
-          </label>
-          <div className="modal-field__hint">All unstaged changes will be included in this commit.</div>
-          {commitError ? <p className="error">{commitError}</p> : null}
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="secondary-btn"
-              disabled={commitSubmitting}
-              onClick={() => {
-                setCommitDialogOpen(false);
-                setCommitError(null);
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="secondary-btn secondary-btn--primary"
-              disabled={commitSubmitting || !currentCwd}
-            >
-              {commitSubmitting ? "Committing..." : "Commit"}
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
+          <form
+            className="modal-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitCommit();
+            }}
+          >
+            <label className="modal-field">
+              <span className="modal-field__label">Commit message</span>
+              <input
+                className="modal-input"
+                value={commitMessage}
+                onChange={(event) => setCommitMessage(event.target.value)}
+                placeholder="chore: update"
+                autoFocus
+              />
+            </label>
+            <div className="modal-field__hint">All unstaged changes will be included in this commit.</div>
+            {commitError ? <p className="error">{commitError}</p> : null}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="secondary-btn"
+                disabled={commitSubmitting}
+                onClick={() => {
+                  setCommitDialogOpen(false);
+                  setCommitError(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="secondary-btn secondary-btn--primary"
+                disabled={commitSubmitting || !currentCwd}
+              >
+                {commitSubmitting ? "Committing..." : "Commit"}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
 
-      <ModalDialog
-        open={automationDialogOpen}
-        title="Automations"
-        description="This build does not expose a dedicated automation manager. You can still create an automation through Codex chat."
-        onClose={() => setAutomationDialogOpen(false)}
-      >
-        <div className="modal-copy">
-          <p className="modal-copy__body">
-            The chat handoff will open a fresh thread when you already have an active conversation, then prefill an automation setup prompt.
-          </p>
-          <div className="modal-actions">
-            <button type="button" className="secondary-btn" onClick={() => setAutomationDialogOpen(false)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="secondary-btn secondary-btn--primary"
-              onClick={() => void openAutomationChat()}
-            >
-              Open in chat
-            </button>
+        <ModalDialog
+          open={automationDialogOpen}
+          title="Automations"
+          description="This build does not expose a dedicated automation manager. You can still create an automation through Codex chat."
+          onClose={() => setAutomationDialogOpen(false)}
+        >
+          <div className="modal-copy">
+            <p className="modal-copy__body">
+              The chat handoff will open a fresh thread when you already have an active conversation, then prefill an automation setup prompt.
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="secondary-btn" onClick={() => setAutomationDialogOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="secondary-btn secondary-btn--primary"
+                onClick={() => void openAutomationChat()}
+              >
+                Open in chat
+              </button>
+            </div>
           </div>
-        </div>
-      </ModalDialog>
+        </ModalDialog>
 
-      <ModalDialog
-        open={voiceDialogOpen}
-        title="Voice input unavailable"
-        description="Realtime voice ingress exists, but this desktop build does not expose a microphone capture or realtime control path yet."
-        onClose={() => setVoiceDialogOpen(false)}
-      >
-        <div className="modal-copy">
-          <p className="modal-copy__body">
-            Keep using text input for now. When realtime start/send/stop APIs land in the desktop bridge, this button can become a real recorder entrypoint.
-          </p>
-          <div className="modal-actions">
-            <button type="button" className="secondary-btn secondary-btn--primary" onClick={() => setVoiceDialogOpen(false)}>
-              Close
-            </button>
+        <ModalDialog
+          open={voiceDialogOpen}
+          title="Voice input unavailable"
+          description="Realtime voice ingress exists, but this desktop build does not expose a microphone capture or realtime control path yet."
+          onClose={() => setVoiceDialogOpen(false)}
+        >
+          <div className="modal-copy">
+            <p className="modal-copy__body">
+              Keep using text input for now. When realtime start/send/stop APIs land in the desktop bridge, this button can become a real recorder entrypoint.
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="secondary-btn secondary-btn--primary" onClick={() => setVoiceDialogOpen(false)}>
+                Close
+              </button>
+            </div>
           </div>
-        </div>
-      </ModalDialog>
+        </ModalDialog>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,51 @@
+{
+  "fill": [
+    "#111111",
+    "#374151",
+    "#6B7280",
+    "#9CA3AF",
+    "#F9FAFB",
+    "#FFFFFF"
+  ],
+  "strokeFill": [
+    "#D1D5DB",
+    "#E5E7EB"
+  ],
+  "strokeThickness": [
+    "1"
+  ],
+  "cornerRadius": [
+    "12",
+    "8"
+  ],
+  "gap": [
+    "12",
+    "24",
+    "6",
+    "8"
+  ],
+  "padding": [
+    "[10,12,10,12]",
+    "[4,8,4,8]",
+    "[6,10,6,10]"
+  ],
+  "fontFamily": [
+    "Inter"
+  ],
+  "fontSize": [
+    "12",
+    "13"
+  ],
+  "fontWeight": [
+    "500",
+    "600",
+    "normal"
+  ],
+  "iconFontFamily": [],
+  "iconFontName": [],
+  "width": [
+    "600",
+    "fill_container"
+  ],
+  "height": []
+}

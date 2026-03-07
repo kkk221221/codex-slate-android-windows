@@ -1,0 +1,12 @@
+path,id,name,type,depth,x,y,width,height,clip,layout,gap,alignItems,justifyContent,padding,paddingTop,paddingRight,paddingBottom,paddingLeft,cornerRadius,fill,strokeThickness,strokeFill,fontFamily,fontSize,fontWeight,textFill,content,iconFontFamily,iconFontName
+BZCWs,BZCWs,popoverMode,frame,0,551,2895,240,,,vertical,,,,,,,,,8,#FFFFFF,1,#EAEAEA,,,,,,,
+BZCWs/XtnSj,XtnSj,mItem1,frame,1,,,fill_container,,,,8,,,"[6,8,6,8]",6,8,6,8,6,#F6F6F7,,,,,,,,,
+BZCWs/XtnSj/f7sCx,f7sCx,,icon_font,2,,,16,16,,,,,,,,,,,,#111111,,,,,,,,lucide,code
+BZCWs/XtnSj/ek0ul,ek0ul,mMeta1,frame,2,,,fill_container,,,vertical,2,,,,,,,,,,,,,,,,,,
+BZCWs/XtnSj/ek0ul/reCFb,reCFb,,text,3,,,,,,,,,,,,,,,,#111111,,,Inter,13,600,#111111,Code,,
+BZCWs/XtnSj/I0oRf,I0oRf,,icon_font,2,,,16,16,,,,,,,,,,,,#111111,,,,,,,,lucide,check
+BZCWs/rWuUt,rWuUt,mItem2,frame,1,,,fill_container,,,,8,,,"[6,8,6,8]",6,8,6,8,6,#FFFFFF,,,,,,,,,
+BZCWs/rWuUt/48Kak,48Kak,,icon_font,2,,,16,16,,,,,,,,,,,,#888888,,,,,,,,lucide,notebook-pen
+BZCWs/rWuUt/Mjntl,Mjntl,mMeta2,frame,2,,,fill_container,,,vertical,2,,,,,,,,,,,,,,,,,,
+BZCWs/rWuUt/Mjntl/kAW3I,kAW3I,,text,3,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Plan,,
+BZCWs/rWuUt/Np06t,Np06t,,frame,2,,,16,16,,,,,,,,,,,,,,,,,,,,,

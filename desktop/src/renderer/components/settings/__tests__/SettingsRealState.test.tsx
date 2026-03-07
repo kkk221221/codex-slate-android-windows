@@ -40,6 +40,34 @@ function buildSettingsState(mutator?: (state: AppState["settings"]) => void): Ap
 }
 
 describe("settings real-state rendering", () => {
+  it("renders the refined general settings hero and editor state", () => {
+    const settings = buildSettingsState((state) => {
+      state.originHint = "workspace";
+      state.configVersionHint = "v2";
+      state.developerInstructionsDraft = "Always run unit tests before landing UI changes.";
+      state.saveNote = "Saved a moment ago";
+    });
+
+    render(
+      <SettingsScreen
+        ready={false}
+        settingsDomain="general"
+        settings={settings}
+        onDomainChange={vi.fn()}
+        onBackToSession={vi.fn()}
+        onDeveloperInstructionsChange={vi.fn()}
+        onStartMcpChat={vi.fn()}
+        controller={buildController()}
+      />,
+    );
+
+    expect(screen.getByText("Developer instructions")).toBeInTheDocument();
+    expect(screen.getByText("Origin workspace")).toBeInTheDocument();
+    expect(screen.getByText("Version v2")).toBeInTheDocument();
+    expect(screen.getByText("Instruction editor")).toBeInTheDocument();
+    expect(screen.getAllByText("Saved a moment ago").length).toBeGreaterThan(0);
+  });
+
   it("renders MCP auth statuses from the real protocol enum", () => {
     const settings = buildSettingsState((state) => {
       state.mcp.servers = [

@@ -130,10 +130,13 @@ describe("eventFlow session notification mapping", () => {
 
     const actions = dispatchActions(notification);
     const toolEvent = findAction(actions, "session/toolEvent/add");
+    const toolItem = findAction(actions, "session/toolItem/upsert");
 
     expect(toolEvent?.event.kind).toBe("itemStarted");
     expect(toolEvent?.event.title).toContain("web search");
     expect(toolEvent?.event.detail).toContain("\"type\": \"search\"");
+    expect(toolItem?.threadId).toBe("thread-1");
+    expect(toolItem?.item.type).toBe("webSearch");
   });
 
   it("maps collabAgentToolCall notifications into tool events", () => {
@@ -170,6 +173,7 @@ describe("eventFlow session notification mapping", () => {
     expect(toolEvent?.event.kind).toBe("itemCompleted");
     expect(toolEvent?.event.title).toBe("collab: wait");
     expect(toolEvent?.event.detail).toContain("status=failed");
+    expect(toolEvent?.event.itemStatus).toBe("failed");
     expect(toolEvent?.event.detail).toContain("receivers=thread-2, thread-3");
     expect(toolEvent?.event.detail).toContain("agents=completed=1, errored=1");
     expect(toolEvent?.event.collab).toMatchObject({

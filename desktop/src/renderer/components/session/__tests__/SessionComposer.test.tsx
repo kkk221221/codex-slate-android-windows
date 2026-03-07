@@ -107,6 +107,15 @@ describe("SessionComposer", () => {
     expect(rendered.onSend).toHaveBeenCalledTimes(1);
   });
 
+  it("does not render the inline lock button and keeps permissions in the footer control", () => {
+    renderComposer();
+
+    expect(screen.queryByRole("button", { name: /lock/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Default permissions" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Voice input status")).toBeInTheDocument();
+    expect(screen.getByLabelText("Send")).toBeInTheDocument();
+  });
+
   it("routes mode, model, effort, and permission controls through the real callbacks", async () => {
     const user = userEvent.setup();
     const rendered = renderComposer();

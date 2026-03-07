@@ -1,0 +1,77 @@
+path,id,name,type,depth,x,y,width,height,clip,layout,gap,alignItems,justifyContent,padding,paddingTop,paddingRight,paddingBottom,paddingLeft,cornerRadius,fill,strokeThickness,strokeFill,fontFamily,fontSize,fontWeight,textFill,content,iconFontFamily,iconFontName
+BK5vn,BK5vn,Settings Screen (Prototype),frame,0,1320,975,1280,820,true,,,,,,,,,,,#FFFFFF,,,,,,,,,
+BK5vn/f0eC6,f0eC6,Settings Nav,frame,1,,,300,fill_container,,vertical,12,,,,,,,,,#F6F6F7,,,,,,,,,
+BK5vn/f0eC6/CbHxV,CbHxV,settingsTitle,text,2,,,,,,,,,,,,,,,,#111111,,,Inter,16,normal,#111111,Settings,,
+BK5vn/f0eC6/cHPJF,cHPJF,Section List,frame,2,,,fill_container,fill_container,,vertical,4,,,"[16,0,16,0]",16,0,16,0,10,#FFFFFF,,,,,,,,,
+BK5vn/f0eC6/cHPJF/3mWaY,3mWaY,navGen,frame,3,,,fill_container,,,,8,center,,"[8,16,8,16]",8,16,8,16,,#FFFFFF,,,,,,,,,
+BK5vn/f0eC6/cHPJF/3mWaY/dBbLV,dBbLV,,icon_font,4,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,settings
+BK5vn/f0eC6/cHPJF/3mWaY/k7zFr,k7zFr,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,General,,
+BK5vn/f0eC6/cHPJF/N1wQo,N1wQo,navModels,frame,3,,,fill_container,,,,8,center,,"[8,16,8,16]",8,16,8,16,6,#FFFFFF,,,,,,,,,
+BK5vn/f0eC6/cHPJF/N1wQo/3SdVk,3SdVk,,icon_font,4,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,cpu
+BK5vn/f0eC6/cHPJF/N1wQo/ae2RT,ae2RT,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Models,,
+BK5vn/f0eC6/cHPJF/jftRe,jftRe,navMCP,frame,3,,,fill_container,,,,8,center,,"[8,16,8,16]",8,16,8,16,,#E8F0FE,,,,,,,,,
+BK5vn/f0eC6/cHPJF/jftRe/UDZub,UDZub,,icon_font,4,,,14,14,,,,,,,,,,,,#111111,,,,,,,,lucide,plug
+BK5vn/f0eC6/cHPJF/jftRe/SM7ua,SM7ua,,text,4,,,,,,,,,,,,,,,,#111111,,,Inter,13,600,#111111,MCP Servers,,
+BK5vn/f0eC6/cHPJF/o4RPk,o4RPk,navSkills,frame,3,,,fill_container,,,,8,center,,"[8,16,8,16]",8,16,8,16,,#FFFFFF,,,,,,,,,
+BK5vn/f0eC6/cHPJF/o4RPk/ylD6q,ylD6q,,icon_font,4,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,layers
+BK5vn/f0eC6/cHPJF/o4RPk/KxmB2,KxmB2,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Skills,,
+BK5vn/f0eC6/cHPJF/VS3RH,VS3RH,navAcc,frame,3,,,fill_container,,,,8,center,,"[8,16,8,16]",8,16,8,16,,#FFFFFF,,,,,,,,,
+BK5vn/f0eC6/cHPJF/VS3RH/NbPql,NbPql,,icon_font,4,,,14,14,,,,,,,,,,,,#555555,,,,,,,,lucide,user
+BK5vn/f0eC6/cHPJF/VS3RH/bQj3y,bQj3y,,text,4,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Account,,
+BK5vn/Nosyc,Nosyc,Settings Main,frame,1,,,fill_container,fill_container,,vertical,,,,,,,,,,#FFFFFF,,,,,,,,,
+BK5vn/Nosyc/QLpsw,QLpsw,Settings Header,frame,2,,,fill_container,56,,,12,center,space_between,,,,,,,#FFFFFF,,,,,,,,,
+BK5vn/Nosyc/QLpsw/oSzBl,oSzBl,settingsTopTitle,text,3,,,,,,,,,,,,,,,,#111111,,,Inter,16,normal,#111111,MCP Servers,,
+BK5vn/Nosyc/QLpsw/i3TPS,i3TPS,headerRight,frame,3,,,,,,,16,center,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/QLpsw/i3TPS/aYzzF,aYzzF,,frame,4,,,,,,,6,center,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/QLpsw/i3TPS/aYzzF/xvm7c,xvm7c,,icon_font,5,,,12,12,,,,,,,,,,,,#888888,,,,,,,,lucide,check
+BK5vn/Nosyc/QLpsw/i3TPS/aYzzF/vLTOV,vLTOV,,text,5,,,,,,,,,,,,,,,,#888888,,,Inter,12,normal,#888888,Config reloaded at 10:25,,
+BK5vn/Nosyc/QLpsw/i3TPS/Seb7K,Seb7K,reloadBtn,frame,4,,,,,,,6,center,,"[4,8,4,8]",4,8,4,8,6,#F6F6F7,,,,,,,,,
+BK5vn/Nosyc/QLpsw/i3TPS/Seb7K/rMLcn,rMLcn,,icon_font,5,,,14,14,,,,,,,,,,,,#111111,,,,,,,,lucide,refresh-cw
+BK5vn/Nosyc/QLpsw/i3TPS/Seb7K/MyEZx,MyEZx,,text,5,,,,,,,,,,,,,,,,#111111,,,Inter,12,500,#111111,Reload,,
+BK5vn/Nosyc/FMzgw,FMzgw,Settings Body,frame,2,,,fill_container,fill_container,,vertical,12,,,,,,,,,#FFFFFF,,,,,,,,,
+BK5vn/Nosyc/FMzgw/Ykod2,Ykod2,titleDesc,text,3,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,Model Context Protocol (MCP) servers extend Codex's capabilities by providing access to external tools and context.,,
+BK5vn/Nosyc/FMzgw/wbF8x,wbF8x,servList,frame,3,,,fill_container,,,,16,,,"[16,0,16,0]",16,0,16,0,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF,ZdLZF,serv1,frame,4,,,fill_container,180,,vertical,24,,space_between,,,,,,8,,1,#EAEAEA,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH,YyuwH,serv1Left,frame,5,,,fill_container,,,vertical,16,,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH/C7gr6,C7gr6,iconBg1,frame,6,,,36,36,,,,center,center,,,,,,8,#F9FAFB,1,#EAEAEA,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH/C7gr6/Z86sM,Z86sM,,icon_font,7,,,20,20,,,,,,,,,,,,#111111,,,,,,,,lucide,folder-tree
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH/4lHWZ,4lHWZ,serv1Meta,frame,6,,,fill_container,,,vertical,6,,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH/4lHWZ/gSwgZ,gSwgZ,titleRow,frame,7,,,,,,vertical,4,,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH/4lHWZ/gSwgZ/vWE05,vWE05,newTitle1,text,8,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Local File System,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH/4lHWZ/gSwgZ/fyGI2,fyGI2,serv1Status,frame,8,,,,,,,6,center,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH/4lHWZ/gSwgZ/fyGI2/i02LK,i02LK,,ellipse,9,,,6,6,,,,,,,,,,,,#10B981,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH/4lHWZ/gSwgZ/fyGI2/oaVgy,oaVgy,,text,9,,,,,,,,,,,,,,,,#10B981,,,Inter,12,normal,#10B981,Connected,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/YyuwH/4lHWZ/lJ7sf,lJ7sf,desc1,text,7,,,fill_container,,,,,,,,,,,,,#888888,,,Inter,12,normal,#888888,Access and search local system files in the workspace.,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/OMZy9,OMZy9,serv1Right,frame,5,,,fill_container,,,,12,end,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/OMZy9/kXgCg,kXgCg,serv1Tgl,frame,6,,,36,20,,,,center,end,,,,,,10,#4B96FF,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/ZdLZF/OMZy9/kXgCg/zhuKO,zhuKO,,ellipse,7,,,16,16,,,,,,,,,,,,#FFFFFF,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8,jAgH8,serv2,frame,4,,,fill_container,180,,vertical,24,,space_between,,,,,,8,,1,#EAEAEA,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO,6fdrO,serv2Left,frame,5,,,fill_container,,,vertical,16,,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO/C6BRc,C6BRc,iconBg2,frame,6,,,36,36,,,,center,center,,,,,,8,#F9FAFB,1,#EAEAEA,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO/C6BRc/0T8qO,0T8qO,,icon_font,7,,,20,20,,,,,,,,,,,,#111111,,,,,,,,lucide,github
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO/UnrEp,UnrEp,serv2Meta,frame,6,,,fill_container,,,vertical,6,,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO/UnrEp/adq3R,adq3R,titleRow,frame,7,,,,,,vertical,4,,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO/UnrEp/adq3R/4MJl1,4MJl1,newTitle2,text,8,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,GitHub Integration,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO/UnrEp/adq3R/C5tMG,C5tMG,serv2Status,frame,8,,,,,,,6,center,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO/UnrEp/adq3R/C5tMG/nLliV,nLliV,,ellipse,9,,,6,6,,,,,,,,,,,,#F59E0B,,,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO/UnrEp/adq3R/C5tMG/04RLv,04RLv,,text,9,,,,,,,,,,,,,,,,#D97706,,,Inter,12,normal,#D97706,Authentication Required,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/6fdrO/UnrEp/PEDhQ,PEDhQ,desc2,text,7,,,fill_container,,,,,,,,,,,,,#888888,,,Inter,12,normal,#888888,Create pull requests and read remote repository codebase data.,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/YeMrQ,YeMrQ,serv2Btn,frame,5,,,,,,,,center,,"[6,12,6,12]",6,12,6,12,6,#FFFFFF,1,#D1D5DB,,,,,,,
+BK5vn/Nosyc/FMzgw/wbF8x/jAgH8/YeMrQ/I7eFf,I7eFf,,text,6,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Connect Account,,
+BK5vn/Nosyc/FMzgw/S8bTV,S8bTV,helpBlock,frame,3,,,fill_container,,,vertical,16,,,"[20,16,20,16]",20,16,20,16,8,#F9FAFB,1,#EAEAEA,,,,,,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv,cHfRv,helpRow,frame,4,,,,,,,12,,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/rPX0Z,rPX0Z,helpIconBg,frame,5,,,,,,,,,,,,,,,8,#EEF2FF,,,,,,,,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/rPX0Z/TouZ5,TouZ5,,icon_font,6,,,20,20,,,,,,,,,,,,#4F46E5,,,,,,,,lucide,lightbulb
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA,TkaKA,helpTextCol,frame,5,,,fill_container,,,vertical,4,,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/lVthF,lVthF,,text,6,,,,,,,,,,,,,,,,#111111,,,Inter,13,600,#111111,Need more MCP Servers?,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/eCKnt,eCKnt,,text,6,,,,,,,,,,,,,,,,#555555,,,Inter,13,normal,#555555,You can install official servers from the community or point Codex to a local executable file.,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR,b2QeR,helpActions,frame,6,,,,,,,12,center,,,,,,,,,,,,,,,,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR/cwBbx,cwBbx,hubBtn,frame,7,,,,,,,6,center,,"[6,12,6,12]",6,12,6,12,6,#FFFFFF,1,#D1D5DB,,,,,,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR/cwBbx/vMiKG,vMiKG,,icon_font,8,,,14,14,,,,,,,,,,,,#111111,,,,,,,,lucide,compass
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR/cwBbx/mSdgH,mSdgH,,text,8,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Browse Plugin Hub,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR/akqyf,akqyf,aiBtn,frame,7,,,,,,,6,center,,"[6,12,6,12]",6,12,6,12,6,#FFFFFF,1,#D1D5DB,,,,,,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR/akqyf/vevdT,vevdT,,icon_font,8,,,14,14,,,,,,,,,,,,#111111,,,,,,,,lucide,sparkles
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR/akqyf/6QKHi,6QKHi,,text,8,,,,,,,,,,,,,,,,#111111,,,Inter,13,500,#111111,Build via Chat,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR/G0AZn,G0AZn,localBtn,frame,7,,,,,,,6,center,,"[6,12,6,12]",6,12,6,12,6,#FFFFFF,1,#D1D5DB,,,,,,,
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR/G0AZn/ocCMG,ocCMG,,icon_font,8,,,14,14,,,,,,,,,,,,#374151,,,,,,,,lucide,folder-plus
+BK5vn/Nosyc/FMzgw/S8bTV/cHfRv/TkaKA/b2QeR/G0AZn/ZQ0UT,ZQ0UT,,text,8,,,,,,,,,,,,,,,,#374151,,,Inter,13,500,#374151,Add Local Executable,,

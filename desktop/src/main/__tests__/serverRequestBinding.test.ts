@@ -34,7 +34,7 @@ describe("serverRequestBinding", () => {
       method: "account/chatgptAuthTokens/refresh",
       id: "req-3",
       params: {
-        reason: "expired",
+        reason: "unauthorized",
         previousAccountId: null,
       },
     } as AppServerRequest;
@@ -115,4 +115,3 @@ describe("serverRequestBinding", () => {
     expect(parseServerRequestResponseContext(null)).toBeNull();
   });
 });
-

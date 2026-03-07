@@ -213,8 +213,9 @@ describe("real-e2e desktop tooling flows with real codex backend", () => {
       await page.getByPlaceholder(COMPOSER_PLACEHOLDER).waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
-      await page.getByRole("button", { name: "Code", exact: true }).click();
-      await page.getByRole("button", { name: /^Plan\b/ }).click();
+      const composer = page.locator(".compose-box");
+      await composer.getByRole("button", { name: "Code", exact: true }).click();
+      await page.locator(".popover--mode").getByRole("button", { name: /^Plan\b/ }).click();
       await page.getByPlaceholder(COMPOSER_PLACEHOLDER).fill(prompt);
       await page.locator(".send-btn").click();
 

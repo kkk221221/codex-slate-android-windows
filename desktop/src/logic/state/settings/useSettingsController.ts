@@ -1,4 +1,4 @@
-﻿import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { parseErrorMessage } from "../eventFlow";
 import type {
   AppAction,
@@ -43,6 +43,9 @@ export interface SettingsControllerApi {
   setSkillsScanTargets: (scanTargets: SkillsScanTargetInput[]) => void;
   loadSkills: (options?: SkillsLoadOptions) => Promise<void>;
   setSkillEnabled: (path: string, enabled: boolean) => Promise<void>;
+  loadAccount: () => Promise<void>;
+  startAccountBrowserLogin: () => Promise<void>;
+  logoutAccount: () => Promise<void>;
   loadAccountRateLimits: () => Promise<void>;
   loadModelsByok: (fileName?: string) => Promise<void>;
   selectModelsByokFile: (fileName: string) => Promise<void>;
@@ -50,6 +53,9 @@ export interface SettingsControllerApi {
   saveModelsByok: () => Promise<void>;
   applyModelsByokActiveFile: (fileName: string) => Promise<void>;
   verifyModelsByokProvider: (vendor: string, modelSlug?: string | null) => Promise<void>;
+  dismissConfigWarning: (summary: string) => void;
+  dismissDeprecationNotice: (summary: string) => void;
+  dismissMcpOauth: (name: string) => void;
 }
 
 function trimToNull(value: string | null | undefined): string | null {
@@ -146,9 +152,9 @@ export function useSettingsController({
       dispatch({
         type: "settings/load/success",
         config: configResponse.config,
-        requirements,
-        configVersionHint: configResponse.version,
-        originHint: configResponse.origin,
+        requirements: requirements.requirements,
+        configVersionHint: configResponse.layers?.[0]?.version ?? null,
+        originHint: configResponse.layers?.[0]?.name.type ?? null,
       });
     } catch (error) {
       dispatch({
@@ -194,7 +200,9 @@ export function useSettingsController({
     dispatch({ type: "settings/mcp/load/start" });
     try {
       const servers: AppState["settings"]["mcp"]["servers"] = [];
+      const seenCursors = new Set<string>();
       let cursor: string | null = null;
+      let pageCount = 0;
       do {
         const response = await window.codex.listMcpServerStatus({
           ...(cursor ? { cursor } : {}),
@@ -208,16 +216,17 @@ export function useSettingsController({
         });
         servers.push(...response.data);
         cursor = response.nextCursor;
+        pageCount += 1;
+        if (cursor) {
+          if (seenCursors.has(cursor)) {
+            throw new Error(`MCP server status pagination loop detected (cursor repeated): ${cursor}`);
+          }
+          seenCursors.add(cursor);
+        }
+        if (pageCount > 50) {
+          throw new Error("MCP server status pagination exceeded 50 pages");
+        }
       } while (cursor);
-
-      if (servers.length === 0) {
-        dispatch({
-          type: "settings/mcp/load/success",
-          servers: [],
-          nextCursor: null,
-          append: false,
-        });
-      }
     } catch (error) {
       dispatch({
         type: "settings/mcp/load/error",
@@ -402,6 +411,50 @@ export function useSettingsController({
     }
   }, [dispatch, ready]);
 
+  const loadAccount = useCallback(async () => {
+    if (!ready) {
+      return;
+    }
+    dispatch({ type: "settings/account/load/start" });
+    try {
+      const response = await window.codex.readAccount({ refreshToken: false });
+      dispatch({
+        type: "settings/account/load/success",
+        account: response.account,
+        requiresOpenaiAuth: response.requiresOpenaiAuth,
+      });
+    } catch (error) {
+      dispatch({
+        type: "settings/account/load/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, ready]);
+
+  const startAccountBrowserLogin = useCallback(async () => {
+    if (!ready) {
+      return;
+    }
+    dispatch({ type: "settings/account/login/start" });
+    try {
+      const response = await window.codex.request("account/login/start", {
+        type: "chatgpt",
+      });
+      if (response.type !== "chatgpt") {
+        throw new Error(`Unexpected account login flow: ${response.type}`);
+      }
+      await window.codex.openExternal(response.authUrl);
+    } catch (error) {
+      dispatch({
+        type: "settings/account/login/completed",
+        loginId: null,
+        success: false,
+        error: parseErrorMessage(error),
+      });
+      throw error;
+    }
+  }, [dispatch, ready]);
+
   const loadAccountRateLimits = useCallback(async () => {
     if (!ready) {
       return;
@@ -412,7 +465,11 @@ export function useSettingsController({
       dispatch({
         type: "settings/account/rateLimits/load/success",
         rateLimits: response.rateLimits,
-        rateLimitsByLimitId: response.rateLimitsByLimitId ?? {},
+        rateLimitsByLimitId: Object.fromEntries(
+          Object.entries(response.rateLimitsByLimitId ?? {}).filter(
+            (entry): entry is [string, typeof response.rateLimits] => entry[1] !== undefined,
+          ),
+        ),
       });
     } catch (error) {
       dispatch({
@@ -421,6 +478,31 @@ export function useSettingsController({
       });
     }
   }, [dispatch, ready]);
+
+  const logoutAccount = useCallback(async () => {
+    if (!ready) {
+      return;
+    }
+    dispatch({ type: "settings/account/login/start" });
+    try {
+      await window.codex.request("account/logout", undefined);
+      dispatch({
+        type: "settings/account/login/completed",
+        loginId: null,
+        success: true,
+        error: null,
+      });
+      await Promise.all([loadAccount(), loadAccountRateLimits()]);
+    } catch (error) {
+      dispatch({
+        type: "settings/account/login/completed",
+        loginId: null,
+        success: false,
+        error: parseErrorMessage(error),
+      });
+      throw error;
+    }
+  }, [dispatch, loadAccount, loadAccountRateLimits, ready]);
 
   const loadModelsByok = useCallback(async (fileName?: string) => {
     if (!ready) {
@@ -545,23 +627,78 @@ export function useSettingsController({
     }
   }, [dispatch, ready]);
 
-  return {
-    loadSettingsConfig,
-    saveDeveloperInstructions,
-    loadMcpServers,
-    reloadMcpServers,
-    setMcpServerEnabled,
-    loginMcpServerOauth,
-    addMcpLocalExecutableServer,
-    setSkillsScanTargets,
-    loadSkills,
-    setSkillEnabled,
-    loadAccountRateLimits,
-    loadModelsByok,
-    selectModelsByokFile,
-    setModelsByokDraft,
-    saveModelsByok,
-    applyModelsByokActiveFile,
-    verifyModelsByokProvider,
-  };
+  const dismissConfigWarning = useCallback(
+    (summary: string) => {
+      dispatch({ type: "settings/configWarning/dismiss", summary });
+    },
+    [dispatch],
+  );
+
+  const dismissDeprecationNotice = useCallback(
+    (summary: string) => {
+      dispatch({ type: "settings/deprecationNotice/dismiss", summary });
+    },
+    [dispatch],
+  );
+
+  const dismissMcpOauth = useCallback(
+    (name: string) => {
+      dispatch({ type: "settings/mcp/oauth/dismiss", name });
+    },
+    [dispatch],
+  );
+
+  return useMemo(
+    () => ({
+      loadSettingsConfig,
+      saveDeveloperInstructions,
+      loadMcpServers,
+      reloadMcpServers,
+      setMcpServerEnabled,
+      loginMcpServerOauth,
+      addMcpLocalExecutableServer,
+      setSkillsScanTargets,
+      loadSkills,
+      setSkillEnabled,
+      loadAccount,
+      startAccountBrowserLogin,
+      logoutAccount,
+      loadAccountRateLimits,
+      loadModelsByok,
+      selectModelsByokFile,
+      setModelsByokDraft,
+      saveModelsByok,
+      applyModelsByokActiveFile,
+      verifyModelsByokProvider,
+      dismissConfigWarning,
+      dismissDeprecationNotice,
+      dismissMcpOauth,
+    }),
+    [
+      addMcpLocalExecutableServer,
+      applyModelsByokActiveFile,
+      dismissConfigWarning,
+      dismissDeprecationNotice,
+      dismissMcpOauth,
+      loadAccount,
+      loadAccountRateLimits,
+      loadMcpServers,
+      loadModelsByok,
+      loadSettingsConfig,
+      loadSkills,
+      loginMcpServerOauth,
+      logoutAccount,
+      reloadMcpServers,
+      saveDeveloperInstructions,
+      saveModelsByok,
+      selectModelsByokFile,
+      setMcpServerEnabled,
+      setModelsByokDraft,
+      setSkillEnabled,
+      setSkillsScanTargets,
+      startAccountBrowserLogin,
+      verifyModelsByokProvider,
+    ],
+  );
 }
+

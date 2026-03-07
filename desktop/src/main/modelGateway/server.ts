@@ -11,6 +11,7 @@ const MAX_REQUEST_BODY_BYTES = 2 * 1024 * 1024;
 const SESSION_ID_HEADER = "session_id";
 const TURN_STATE_HEADER = "x-codex-turn-state";
 const ANTHROPIC_COMPATIBLE_VENDORS = new Set(["anthropic", "deepseek", "glm"]);
+const HOP_BY_HOP_REQUEST_HEADERS = new Set(["connection", "content-length", "host", "transfer-encoding"]);
 
 class HttpError extends Error {
   readonly status: number;
@@ -104,6 +105,7 @@ function resolveVendorAnthropicUpstream(
 async function invokeResponsesCompatibleOnce(
   model: GatewayModel,
   request: ResponsesCreateRequest,
+  requestHeaders: Record<string, string>,
 ): Promise<{ output: unknown[]; usage: ReturnType<typeof usageStub> }> {
   const upstream = resolveResponsesCompatibleUpstream(model.vendor);
   const body = {
@@ -118,7 +120,7 @@ async function invokeResponsesCompatibleOnce(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: `Bearer ${upstream.apiKey}`,
+        ...buildUpstreamHeaders(requestHeaders, upstream.apiKey),
       },
       body: JSON.stringify(body),
     });
@@ -147,6 +149,7 @@ async function streamResponsesCompatiblePassthrough(
   turnState: string,
   model: GatewayModel,
   request: ResponsesCreateRequest,
+  requestHeaders: Record<string, string>,
 ): Promise<void> {
   const upstream = resolveResponsesCompatibleUpstream(model.vendor);
   const abort = new AbortController();
@@ -165,7 +168,7 @@ async function streamResponsesCompatiblePassthrough(
       headers: {
         "content-type": "application/json",
         accept: "text/event-stream",
-        authorization: `Bearer ${upstream.apiKey}`,
+        ...buildUpstreamHeaders(requestHeaders, upstream.apiKey),
       },
       body: JSON.stringify(body),
       signal: abort.signal,
@@ -264,7 +267,6 @@ function beginSseStream(response: ServerResponse, turnState: string) {
   response.setHeader("cache-control", "no-cache");
   response.setHeader("connection", "keep-alive");
   setTurnStateHeader(response, turnState);
-  // @ts-expect-error flushHeaders exists on Node ServerResponse at runtime.
   response.flushHeaders?.();
 
   let ended = false;
@@ -294,7 +296,6 @@ function prepareSsePassthrough(response: ServerResponse, turnState: string, upst
   response.setHeader("cache-control", "no-cache");
   response.setHeader("connection", "keep-alive");
   setTurnStateHeader(response, turnState);
-  // @ts-expect-error flushHeaders exists on Node ServerResponse at runtime.
   response.flushHeaders?.();
 }
 
@@ -347,6 +348,36 @@ function readTurnContext(request: IncomingMessage): TurnContext {
   };
 }
 
+function readUpstreamRequestHeaders(request: IncomingMessage): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const [name, rawValue] of Object.entries(request.headers)) {
+    if (HOP_BY_HOP_REQUEST_HEADERS.has(name)) {
+      continue;
+    }
+    if (typeof rawValue === "string" && rawValue.length > 0) {
+      headers[name] = rawValue;
+      continue;
+    }
+    if (Array.isArray(rawValue) && rawValue.length > 0) {
+      headers[name] = rawValue.join(", ");
+    }
+  }
+  return headers;
+}
+
+function buildUpstreamHeaders(
+  requestHeaders: Record<string, string>,
+  fallbackApiKey?: string,
+): Record<string, string> {
+  const headers = {
+    ...requestHeaders,
+  };
+  if (!headers.authorization && fallbackApiKey) {
+    headers.authorization = `Bearer ${fallbackApiKey}`;
+  }
+  return headers;
+}
+
 async function parseJsonBody(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -380,6 +411,9 @@ function normalizeResponsesRequest(body: unknown): ResponsesCreateRequest {
   if (typeof parsed.stream !== "undefined" && typeof parsed.stream !== "boolean") {
     throw new HttpError(400, "Field `stream` must be a boolean when provided");
   }
+  if (typeof parsed.store !== "undefined" && typeof parsed.store !== "boolean") {
+    throw new HttpError(400, "Field `store` must be a boolean when provided");
+  }
   if (
     typeof parsed.max_output_tokens !== "undefined" &&
     typeof parsed.max_output_tokens !== "number"
@@ -399,8 +433,10 @@ function normalizeResponsesRequest(body: unknown): ResponsesCreateRequest {
     throw new HttpError(400, "Field `parallel_tool_calls` must be a boolean when provided");
   }
   return {
+    ...parsed,
     model: parsed.model as string | undefined,
     stream: parsed.stream as boolean | undefined,
+    store: parsed.store as boolean | undefined,
     instructions: parsed.instructions as string | undefined,
     max_output_tokens: parsed.max_output_tokens as number | undefined,
     tools: parsed.tools as ResponsesCreateRequest["tools"],
@@ -418,6 +454,33 @@ function selectFallbackTarget(models: readonly GatewayModel[], requestedModel: s
   return models.find((model) => model.vendor === parsed.vendor) ?? null;
 }
 
+function resolveLegacyOpenAiAlias(
+  models: readonly GatewayModel[],
+  requestedModel: string,
+): GatewayModel | null {
+  if (isVendorModelId(requestedModel)) {
+    return null;
+  }
+  const openAiBaseModel = models.find((model) => model.vendor === "openai");
+  if (!openAiBaseModel) {
+    return null;
+  }
+  return {
+    ...openAiBaseModel,
+    slug: requestedModel,
+    model: requestedModel,
+    info: {
+      ...openAiBaseModel.info,
+      slug: requestedModel,
+      display_name: requestedModel,
+      description:
+        openAiBaseModel.info.description ??
+        openAiBaseModel.description ??
+        `${requestedModel} (OpenAI-compatible alias)`,
+    },
+  };
+}
+
 function resolveModelRoute(
   models: readonly GatewayModel[],
   requestedModel: string | undefined,
@@ -431,6 +494,10 @@ function resolveModelRoute(
     return { kind: "direct", model: models[0] };
   }
   if (!isVendorModelId(requestedModel)) {
+    const alias = resolveLegacyOpenAiAlias(models, requestedModel);
+    if (alias) {
+      return { kind: "direct", model: alias };
+    }
     throw new HttpError(400, "Field `model` must use the `vendor:model` format");
   }
   const exact = models.find((model) => model.slug === requestedModel);
@@ -581,6 +648,7 @@ async function executeModelRequest(
   request: ResponsesCreateRequest,
   resolveAnthropicAdapterForModel: (model: GatewayModel) => ReturnType<typeof createAnthropicAdapter>,
   openaiAdapter: ReturnType<typeof createOpenAiAdapter>,
+  requestHeaders: Record<string, string>,
 ): Promise<ModelExecutionResult> {
   if (isAnthropicCompatibleVendor(model.vendor)) {
     const adapterResult = await resolveAnthropicAdapterForModel(model).invoke(model, request);
@@ -592,7 +660,9 @@ async function executeModelRequest(
   }
 
   if (model.vendor === "openai") {
-    const adapterResult = await openaiAdapter.invoke(model, request);
+    const adapterResult = await openaiAdapter.invoke(model, request, {
+      headers: requestHeaders,
+    });
     return {
       outputItems: adapterResult.outputItems,
       usage: adapterResult.usage,
@@ -600,7 +670,7 @@ async function executeModelRequest(
     };
   }
 
-  const compatible = await invokeResponsesCompatibleOnce(model, request);
+  const compatible = await invokeResponsesCompatibleOnce(model, request, requestHeaders);
   return {
     outputItems: compatible.output,
     usage: compatible.usage,
@@ -755,6 +825,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
 
       if (request.method === "POST" && path === "/v1/responses") {
         const turnContext = readTurnContext(request);
+        const requestHeaders = readUpstreamRequestHeaders(request);
         const body = await parseJsonBody(request);
         const parsedRequest = normalizeResponsesRequest(body);
         const responseId = `resp_${randomUUID()}`;
@@ -783,7 +854,9 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
             if (isStream && pending.toModel.vendor === "openai") {
               const abort = new AbortController();
               response.once("close", () => abort.abort());
-              const upstream = await openaiAdapter.stream(pending.toModel, execRequest, abort.signal);
+              const upstream = await openaiAdapter.stream(pending.toModel, execRequest, abort.signal, {
+                headers: requestHeaders,
+              });
               prepareSsePassthrough(response, turnContext.turnState, upstream.headers.get("content-type"));
               await pipeWebBodyToNodeResponse(upstream.body, response, abort.signal);
               lastModelBySession.set(turnContext.sessionId, pending.toModel.slug);
@@ -824,6 +897,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
                 turnContext.turnState,
                 pending.toModel,
                 execRequest,
+                requestHeaders,
               );
               lastModelBySession.set(turnContext.sessionId, pending.toModel.slug);
               return;
@@ -834,6 +908,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
               execRequest,
               resolveAnthropicAdapterForModel,
               openaiAdapter,
+              requestHeaders,
             );
             events.push(...eventsFromOutputItems(execution.outputItems));
             events.push(createResponseDoneEvent(responseId, execution.usage));
@@ -926,7 +1001,9 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
         if (isStream && route.model.vendor === "openai") {
           const abort = new AbortController();
           response.once("close", () => abort.abort());
-          const upstream = await openaiAdapter.stream(route.model, parsedRequest, abort.signal);
+          const upstream = await openaiAdapter.stream(route.model, parsedRequest, abort.signal, {
+            headers: requestHeaders,
+          });
           prepareSsePassthrough(response, turnContext.turnState, upstream.headers.get("content-type"));
           await pipeWebBodyToNodeResponse(upstream.body, response, abort.signal);
           lastModelBySession.set(turnContext.sessionId, route.model.slug);
@@ -939,6 +1016,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
             turnContext.turnState,
             route.model,
             parsedRequest,
+            requestHeaders,
           );
           lastModelBySession.set(turnContext.sessionId, route.model.slug);
           return;
@@ -977,6 +1055,7 @@ export function createModelGatewayServer(options: ModelGatewayOptions = {}): Mod
           parsedRequest,
           resolveAnthropicAdapterForModel,
           openaiAdapter,
+          requestHeaders,
         );
         events.push(...eventsFromOutputItems(execution.outputItems));
         events.push(createResponseDoneEvent(responseId, execution.usage));

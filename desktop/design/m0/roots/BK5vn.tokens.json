@@ -1,0 +1,99 @@
+{
+  "fill": [
+    "#10B981",
+    "#111111",
+    "#374151",
+    "#4B96FF",
+    "#4F46E5",
+    "#555555",
+    "#888888",
+    "#D97706",
+    "#E8F0FE",
+    "#EEF2FF",
+    "#F59E0B",
+    "#F6F6F7",
+    "#F9FAFB",
+    "#FFFFFF"
+  ],
+  "strokeFill": [
+    "#D1D5DB",
+    "#EAEAEA"
+  ],
+  "strokeThickness": [
+    "1"
+  ],
+  "cornerRadius": [
+    "10",
+    "6",
+    "8"
+  ],
+  "gap": [
+    "12",
+    "16",
+    "24",
+    "4",
+    "6",
+    "8"
+  ],
+  "padding": [
+    "[16,0,16,0]",
+    "[20,16,20,16]",
+    "[4,8,4,8]",
+    "[6,12,6,12]",
+    "[8,16,8,16]"
+  ],
+  "fontFamily": [
+    "Inter"
+  ],
+  "fontSize": [
+    "12",
+    "13",
+    "16"
+  ],
+  "fontWeight": [
+    "500",
+    "600",
+    "normal"
+  ],
+  "iconFontFamily": [
+    "lucide"
+  ],
+  "iconFontName": [
+    "check",
+    "compass",
+    "cpu",
+    "folder-plus",
+    "folder-tree",
+    "github",
+    "layers",
+    "lightbulb",
+    "plug",
+    "refresh-cw",
+    "settings",
+    "sparkles",
+    "user"
+  ],
+  "width": [
+    "12",
+    "1280",
+    "14",
+    "16",
+    "20",
+    "300",
+    "36",
+    "6",
+    "fill_container"
+  ],
+  "height": [
+    "12",
+    "14",
+    "16",
+    "180",
+    "20",
+    "36",
+    "56",
+    "6",
+    "820",
+    "fill_container"
+  ]
+}

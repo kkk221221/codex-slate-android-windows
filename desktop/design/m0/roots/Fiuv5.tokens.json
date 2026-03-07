@@ -1,0 +1,142 @@
+{
+  "fill": [
+    "#0A6BFF",
+    "#10B981",
+    "#111111",
+    "#374151",
+    "#444444",
+    "#555555",
+    "#666666",
+    "#6B7280",
+    "#888888",
+    "#9CA3AF",
+    "#AAAAAA",
+    "#D97706",
+    "#DDDDDD",
+    "#E0E9FB",
+    "#EAEAEA",
+    "#EF4444",
+    "#F3F3F3",
+    "#F3F4F6",
+    "#F6F6F7",
+    "#FAFAFA",
+    "#FFFFFF",
+    "#FFFFFF00",
+    "#FFFFFFCC"
+  ],
+  "strokeFill": [
+    "#D97706",
+    "#E5E7EB",
+    "#EAEBF0",
+    "#FFFFFF99"
+  ],
+  "strokeThickness": [
+    "0",
+    "1"
+  ],
+  "cornerRadius": [
+    "10",
+    "12",
+    "16",
+    "20",
+    "4",
+    "6",
+    "8"
+  ],
+  "gap": [
+    "10",
+    "12",
+    "16",
+    "2",
+    "4",
+    "40",
+    "6",
+    "8"
+  ],
+  "padding": [
+    "[0,16,0,16]",
+    "[0,16,16,16]",
+    "[0,8,0,8]",
+    "[16,12,16,12]",
+    "[16,16,12,16]",
+    "[24,40,24,40]",
+    "[24,8,8,12]",
+    "[4,0,4,0]",
+    "[4,10,4,10]",
+    "[4,12,4,12]",
+    "[6,12,6,12]",
+    "[6,12,6,8]",
+    "[6,8,6,12]",
+    "[8,0,8,0]"
+  ],
+  "fontFamily": [
+    "Inter"
+  ],
+  "fontSize": [
+    "12",
+    "13",
+    "14"
+  ],
+  "fontWeight": [
+    "500",
+    "600",
+    "normal"
+  ],
+  "iconFontFamily": [
+    "Material Symbols Rounded",
+    "lucide"
+  ],
+  "iconFontName": [
+    "archive",
+    "arrow-up",
+    "check",
+    "chevron-down",
+    "circle",
+    "code",
+    "edit",
+    "folder",
+    "folder-plus",
+    "git-branch",
+    "git-commit",
+    "hammer",
+    "layers",
+    "lock",
+    "mic",
+    "panel-left",
+    "panel-right",
+    "pin",
+    "plus",
+    "schedule",
+    "shield-alert",
+    "terminal",
+    "wrench"
+  ],
+  "width": [
+    "1",
+    "12",
+    "1280",
+    "14",
+    "16",
+    "18",
+    "24",
+    "32",
+    "320",
+    "663",
+    "80",
+    "800",
+    "fill_container"
+  ],
+  "height": [
+    "12",
+    "14",
+    "16",
+    "160",
+    "18",
+    "20",
+    "32",
+    "44",
+    "820",
+    "87",
+    "fill_container"
+  ]
+}

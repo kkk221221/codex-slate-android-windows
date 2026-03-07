@@ -124,5 +124,61 @@ describe("useThreadLifecycle pagination", () => {
       expect.objectContaining({ archived: true }),
     );
   });
+
+  it("keeps the current local thread when a refresh returns stale thread pages", async () => {
+    const state = createInitialState();
+    state.session.threadId = "thread-current";
+    state.session.selectedThreadId = "thread-current";
+    state.session.threads = [
+      {
+        id: "thread-current",
+        preview: "current-preview",
+        name: "Current thread",
+        modelProvider: "openai",
+        cwd: "\\\\?\\D:\\github\\codex\\codex-full\\11",
+        createdAt: 900,
+        updatedAt: 1000,
+        status: { type: "idle" },
+        archived: false,
+        ephemeral: true,
+      },
+    ];
+
+    const listThreads = vi.fn().mockResolvedValue({
+      data: [
+        {
+          ...makeThread("thread-existing", 500),
+          cwd: "D:/github/codex",
+        },
+      ],
+      nextCursor: null,
+    });
+
+    window.codex = {
+      listThreads,
+    } as unknown as Window["codex"];
+
+    const dispatch = vi.fn<(action: AppAction) => void>();
+    const hook = renderHook(() =>
+      useThreadLifecycle({
+        state,
+        dispatch,
+        ready: true,
+      }),
+    );
+
+    await act(async () => {
+      await hook.result.current.loadThreads();
+    });
+
+    const successAction = dispatch.mock.calls
+      .map(([action]) => action)
+      .find((action) => action.type === "session/threads/load/success");
+    expect(successAction).toBeDefined();
+    if (!successAction || successAction.type !== "session/threads/load/success") {
+      throw new Error("Expected load success action");
+    }
+    expect(successAction.threads.map((thread) => thread.id)).toEqual(["thread-current", "thread-existing"]);
+  });
 });
 

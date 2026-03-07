@@ -3,6 +3,7 @@ import type { Thread } from "../../../protocol/v2/Thread";
 import { parseErrorMessage } from "../eventFlow";
 import type { AppAction, AppState, ThreadListEntry } from "../appTypes";
 import { DEFAULT_DYNAMIC_TOOLS } from "./dynamicTools";
+import { resolvePreferredProjectRoot, resolveThreadProjectId } from "./workspaceProjects";
 
 export interface UseTurnLifecycleParams {
   state: AppState;
@@ -39,11 +40,67 @@ function asUserText(text: string) {
   };
 }
 
+function isMissingThreadError(message: string): boolean {
+  return /thread not found:/i.test(message);
+}
+
 export function useTurnLifecycle({
   state,
   dispatch,
   ready,
 }: UseTurnLifecycleParams): TurnLifecycleApi {
+  const ensureThreadWorkspaceProject = useCallback(
+    async (thread: ThreadListEntry): Promise<string | null> => {
+      if (typeof window.codex.assignThreadWorkspaceProject !== "function") {
+        return resolveThreadProjectId(
+          thread,
+          state.session.projects,
+          state.session.threadProjectIdsByThreadId,
+        );
+      }
+
+      let projects = state.session.projects;
+      let threadProjectIdsByThreadId = state.session.threadProjectIdsByThreadId;
+      let projectId =
+        state.session.selectedProjectId ??
+        resolveThreadProjectId(thread, projects, threadProjectIdsByThreadId);
+
+      if (!projectId && thread.cwd.trim() && typeof window.codex.createWorkspaceProject === "function") {
+        const snapshot = await window.codex.createWorkspaceProject({ rootPath: thread.cwd, name: null });
+        projects = snapshot.projects;
+        threadProjectIdsByThreadId = snapshot.threadProjectIdsByThreadId;
+        dispatch({
+          type: "session/projects/load/success",
+          projects: snapshot.projects,
+          selectedProjectId: snapshot.selectedProjectId,
+          threadProjectIdsByThreadId: snapshot.threadProjectIdsByThreadId,
+        });
+        projectId = resolveThreadProjectId(thread, projects, threadProjectIdsByThreadId);
+      }
+
+      if (!projectId) {
+        return null;
+      }
+
+      await window.codex.assignThreadWorkspaceProject({
+        threadId: thread.id,
+        projectId,
+      });
+      dispatch({
+        type: "session/project/threadAssignment",
+        threadId: thread.id,
+        projectId,
+      });
+      return projectId;
+    },
+    [
+      dispatch,
+      state.session.projects,
+      state.session.selectedProjectId,
+      state.session.threadProjectIdsByThreadId,
+    ],
+  );
+
   const runTurn = useCallback(async () => {
     if (!ready || state.session.running) {
       return;
@@ -55,49 +112,59 @@ export function useTurnLifecycle({
     }
 
     let threadId = state.session.threadId;
+    const buildTurnStartParams = (resolvedThreadId: string) => ({
+      threadId: resolvedThreadId,
+      input: [asUserText(prompt)],
+      ...(state.session.startDraft.cwd !== null ? { cwd: state.session.startDraft.cwd } : {}),
+      ...(state.session.startDraft.model !== null ? { model: state.session.startDraft.model } : {}),
+      ...(state.session.startDraft.effort !== null ? { effort: state.session.startDraft.effort } : {}),
+      ...(state.session.startDraft.summary !== null ? { summary: state.session.startDraft.summary } : {}),
+      ...(state.session.startDraft.personality !== null
+        ? { personality: state.session.startDraft.personality }
+        : {}),
+      ...(state.session.startDraft.outputSchema !== null
+        ? { outputSchema: state.session.startDraft.outputSchema }
+        : {}),
+      ...(state.session.startDraft.collaborationMode !== null
+        ? { collaborationMode: state.session.startDraft.collaborationMode }
+        : {}),
+      ...(state.session.startDraft.approvalPolicy !== null
+        ? { approvalPolicy: state.session.startDraft.approvalPolicy }
+        : {}),
+      ...(state.session.startDraft.sandboxPolicy !== null
+        ? { sandboxPolicy: state.session.startDraft.sandboxPolicy }
+        : {}),
+    });
+    const startPersistentThread = async () => {
+      const projectRoot = resolvePreferredProjectRoot(
+        state.session.projects,
+        state.session.selectedProjectId,
+      );
+      const response = await window.codex.startThread({
+        ...(projectRoot ? { cwd: projectRoot } : {}),
+        ephemeral: false,
+        experimentalRawEvents: false,
+        persistExtendedHistory: true,
+        dynamicTools: DEFAULT_DYNAMIC_TOOLS,
+      });
+      await ensureThreadWorkspaceProject(toThreadListEntry(response.thread));
+      dispatch({
+        type: "session/thread/upsert",
+        thread: toThreadListEntry(response.thread),
+      });
+      dispatch({
+        type: "session/newThread/reset",
+        threadId: response.thread.id,
+      });
+      return response.thread.id;
+    };
 
     try {
       if (!threadId) {
-        const response = await window.codex.startThread({
-          ephemeral: true,
-          experimentalRawEvents: false,
-          persistExtendedHistory: true,
-          dynamicTools: DEFAULT_DYNAMIC_TOOLS,
-        });
-        threadId = response.thread.id;
-        dispatch({
-          type: "session/thread/upsert",
-          thread: toThreadListEntry(response.thread),
-        });
-        dispatch({
-          type: "session/newThread/reset",
-          threadId,
-        });
+        threadId = await startPersistentThread();
       }
 
-      const turnResponse = await window.codex.request("turn/start", {
-        threadId,
-        input: [asUserText(prompt)],
-        ...(state.session.startDraft.cwd !== null ? { cwd: state.session.startDraft.cwd } : {}),
-        ...(state.session.startDraft.model !== null ? { model: state.session.startDraft.model } : {}),
-        ...(state.session.startDraft.effort !== null ? { effort: state.session.startDraft.effort } : {}),
-        ...(state.session.startDraft.summary !== null ? { summary: state.session.startDraft.summary } : {}),
-        ...(state.session.startDraft.personality !== null
-          ? { personality: state.session.startDraft.personality }
-          : {}),
-        ...(state.session.startDraft.outputSchema !== null
-          ? { outputSchema: state.session.startDraft.outputSchema }
-          : {}),
-        ...(state.session.startDraft.collaborationMode !== null
-          ? { collaborationMode: state.session.startDraft.collaborationMode }
-          : {}),
-        ...(state.session.startDraft.approvalPolicy !== null
-          ? { approvalPolicy: state.session.startDraft.approvalPolicy }
-          : {}),
-        ...(state.session.startDraft.sandboxPolicy !== null
-          ? { sandboxPolicy: state.session.startDraft.sandboxPolicy }
-          : {}),
-      });
+      const turnResponse = await window.codex.request("turn/start", buildTurnStartParams(threadId));
 
       dispatch({
         type: "session/turn/start",
@@ -106,10 +173,35 @@ export function useTurnLifecycle({
         prompt,
       });
     } catch (error) {
+      const parsed = parseErrorMessage(error);
+      if (threadId && isMissingThreadError(parsed)) {
+        dispatch({ type: "session/thread/closed", threadId });
+        try {
+          const replacementThreadId = await startPersistentThread();
+          const retryTurnResponse = await window.codex.request(
+            "turn/start",
+            buildTurnStartParams(replacementThreadId),
+          );
+          dispatch({
+            type: "session/turn/start",
+            threadId: replacementThreadId,
+            turnId: retryTurnResponse.turn.id,
+            prompt,
+          });
+          return;
+        } catch (retryError) {
+          dispatch({
+            type: "session/error",
+            threadId: undefined,
+            error: parseErrorMessage(retryError),
+          });
+          return;
+        }
+      }
       dispatch({
         type: "session/error",
         threadId: threadId ?? undefined,
-        error: parseErrorMessage(error),
+        error: parsed,
       });
     }
   }, [
@@ -126,7 +218,11 @@ export function useTurnLifecycle({
     state.session.startDraft.summary,
     state.session.startDraft.model,
     state.session.startDraft.sandboxPolicy,
+    state.session.selectedProjectId,
+    state.session.projects,
+    state.session.threadProjectIdsByThreadId,
     state.session.threadId,
+    ensureThreadWorkspaceProject,
   ]);
 
   const interruptTurn = useCallback(async () => {

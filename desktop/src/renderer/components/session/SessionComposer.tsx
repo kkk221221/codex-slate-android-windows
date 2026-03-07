@@ -278,14 +278,6 @@ export function SessionComposer({
                   type="button"
                   className="icon-btn icon-btn--composer"
                   disabled={disableInteractive}
-                  onClick={() => setOpenPopover((prev) => (prev === "permissions" ? null : "permissions"))}
-                >
-                  <SessionIcon name="lock" size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn icon-btn--composer"
-                  disabled={disableInteractive}
                   onClick={onOpenVoiceInputHelp}
                   aria-label="Voice input status"
                 >
@@ -296,6 +288,7 @@ export function SessionComposer({
                   className="send-btn"
                   disabled={!ready || promptDraft.trim().length === 0 || isPending}
                   onClick={onSend}
+                  aria-label="Send"
                 >
                   <SessionIcon name="arrow-up" size={16} />
                 </button>

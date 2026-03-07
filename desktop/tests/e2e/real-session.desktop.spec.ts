@@ -28,18 +28,19 @@ describe("real-e2e desktop session flows", () => {
         timeout: ACTIVE_TIMEOUT_MS,
       });
 
-      await page.getByRole("button", { name: "Code", exact: true }).click();
-      await page.getByRole("button", { name: /^Plan\b/ }).click();
-      await page.getByRole("button", { name: "Plan", exact: true }).waitFor({
+      const composer = page.locator(".compose-box");
+      await composer.getByRole("button", { name: "Code", exact: true }).click();
+      await page.locator(".popover--mode").getByRole("button", { name: /^Plan\b/ }).click();
+      await composer.getByRole("button", { name: "Plan", exact: true }).waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
 
-      await page.getByRole("button", { name: "GPT-5 Codex", exact: true }).waitFor({
+      await composer.getByRole("button", { name: "GPT-5 Codex", exact: true }).waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
-      await page.getByRole("button", { name: "GPT-5 Codex", exact: true }).click();
-      await page.getByRole("button", { name: /GPT-4.1 mini/ }).click();
-      await page.getByRole("button", { name: "GPT-4.1 mini", exact: true }).waitFor({
+      await composer.getByRole("button", { name: "GPT-5 Codex", exact: true }).click();
+      await page.locator(".popover--model").getByRole("button", { name: /GPT-4.1 mini/ }).click();
+      await composer.getByRole("button", { name: "GPT-4.1 mini", exact: true }).waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
 

@@ -22,13 +22,32 @@ function makeThread(
   };
 }
 
-function renderSidebar(threads: ThreadListEntry[], selectedThreadId: string | null) {
+function renderSidebar(
+  threads: ThreadListEntry[],
+  selectedThreadId: string | null,
+  options?: {
+    projects?: Array<{
+      id: string;
+      name: string;
+      roots: string[];
+      primaryRoot: string;
+      createdAt: number;
+      updatedAt: number;
+    }>;
+    selectedProjectId?: string | null;
+    threadProjectIdsByThreadId?: Record<string, string>;
+  },
+) {
   const callbacks = {
     onRollbackDraftChange: vi.fn(),
     onStartNewThread: vi.fn(),
     onRefreshThreads: vi.fn(),
     onOpenAutomations: vi.fn(),
     onToggleShowArchived: vi.fn(),
+    onSelectProject: vi.fn(),
+    onRenameProject: vi.fn(),
+    onOpenProjectRoot: vi.fn(),
+    onRemoveWorkspaceProjectRoot: vi.fn(),
     onSelectThread: vi.fn(),
     onRenameSelectedThread: vi.fn(),
     onResumeSelectedThread: vi.fn(),
@@ -37,16 +56,33 @@ function renderSidebar(threads: ThreadListEntry[], selectedThreadId: string | nu
     onRollbackSelectedThread: vi.fn(),
     onToggleArchiveSelected: vi.fn(),
     onCreateSelectedWorktree: vi.fn(),
+    onAddDirectory: vi.fn(),
     onToggleSkills: vi.fn(),
     onOpenSettings: vi.fn(),
   };
 
   render(
     <SessionSidebar
+      projects={
+        options?.projects ?? [
+          {
+            id: "project-1",
+            name: "默认 kkk",
+            roots: ["D:/github/codex"],
+            primaryRoot: "D:/github/codex",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ]
+      }
+      selectedProjectId={options?.selectedProjectId ?? "project-1"}
+      threadProjectIdsByThreadId={options?.threadProjectIdsByThreadId ?? { "thread-1": "project-1" }}
       threads={threads}
       selectedThreadId={selectedThreadId}
       loading={false}
       error={null}
+      projectsLoading={false}
+      projectsError={null}
       selectedRowActions="archive"
       rollbackDraft="1"
       onRollbackDraftChange={callbacks.onRollbackDraftChange}
@@ -55,6 +91,10 @@ function renderSidebar(threads: ThreadListEntry[], selectedThreadId: string | nu
       onOpenAutomations={callbacks.onOpenAutomations}
       showArchivedThreads
       onToggleShowArchived={callbacks.onToggleShowArchived}
+      onSelectProject={callbacks.onSelectProject}
+      onRenameProject={callbacks.onRenameProject}
+      onOpenProjectRoot={callbacks.onOpenProjectRoot}
+      onRemoveWorkspaceProjectRoot={callbacks.onRemoveWorkspaceProjectRoot}
       onSelectThread={callbacks.onSelectThread}
       onRenameSelectedThread={callbacks.onRenameSelectedThread}
       onResumeSelectedThread={callbacks.onResumeSelectedThread}
@@ -63,6 +103,7 @@ function renderSidebar(threads: ThreadListEntry[], selectedThreadId: string | nu
       onRollbackSelectedThread={callbacks.onRollbackSelectedThread}
       onToggleArchiveSelected={callbacks.onToggleArchiveSelected}
       onCreateSelectedWorktree={callbacks.onCreateSelectedWorktree}
+      onAddDirectory={callbacks.onAddDirectory}
       onToggleSkills={callbacks.onToggleSkills}
       onOpenSettings={callbacks.onOpenSettings}
     />,
@@ -72,6 +113,18 @@ function renderSidebar(threads: ThreadListEntry[], selectedThreadId: string | nu
 }
 
 describe("SessionSidebar", () => {
+  it("routes the add-directory control through the real callback", async () => {
+    const user = userEvent.setup();
+    const callbacks = renderSidebar(
+      [makeThread({ id: "thread-1", preview: "Investigate renderer debt", cwd: "D:/github/codex", updatedAt: 2 })],
+      "thread-1",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add directory" }));
+
+    expect(callbacks.onAddDirectory).toHaveBeenCalledTimes(1);
+  });
+
   it("surfaces a direct archive button on the active thread row", async () => {
     const user = userEvent.setup();
     const callbacks = renderSidebar(
@@ -103,6 +156,7 @@ describe("SessionSidebar", () => {
     const callbacks = renderSidebar(
       [makeThread({ id: "thread-2", preview: "Archived thread", cwd: "D:/github/codex", archived: true, updatedAt: 2 })],
       "thread-2",
+      { threadProjectIdsByThreadId: { "thread-2": "project-1" } },
     );
 
     await user.click(screen.getByRole("button", { name: "More actions" }));
@@ -111,5 +165,77 @@ describe("SessionSidebar", () => {
 
     await user.click(unarchiveButton);
     expect(callbacks.onToggleArchiveSelected).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders directory groups and allows directory actions", async () => {
+    const user = userEvent.setup();
+    const callbacks = renderSidebar(
+      [
+        makeThread({ id: "thread-1", preview: "Investigate renderer debt", cwd: "D:/github/codex", updatedAt: 2 }),
+        makeThread({ id: "thread-2", preview: "Second repo task", cwd: "D:/github/Win-Codex", updatedAt: 1 }),
+      ],
+      "thread-1",
+      {
+        projects: [
+          {
+            id: "project-1",
+            name: "默认 kkk",
+            roots: ["D:/github/codex"],
+            primaryRoot: "D:/github/codex",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          {
+            id: "project-2",
+            name: "Win-Codex",
+            roots: ["D:/github/Win-Codex"],
+            primaryRoot: "D:/github/Win-Codex",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+        selectedProjectId: "project-1",
+        threadProjectIdsByThreadId: { "thread-1": "project-1", "thread-2": "project-2" },
+      },
+    );
+
+    expect(screen.getByText("默认 kkk")).toBeInTheDocument();
+    expect(screen.getByText("Win-Codex")).toBeInTheDocument();
+    expect(screen.getByText("Second repo task")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Win-Codex" }));
+    expect(callbacks.onSelectProject).toHaveBeenCalledWith("project-2");
+
+    await user.click(screen.getByRole("button", { name: "More actions for Win-Codex" }));
+    await user.click(screen.getByRole("menuitem", { name: "Rename directory" }));
+    await user.type(screen.getByRole("textbox"), " custom");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(callbacks.onRenameProject).toHaveBeenCalledWith("project-2", "Win-Codex custom");
+  });
+
+  it("shows empty directory groups but does not synthesize fallback directory groups", () => {
+    renderSidebar(
+      [makeThread({ id: "thread-9", preview: "Loose thread", cwd: "D:/github/loose", updatedAt: 3 })],
+      "thread-9",
+      {
+        projects: [
+          {
+            id: "project-1",
+            name: "默认 kkk",
+            roots: ["D:/github/codex"],
+            primaryRoot: "D:/github/codex",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+        selectedProjectId: "project-1",
+        threadProjectIdsByThreadId: {},
+      },
+    );
+
+    expect(screen.getByText("No threads")).toBeInTheDocument();
+    expect(screen.queryByText("loose")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loose thread")).not.toBeInTheDocument();
   });
 });

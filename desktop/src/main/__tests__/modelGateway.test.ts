@@ -8,6 +8,7 @@ const SESSION_ID = "sess_model_gateway_test";
 const TEMP_VENDOR_ENV_KEYS = [
   "OPENAI_BASE_URL",
   "OPENAI_API_KEY",
+  "CODEX_CHATGPT_BASE_URL",
   "CODEX_VENDOR_DEEPSEEK_ANTHROPIC_BASE_URL",
   "CODEX_VENDOR_DEEPSEEK_ANTHROPIC_API_KEY",
   "CODEX_VENDOR_DEEPSEEK_ANTHROPIC_VERSION",
@@ -30,7 +31,7 @@ let activeAnthropicMock: {
 } | null = null;
 let activeOpenAiMock: {
   url: string;
-  requests: Array<{ headers: Record<string, string>; body: Record<string, unknown> }>;
+  requests: Array<{ path: string; headers: Record<string, string>; body: Record<string, unknown> }>;
   stop(): Promise<void>;
 } | null = null;
 let activeImageMock: {
@@ -64,6 +65,7 @@ afterEach(async () => {
 async function startGateway(options?: {
   anthropicBaseUrl?: string;
   openaiBaseUrl?: string;
+  chatgptOpenAiBaseUrl?: string;
   models?: Array<{
     id: string;
     supportsTools: boolean;
@@ -72,7 +74,11 @@ async function startGateway(options?: {
   }>;
 }): Promise<ModelGatewayServer> {
   const openaiUpstream = options?.openaiBaseUrl
-    ? { url: options.openaiBaseUrl, requests: [] as Array<{ headers: Record<string, string>; body: Record<string, unknown> }>, stop: async () => {} }
+    ? {
+        url: options.openaiBaseUrl,
+        requests: [] as Array<{ path: string; headers: Record<string, string>; body: Record<string, unknown> }>,
+        stop: async () => {},
+      }
     : await startOpenAiMock([]);
   const gateway = createModelGatewayServer({
     models: options?.models ?? [
@@ -96,6 +102,7 @@ async function startGateway(options?: {
     openai: {
       apiKey: "test-openai-key",
       baseUrl: openaiUpstream.url,
+      chatgptBaseUrl: options?.chatgptOpenAiBaseUrl,
     },
     anthropic: {
       apiKey: "test-anthropic-key",
@@ -174,11 +181,13 @@ async function startAnthropicMock(
 
 async function startOpenAiMock(
   responses: Array<{ status?: number; body: Record<string, unknown> }>,
+  options?: { path?: string },
 ) {
   const queue = [...responses];
-  const requests: Array<{ headers: Record<string, string>; body: Record<string, unknown> }> = [];
+  const requests: Array<{ path: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
+  const expectedPath = options?.path ?? "/v1/responses";
   const server = createServer(async (req, res) => {
-    if (req.method !== "POST" || req.url !== "/v1/responses") {
+    if (req.method !== "POST") {
       res.statusCode = 404;
       res.end("not found");
       return;
@@ -197,7 +206,13 @@ async function startOpenAiMock(
         headers[name] = value[0];
       }
     }
-    requests.push({ headers, body });
+    requests.push({ path: req.url ?? "", headers, body });
+
+    if (req.url !== expectedPath) {
+      res.statusCode = 404;
+      res.end("not found");
+      return;
+    }
 
     const next = queue.shift() ?? {
       status: 200,
@@ -228,6 +243,117 @@ async function startOpenAiMock(
   const address = server.address();
   if (typeof address !== "object" || address === null) {
     throw new Error("Failed to start openai mock server");
+  }
+
+  const mock = {
+    url: `http://127.0.0.1:${address.port}/v1`,
+    requests,
+    async stop() {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
+      });
+    },
+  };
+  activeOpenAiMock = mock;
+  return mock;
+}
+
+async function startOpenAiToolEchoMock(options?: { stream?: boolean }) {
+  const requests: Array<{ path: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
+  const server = createServer(async (req, res) => {
+    if (req.method !== "POST") {
+      res.statusCode = 404;
+      res.end("not found");
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const raw = Buffer.concat(chunks).toString("utf8");
+    const body = JSON.parse(raw) as Record<string, unknown>;
+    const headers: Record<string, string> = {};
+    for (const [name, value] of Object.entries(req.headers)) {
+      if (typeof value === "string") {
+        headers[name] = value;
+      } else if (Array.isArray(value) && value[0]) {
+        headers[name] = value[0];
+      }
+    }
+    requests.push({ path: req.url ?? "", headers, body });
+
+    if (req.url !== "/v1/responses") {
+      res.statusCode = 404;
+      res.end("not found");
+      return;
+    }
+
+    const tools = Array.isArray(body.tools) ? body.tools : [];
+    const firstTool = (tools[0] ?? {}) as Record<string, unknown>;
+    const toolName = typeof firstTool.name === "string" ? firstTool.name : "tool_missing";
+
+    if (options?.stream) {
+      res.statusCode = 200;
+      res.setHeader("content-type", "text/event-stream; charset=utf-8");
+      res.write(`event: response.created\n`);
+      res.write(`data: ${JSON.stringify({ type: "response.created", response: { id: "resp_stream_tool" } })}\n\n`);
+      res.write(`event: response.output_item.done\n`);
+      res.write(
+        `data: ${JSON.stringify({
+          type: "response.output_item.done",
+          item: {
+            type: "function_call",
+            call_id: "call_stream_tool",
+            name: toolName,
+            arguments: "{}",
+          },
+        })}\n\n`,
+      );
+      res.write(`event: response.done\n`);
+      res.write(
+        `data: ${JSON.stringify({
+          type: "response.done",
+          response: { id: "resp_stream_tool", usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } },
+        })}\n\n`,
+      );
+      res.end();
+      return;
+    }
+
+    res.statusCode = 200;
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    res.end(
+      JSON.stringify({
+        id: "resp_tool_echo",
+        object: "response",
+        model: body.model ?? "gpt-5",
+        status: "completed",
+        output: [
+          {
+            type: "function_call",
+            call_id: "call_tool_echo",
+            name: toolName,
+            arguments: "{}",
+          },
+        ],
+        usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+      }),
+    );
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  const address = server.address();
+  if (typeof address !== "object" || address === null) {
+    throw new Error("Failed to start openai tool echo mock server");
   }
 
   const mock = {
@@ -467,6 +593,31 @@ describe("model gateway integration", () => {
     expect(response.headers.get("x-openai-model")).toBeNull();
   });
 
+  it("accepts legacy raw OpenAI model ids and routes them through the OpenAI adapter", async () => {
+    const gateway = await startGateway();
+
+    const response = await postResponses(
+      gateway,
+      {
+        model: "gpt-5.3-codex",
+        input: userInput(),
+      },
+      {
+        session_id: SESSION_ID,
+      },
+    );
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as ResponsePayload;
+
+    expect(payload.model).toBe("gpt-5.3-codex");
+    expect(payload.output[0]).toMatchObject({
+      type: "message",
+      role: "assistant",
+    });
+    expect(activeOpenAiMock?.requests).toHaveLength(1);
+    expect(activeOpenAiMock?.requests[0]?.body.model).toBe("gpt-5.3-codex");
+  });
+
   it("reloadFromEnv rebinds openai adapter config without restarting gateway", async () => {
     const openaiUpstreamA = await startOpenAiMock([]);
     process.env.OPENAI_BASE_URL = openaiUpstreamA.url;
@@ -518,6 +669,119 @@ describe("model gateway integration", () => {
 
     await openaiUpstreamA.stop();
     activeOpenAiMock = openaiUpstreamB;
+  });
+
+  it("forwards app-server OpenAI auth headers without requiring OPENAI_API_KEY", async () => {
+    delete process.env.OPENAI_API_KEY;
+    const openaiUpstream = await startOpenAiMock([], { path: "/backend-api/codex/responses" });
+
+    const chatgptBaseRoot = openaiUpstream.url.replace(/\/v1$/, "");
+    const gateway = await startGateway({
+      chatgptOpenAiBaseUrl: `${chatgptBaseRoot}/backend-api/codex`,
+      models: [{ id: "openai:gpt-5", supportsTools: true, priority: 1 }],
+    });
+
+    const response = await postResponses(
+      gateway,
+      {
+        model: "openai:gpt-5",
+        store: false,
+        input: userInput(),
+      },
+      {
+        session_id: SESSION_ID,
+        authorization: "Bearer desktop-chatgpt-token",
+        "chatgpt-account-id": "account_from_login",
+        originator: "codex_desktop",
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(openaiUpstream.requests).toHaveLength(1);
+    expect(openaiUpstream.requests[0]?.path).toBe("/backend-api/codex/responses");
+    expect(openaiUpstream.requests[0]?.headers.authorization).toBe("Bearer desktop-chatgpt-token");
+    expect(openaiUpstream.requests[0]?.headers["chatgpt-account-id"]).toBe("account_from_login");
+    expect(openaiUpstream.requests[0]?.headers.originator).toBe("codex_desktop");
+    expect(openaiUpstream.requests[0]?.headers.session_id).toBe(SESSION_ID);
+    expect(openaiUpstream.requests[0]?.body.store).toBe(false);
+  });
+
+  it("sanitizes invalid OpenAI tool names upstream and restores original name in unary responses", async () => {
+    const openaiUpstream = await startOpenAiToolEchoMock();
+    const gateway = await startGateway({
+      openaiBaseUrl: openaiUpstream.url,
+      models: [{ id: "openai:gpt-5", supportsTools: true, priority: 1 }],
+    });
+
+    const response = await postResponses(
+      gateway,
+      {
+        model: "openai:gpt-5",
+        input: userInput(),
+        tools: [
+          {
+            type: "function",
+            name: "dash/search.docs",
+            description: "Search docs",
+            parameters: { type: "object", properties: {} },
+          },
+        ],
+      },
+      { session_id: SESSION_ID },
+    );
+
+    expect(response.status).toBe(200);
+    expect(openaiUpstream.requests).toHaveLength(1);
+    const upstreamTools = openaiUpstream.requests[0]?.body.tools as Array<Record<string, unknown>> | undefined;
+    expect(upstreamTools?.[0]).toMatchObject({
+      name: expect.stringMatching(/^tool_[a-z0-9_]+$/),
+    });
+    const payload = (await response.json()) as ResponsePayload;
+    expect(payload.output[0]).toMatchObject({
+      type: "function_call",
+      name: "dash/search.docs",
+    });
+  });
+
+  it("sanitizes invalid OpenAI tool names upstream and restores original name in streamed responses", async () => {
+    const openaiUpstream = await startOpenAiToolEchoMock({ stream: true });
+    const gateway = await startGateway({
+      openaiBaseUrl: openaiUpstream.url,
+      models: [{ id: "openai:gpt-5", supportsTools: true, priority: 1 }],
+    });
+
+    const response = await fetch(`${gateway.url}/v1/responses`, {
+      method: "POST",
+      headers: { "content-type": "application/json", session_id: SESSION_ID },
+      body: JSON.stringify({
+        model: "openai:gpt-5",
+        stream: true,
+        input: userInput(),
+        tools: [
+          {
+            type: "function",
+            name: "dash/search.docs",
+            description: "Search docs",
+            parameters: { type: "object", properties: {} },
+          },
+        ],
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(openaiUpstream.requests).toHaveLength(1);
+    const upstreamTools = openaiUpstream.requests[0]?.body.tools as Array<Record<string, unknown>> | undefined;
+    expect(upstreamTools?.[0]).toMatchObject({
+      name: expect.stringMatching(/^tool_[a-z0-9_]+$/),
+    });
+
+    const raw = await response.text();
+    const payloads = parseSsePayloads(raw);
+    const toolCallEvent = payloads.find((payload) => payload.type === "response.output_item.done") as {
+      item?: { name?: string; type?: string };
+    };
+    expect(toolCallEvent?.item?.type).toBe("function_call");
+    expect(toolCallEvent?.item?.name).toBe("dash/search.docs");
   });
 
   it("fallback emits request_user_input function_call and marks done", async () => {

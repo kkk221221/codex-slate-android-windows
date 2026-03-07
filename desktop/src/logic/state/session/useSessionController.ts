@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { dispatchSystemLog, handleServerNotification, parseErrorMessage } from "../eventFlow";
 import type {
   AppAction,
@@ -67,6 +67,7 @@ export function useSessionController({
         session: {
           threadId: state.session.threadId,
           activeTurnId: state.session.activeTurnId,
+          threadViewsById: state.session.threadViewsById,
         },
       });
 
@@ -99,17 +100,66 @@ export function useSessionController({
           }
         })();
       }
-    });
-  }, [dispatch, ready, state.session.activeTurnId, state.session.threadId]);
 
-  return {
-    ...threadLifecycle,
-    ...turnLifecycle,
-    ...approvalLifecycle,
-    ...gitWorkerLifecycle,
-    updateTurnStartDraft,
-    resetTurnStartDraft,
-    setPanelOpen,
-    selectPanelTab,
-  };
+      if (ingress.notification.method === "account/login/completed" && ingress.notification.params.success) {
+        void (async () => {
+          dispatch({ type: "settings/account/load/start" });
+          dispatch({ type: "settings/account/rateLimits/load/start" });
+          try {
+            const [accountResponse, rateLimitsResponse] = await Promise.all([
+              window.codex.readAccount({ refreshToken: false }),
+              window.codex.readAccountRateLimits(),
+            ]);
+            dispatch({
+              type: "settings/account/load/success",
+              account: accountResponse.account,
+              requiresOpenaiAuth: accountResponse.requiresOpenaiAuth,
+            });
+            dispatch({
+              type: "settings/account/rateLimits/load/success",
+              rateLimits: rateLimitsResponse.rateLimits,
+              rateLimitsByLimitId: Object.fromEntries(
+                Object.entries(rateLimitsResponse.rateLimitsByLimitId ?? {}).filter(
+                  (entry): entry is [string, typeof rateLimitsResponse.rateLimits] => entry[1] !== undefined,
+                ),
+              ),
+            });
+          } catch (error) {
+            const parsed = parseErrorMessage(error);
+            dispatch({
+              type: "settings/account/load/error",
+              error: parsed,
+            });
+            dispatch({
+              type: "settings/account/rateLimits/load/error",
+              error: parsed,
+            });
+          }
+        })();
+      }
+    });
+  }, [dispatch, ready, state.session.activeTurnId, state.session.threadId, state.session.threadViewsById]);
+
+  return useMemo(
+    () => ({
+      ...threadLifecycle,
+      ...turnLifecycle,
+      ...approvalLifecycle,
+      ...gitWorkerLifecycle,
+      updateTurnStartDraft,
+      resetTurnStartDraft,
+      setPanelOpen,
+      selectPanelTab,
+    }),
+    [
+      approvalLifecycle,
+      gitWorkerLifecycle,
+      resetTurnStartDraft,
+      selectPanelTab,
+      setPanelOpen,
+      threadLifecycle,
+      turnLifecycle,
+      updateTurnStartDraft,
+    ],
+  );
 }

@@ -71,5 +71,36 @@ describe("sessionModel hydrateFromTurns", () => {
       status: "completed",
     });
   });
+
+  it("preserves failed command status when hydrating tool events", () => {
+    const turns: Turn[] = [
+      {
+        id: "turn-1",
+        status: "failed",
+        items: [
+          {
+            type: "commandExecution",
+            id: "item-cmd-1",
+            command: "pnpm test",
+            cwd: "D:/github/codex",
+            processId: null,
+            status: "failed",
+            commandActions: [],
+            aggregatedOutput: "Tests failed",
+            exitCode: 1,
+            durationMs: 42,
+          },
+        ] as Turn["items"],
+        error: null,
+      },
+    ] as Turn[];
+
+    const hydrated = hydrateFromTurns("thread-1", turns);
+
+    expect(hydrated.toolEvents).toHaveLength(1);
+    expect(hydrated.toolEvents[0]?.kind).toBe("itemCompleted");
+    expect(hydrated.toolEvents[0]?.itemStatus).toBe("failed");
+    expect(hydrated.toolEvents[0]?.detail).toBe("Tests failed");
+  });
 });
 

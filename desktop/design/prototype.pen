@@ -2431,6 +2431,1176 @@
                           ]
                         }
                       ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "4B2C9",
+                      "name": "Settings Body",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "#FFFFFF",
+                      "layout": "vertical",
+                      "gap": 32,
+                      "padding": 24,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "VRiyP",
+                          "name": "secOfficial",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 16,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "dlL68",
+                              "name": "secOffHeader",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "oo3pE",
+                                  "fill": "#111111",
+                                  "content": "Official Codex Services",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "ddAoJ",
+                              "name": "OfficialCard",
+                              "width": "fill_container",
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#FAFAFA",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#F3F4F6",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 10,
+                              "stroke": {
+                                "thickness": 1,
+                                "fill": "#EAEAEA"
+                              },
+                              "gap": 16,
+                              "padding": 20,
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "5dYQL",
+                                  "name": "offLeft",
+                                  "gap": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "jT0al",
+                                      "name": "offIconBg",
+                                      "width": 44,
+                                      "height": 44,
+                                      "fill": "#FFFFFF",
+                                      "cornerRadius": 10,
+                                      "stroke": {
+                                        "thickness": 1,
+                                        "fill": "#EAEAEA"
+                                      },
+                                      "justifyContent": "center",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "cmXke",
+                                          "width": 22,
+                                          "height": 22,
+                                          "fill": {
+                                            "type": "image",
+                                            "enabled": true,
+                                            "url": "./images/openai.svg",
+                                            "mode": "fit"
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "OKrKt",
+                                      "name": "offMeta",
+                                      "layout": "vertical",
+                                      "gap": 4,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "bvqpk",
+                                          "fill": "#111111",
+                                          "content": "Connect Identity (OpenAI)",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 15,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "QjyLp",
+                                  "name": "rateWrap",
+                                  "layout": "vertical",
+                                  "gap": 4,
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "5ewOt",
+                                      "name": "rateLabel",
+                                      "fill": "#6B7280",
+                                      "content": "Account Rate Limits",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "Wkdf5",
+                                      "name": "rateRows",
+                                      "layout": "vertical",
+                                      "gap": 4,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "q5mYw",
+                                          "name": "primaryRow",
+                                          "width": 220,
+                                          "gap": 16,
+                                          "justifyContent": "space_between",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "miGm0",
+                                              "name": "primaryLeft",
+                                              "fill": "#111111",
+                                              "content": "5 hours",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 12,
+                                              "fontWeight": "500"
+                                            },
+                                            {
+                                              "type": "text",
+                                              "id": "RO6dw",
+                                              "name": "primaryRight",
+                                              "fill": "#6B7280",
+                                              "content": "85% 15:13",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 12,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "zMh6f",
+                                          "name": "secondaryRow",
+                                          "width": 220,
+                                          "gap": 16,
+                                          "justifyContent": "space_between",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "6y3hC",
+                                              "name": "secondaryLeft",
+                                              "fill": "#111111",
+                                              "content": "1 week",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 12,
+                                              "fontWeight": "500"
+                                            },
+                                            {
+                                              "type": "text",
+                                              "id": "LXaUu",
+                                              "name": "secondaryRight",
+                                              "fill": "#6B7280",
+                                              "content": "95% Mar 12",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 12,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "j8o2f",
+                                  "name": "offRight",
+                                  "layout": "vertical",
+                                  "gap": 8,
+                                  "justifyContent": "end",
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "5Idgi",
+                                      "name": "offBtn",
+                                      "fill": "#FFFFFF",
+                                      "cornerRadius": 8,
+                                      "stroke": {
+                                        "thickness": 1,
+                                        "fill": "#D1D5DB"
+                                      },
+                                      "padding": [
+                                        10,
+                                        20
+                                      ],
+                                      "justifyContent": "center",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "yzOpb",
+                                          "fill": "#111111",
+                                          "content": "Sign In via Browser",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "500"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "HvMO9",
+                          "name": "secProviders",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 16,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "IJ75v",
+                              "name": "sec2Header",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "rXRpO",
+                                  "fill": "#111111",
+                                  "content": "Bring Your Own Key (BYOK)",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "oKCEn",
+                                  "fill": "#555555",
+                                  "content": "Advanced: Connect custom provider keys for full independent control.",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "kH0TL",
+                              "name": "provList",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 12,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "7jDja",
+                                  "name": "prov1",
+                                  "width": "fill_container",
+                                  "fill": "#FFFFFF",
+                                  "cornerRadius": 8,
+                                  "stroke": {
+                                    "thickness": 1,
+                                    "fill": "#EAEAEA"
+                                  },
+                                  "gap": 16,
+                                  "padding": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "wk0AE",
+                                      "name": "prov1TitleRow",
+                                      "width": 130,
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "gME1b",
+                                          "name": "prov1Icon",
+                                          "width": 16,
+                                          "height": 16,
+                                          "fill": {
+                                            "type": "image",
+                                            "enabled": true,
+                                            "url": "./images/claude-color.svg",
+                                            "mode": "fit"
+                                          }
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "629UH",
+                                          "fill": "#111111",
+                                          "content": "Anthropic",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 14,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "lGZWL",
+                                      "name": "prov1Input",
+                                      "width": "fill_container",
+                                      "fill": "#F9FAFB",
+                                      "cornerRadius": 6,
+                                      "stroke": {
+                                        "thickness": 1,
+                                        "fill": "#D1D5DB"
+                                      },
+                                      "padding": [
+                                        8,
+                                        12
+                                      ],
+                                      "justifyContent": "space_between",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "F3cT3",
+                                          "fill": "#555555",
+                                          "content": "sk-ant-api03-••••••••••••••••",
+                                          "fontFamily": "monospace",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal"
+                                        },
+                                        {
+                                          "type": "icon_font",
+                                          "id": "UNOR7",
+                                          "width": 14,
+                                          "height": 14,
+                                          "iconFontName": "eye-off",
+                                          "iconFontFamily": "lucide",
+                                          "fill": "#888888"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "3aCTZ",
+                                      "name": "prov1Actions",
+                                      "width": 180,
+                                      "gap": 12,
+                                      "justifyContent": "end",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "b2Ci3",
+                                          "name": "prov1Status",
+                                          "gap": 6,
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "ellipse",
+                                              "id": "T8IJL",
+                                              "fill": "#10B981",
+                                              "width": 8,
+                                              "height": 8
+                                            },
+                                            {
+                                              "type": "text",
+                                              "id": "R8L0Z",
+                                              "fill": "#10B981",
+                                              "content": "Connected",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 12,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "CzJJQ",
+                                          "name": "prov1Btn",
+                                          "width": 80,
+                                          "fill": "#FFFFFF",
+                                          "cornerRadius": 6,
+                                          "stroke": {
+                                            "thickness": 1,
+                                            "fill": "#D1D5DB"
+                                          },
+                                          "padding": [
+                                            8,
+                                            16
+                                          ],
+                                          "justifyContent": "center",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "N0zOg",
+                                              "fill": "#111111",
+                                              "content": "Edit",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 13,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Pm6mv",
+                                  "name": "prov2",
+                                  "width": "fill_container",
+                                  "fill": "#FFFFFF",
+                                  "cornerRadius": 8,
+                                  "stroke": {
+                                    "thickness": 1,
+                                    "fill": "#EAEAEA"
+                                  },
+                                  "gap": 16,
+                                  "padding": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "34vLF",
+                                      "name": "prov2TitleRow",
+                                      "width": 130,
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "Nt5Ko",
+                                          "name": "prov2Icon",
+                                          "width": 16,
+                                          "height": 16,
+                                          "fill": {
+                                            "type": "image",
+                                            "enabled": true,
+                                            "url": "./images/openai.svg",
+                                            "mode": "fit"
+                                          }
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "9kV07",
+                                          "fill": "#111111",
+                                          "content": "OpenAI",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 14,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "7BBSb",
+                                      "name": "prov2Input",
+                                      "width": "fill_container",
+                                      "fill": "#FFFFFF",
+                                      "cornerRadius": 6,
+                                      "stroke": {
+                                        "thickness": 1,
+                                        "fill": "#D1D5DB"
+                                      },
+                                      "padding": [
+                                        8,
+                                        12
+                                      ],
+                                      "justifyContent": "space_between",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "Z2qrF",
+                                          "fill": "#888888",
+                                          "content": "Enter API Key...",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "ctmpz",
+                                      "name": "prov2Actions",
+                                      "width": 180,
+                                      "gap": 12,
+                                      "justifyContent": "end",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "HnozR",
+                                          "name": "prov2Btn",
+                                          "width": 80,
+                                          "fill": "#FFFFFF",
+                                          "cornerRadius": 6,
+                                          "stroke": {
+                                            "thickness": 1,
+                                            "fill": "#D1D5DB"
+                                          },
+                                          "padding": [
+                                            8,
+                                            16
+                                          ],
+                                          "justifyContent": "center",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "A1NsR",
+                                              "fill": "#111111",
+                                              "content": "Verify",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 13,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "IFL7c",
+                                  "name": "prov3",
+                                  "width": "fill_container",
+                                  "fill": "#FFFFFF",
+                                  "cornerRadius": 8,
+                                  "stroke": {
+                                    "thickness": 1,
+                                    "fill": "#EAEAEA"
+                                  },
+                                  "gap": 16,
+                                  "padding": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "ng79S",
+                                      "name": "prov2TitleRow",
+                                      "width": 130,
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "1XDV5",
+                                          "name": "prov2Icon",
+                                          "width": 16,
+                                          "height": 16,
+                                          "fill": {
+                                            "type": "image",
+                                            "enabled": true,
+                                            "url": "./images/deepseek-color.svg",
+                                            "mode": "fit"
+                                          }
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "GqVAX",
+                                          "fill": "#111111",
+                                          "content": "DeepSeek",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 14,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "5EefA",
+                                      "name": "prov2Input",
+                                      "width": "fill_container",
+                                      "fill": "#FFFFFF",
+                                      "cornerRadius": 6,
+                                      "stroke": {
+                                        "thickness": 1,
+                                        "fill": "#D1D5DB"
+                                      },
+                                      "padding": [
+                                        8,
+                                        12
+                                      ],
+                                      "justifyContent": "space_between",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "5z1n9",
+                                          "fill": "#888888",
+                                          "content": "Enter API Key...",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "z3IJz",
+                                      "name": "prov2Actions",
+                                      "width": 180,
+                                      "gap": 12,
+                                      "justifyContent": "end",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "hgWPk",
+                                          "name": "prov2Btn",
+                                          "width": 80,
+                                          "fill": "#FFFFFF",
+                                          "cornerRadius": 6,
+                                          "stroke": {
+                                            "thickness": 1,
+                                            "fill": "#D1D5DB"
+                                          },
+                                          "padding": [
+                                            8,
+                                            16
+                                          ],
+                                          "justifyContent": "center",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "f1Ksi",
+                                              "fill": "#111111",
+                                              "content": "Verify",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 13,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "vnDPs",
+                                  "name": "prov4",
+                                  "width": "fill_container",
+                                  "fill": "#FFFFFF",
+                                  "cornerRadius": 8,
+                                  "stroke": {
+                                    "thickness": 1,
+                                    "fill": "#EAEAEA"
+                                  },
+                                  "gap": 16,
+                                  "padding": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "Fbrxe",
+                                      "name": "prov2TitleRow",
+                                      "width": 130,
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "rZnBP",
+                                          "name": "prov2Icon",
+                                          "width": 16,
+                                          "height": 16,
+                                          "fill": {
+                                            "type": "image",
+                                            "enabled": true,
+                                            "url": "./images/gemini-color.svg",
+                                            "mode": "fit"
+                                          }
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "37Oos",
+                                          "fill": "#111111",
+                                          "content": "Google",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 14,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "OYe0r",
+                                      "name": "prov2Input",
+                                      "width": "fill_container",
+                                      "fill": "#FFFFFF",
+                                      "cornerRadius": 6,
+                                      "stroke": {
+                                        "thickness": 1,
+                                        "fill": "#D1D5DB"
+                                      },
+                                      "padding": [
+                                        8,
+                                        12
+                                      ],
+                                      "justifyContent": "space_between",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "BwoB5",
+                                          "fill": "#888888",
+                                          "content": "Enter API Key...",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "jqXXm",
+                                      "name": "prov2Actions",
+                                      "width": 180,
+                                      "gap": 12,
+                                      "justifyContent": "end",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "omcur",
+                                          "name": "prov2Btn",
+                                          "width": 80,
+                                          "fill": "#FFFFFF",
+                                          "cornerRadius": 6,
+                                          "stroke": {
+                                            "thickness": 1,
+                                            "fill": "#D1D5DB"
+                                          },
+                                          "padding": [
+                                            8,
+                                            16
+                                          ],
+                                          "justifyContent": "center",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "QVj3k",
+                                              "fill": "#111111",
+                                              "content": "Verify",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 13,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "KuTTF",
+                                  "name": "prov5",
+                                  "width": "fill_container",
+                                  "fill": "#FFFFFF",
+                                  "cornerRadius": 8,
+                                  "stroke": {
+                                    "thickness": 1,
+                                    "fill": "#EAEAEA"
+                                  },
+                                  "gap": 16,
+                                  "padding": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "fl1to",
+                                      "name": "prov2TitleRow",
+                                      "width": 130,
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "Qk1iq",
+                                          "name": "prov2Icon",
+                                          "width": 16,
+                                          "height": 16,
+                                          "fill": {
+                                            "type": "image",
+                                            "enabled": true,
+                                            "url": "./images/grok.svg",
+                                            "mode": "fit"
+                                          }
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "EIHfu",
+                                          "fill": "#111111",
+                                          "content": "xAI",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 14,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mtFuO",
+                                      "name": "prov2Input",
+                                      "width": "fill_container",
+                                      "fill": "#FFFFFF",
+                                      "cornerRadius": 6,
+                                      "stroke": {
+                                        "thickness": 1,
+                                        "fill": "#D1D5DB"
+                                      },
+                                      "padding": [
+                                        8,
+                                        12
+                                      ],
+                                      "justifyContent": "space_between",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "bhu57",
+                                          "fill": "#888888",
+                                          "content": "Enter API Key...",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "2b204",
+                                      "name": "prov2Actions",
+                                      "width": 180,
+                                      "gap": 12,
+                                      "justifyContent": "end",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "5rWDw",
+                                          "name": "prov2Btn",
+                                          "width": 80,
+                                          "fill": "#FFFFFF",
+                                          "cornerRadius": 6,
+                                          "stroke": {
+                                            "thickness": 1,
+                                            "fill": "#D1D5DB"
+                                          },
+                                          "padding": [
+                                            8,
+                                            16
+                                          ],
+                                          "justifyContent": "center",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "GuFrL",
+                                              "fill": "#111111",
+                                              "content": "Verify",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 13,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "ntwsl",
+                                  "name": "prov6",
+                                  "width": "fill_container",
+                                  "fill": "#FFFFFF",
+                                  "cornerRadius": 8,
+                                  "stroke": {
+                                    "thickness": 1,
+                                    "fill": "#EAEAEA"
+                                  },
+                                  "gap": 16,
+                                  "padding": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "G9sXC",
+                                      "name": "prov2TitleRow",
+                                      "width": 130,
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "yZxql",
+                                          "name": "prov2Icon",
+                                          "width": 16,
+                                          "height": 16,
+                                          "fill": {
+                                            "type": "image",
+                                            "enabled": true,
+                                            "url": "./images/qwen-color.svg",
+                                            "mode": "fit"
+                                          }
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "AfEb1",
+                                          "fill": "#111111",
+                                          "content": "Alibaba",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 14,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "0N7db",
+                                      "name": "prov2Input",
+                                      "width": "fill_container",
+                                      "fill": "#FFFFFF",
+                                      "cornerRadius": 6,
+                                      "stroke": {
+                                        "thickness": 1,
+                                        "fill": "#D1D5DB"
+                                      },
+                                      "padding": [
+                                        8,
+                                        12
+                                      ],
+                                      "justifyContent": "space_between",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "EpI3S",
+                                          "fill": "#888888",
+                                          "content": "Enter API Key...",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "qCptB",
+                                      "name": "prov2Actions",
+                                      "width": 180,
+                                      "gap": 12,
+                                      "justifyContent": "end",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "1OOmM",
+                                          "name": "prov2Btn",
+                                          "width": 80,
+                                          "fill": "#FFFFFF",
+                                          "cornerRadius": 6,
+                                          "stroke": {
+                                            "thickness": 1,
+                                            "fill": "#D1D5DB"
+                                          },
+                                          "padding": [
+                                            8,
+                                            16
+                                          ],
+                                          "justifyContent": "center",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "GHQ59",
+                                              "fill": "#111111",
+                                              "content": "Verify",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 13,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "aBFS1",
+                                  "name": "prov7",
+                                  "width": "fill_container",
+                                  "fill": "#FFFFFF",
+                                  "cornerRadius": 8,
+                                  "stroke": {
+                                    "thickness": 1,
+                                    "fill": "#EAEAEA"
+                                  },
+                                  "gap": 16,
+                                  "padding": 16,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "DdkpD",
+                                      "name": "prov2TitleRow",
+                                      "width": 130,
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "t4UmX",
+                                          "name": "prov2Icon",
+                                          "width": 16,
+                                          "height": 16,
+                                          "fill": {
+                                            "type": "image",
+                                            "enabled": true,
+                                            "url": "./images/ollama.svg",
+                                            "mode": "fit"
+                                          }
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "lT4hM",
+                                          "fill": "#111111",
+                                          "content": "Ollama",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 14,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "xBWvf",
+                                      "name": "prov2Input",
+                                      "width": "fill_container",
+                                      "fill": "#FFFFFF",
+                                      "cornerRadius": 6,
+                                      "stroke": {
+                                        "thickness": 1,
+                                        "fill": "#D1D5DB"
+                                      },
+                                      "padding": [
+                                        8,
+                                        12
+                                      ],
+                                      "justifyContent": "space_between",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "sqSTn",
+                                          "fill": "#555555",
+                                          "content": "http://localhost:11434",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "HqrRk",
+                                      "name": "prov2Actions",
+                                      "width": 180,
+                                      "gap": 12,
+                                      "justifyContent": "end",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "scn7a",
+                                          "name": "prov2Btn",
+                                          "width": 80,
+                                          "fill": "#FFFFFF",
+                                          "cornerRadius": 6,
+                                          "stroke": {
+                                            "thickness": 1,
+                                            "fill": "#D1D5DB"
+                                          },
+                                          "padding": [
+                                            8,
+                                            16
+                                          ],
+                                          "justifyContent": "center",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "zDdWV",
+                                              "fill": "#111111",
+                                              "content": "Verify",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 13,
+                                              "fontWeight": "500"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
                     }
                   ]
                 },
@@ -9130,648 +10300,102 @@
             },
             {
               "type": "frame",
-              "id": "3uppr",
-              "name": "threadsHeader",
+              "id": "JD7yF",
+              "name": "content",
+              "clip": true,
               "width": "fill_container",
-              "padding": [
-                24,
-                8,
-                8,
-                12
-              ],
-              "justifyContent": "space_between",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "I7um7",
-                  "fill": "#888888",
-                  "content": "Threads",
-                  "fontFamily": "Inter",
-                  "fontSize": 13,
-                  "fontWeight": "500"
-                },
-                {
-                  "type": "frame",
-                  "id": "cvni5",
-                  "name": "threadsHeaderActions",
-                  "gap": 8,
-                  "children": [
-                    {
-                      "type": "icon_font",
-                      "id": "xt5Ar",
-                      "width": 14,
-                      "height": 14,
-                      "iconFontName": "folder-plus",
-                      "iconFontFamily": "lucide",
-                      "fill": "#888888"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "hvXnW",
-              "name": "astroFolder",
-              "width": "fill_container",
+              "height": "fill_container",
+              "fill": "#FFFFFF00",
               "layout": "vertical",
-              "gap": 2,
+              "gap": 4,
               "children": [
                 {
                   "type": "frame",
-                  "id": "Y9WRf",
-                  "name": "astroTitle",
+                  "id": "3uppr",
+                  "name": "threadsHeader",
                   "width": "fill_container",
-                  "gap": 8,
                   "padding": [
-                    6,
+                    24,
+                    8,
+                    8,
                     12
                   ],
+                  "justifyContent": "space_between",
                   "alignItems": "center",
                   "children": [
-                    {
-                      "type": "frame",
-                      "id": "wbQEO",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon_font",
-                          "id": "qmAag",
-                          "width": 14,
-                          "height": 14,
-                          "iconFontName": "folder",
-                          "iconFontFamily": "lucide",
-                          "fill": "#555555"
-                        }
-                      ]
-                    },
                     {
                       "type": "text",
-                      "id": "6MaP5",
-                      "fill": "#555555",
-                      "content": "AstroScope",
+                      "id": "I7um7",
+                      "fill": "#888888",
+                      "content": "Threads",
                       "fontFamily": "Inter",
                       "fontSize": 13,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "T4nqU",
-                  "name": "t1",
-                  "width": "fill_container",
-                  "fill": "#E0E9FB",
-                  "cornerRadius": 10,
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    8,
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
+                      "fontWeight": "500"
+                    },
                     {
                       "type": "frame",
-                      "id": "Iudyu",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center",
+                      "id": "cvni5",
+                      "name": "threadsHeaderActions",
+                      "gap": 8,
                       "children": [
                         {
                           "type": "icon_font",
-                          "id": "4K9xM",
-                          "width": 12,
-                          "height": 12,
-                          "iconFontName": "pin",
+                          "id": "xt5Ar",
+                          "width": 14,
+                          "height": 14,
+                          "iconFontName": "folder-plus",
                           "iconFontFamily": "lucide",
                           "fill": "#888888"
                         }
                       ]
-                    },
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "hvXnW",
+                  "name": "astroFolder",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "children": [
                     {
                       "type": "frame",
-                      "id": "2ozKk",
-                      "name": "TitleClip",
-                      "clip": true,
+                      "id": "Y9WRf",
+                      "name": "astroTitle",
                       "width": "fill_container",
-                      "height": 14,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "4dG5w",
-                          "fill": "#111111",
-                          "content": "Update design for Liquid Glass",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "500"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "mnlNT",
-                      "name": "stats1",
-                      "width": 80,
                       "gap": 8,
-                      "justifyContent": "end",
+                      "padding": [
+                        6,
+                        12
+                      ],
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "text",
-                          "id": "ba7Xz",
-                          "fill": "#6B7280",
-                          "content": "+47 -20",
-                          "fontFamily": "Inter",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "IfWVC",
-                      "name": "RightAction",
-                      "width": 24,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon_font",
-                          "id": "3gxS9",
+                          "type": "frame",
+                          "id": "wbQEO",
+                          "name": "LeadSlot",
                           "width": 14,
                           "height": 14,
-                          "iconFontName": "archive",
-                          "iconFontFamily": "lucide",
-                          "fill": "#444444"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "Nq4CC",
-                  "name": "t2",
-                  "width": "fill_container",
-                  "fill": "#FFFFFF00",
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    8,
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "ZHZ7j",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "3jcUG",
-                      "name": "TitleClip",
-                      "clip": true,
-                      "width": "fill_container",
-                      "height": 14,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "qCk3K",
-                          "fill": "#555555",
-                          "content": "Investigate build errors",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "hpSuF",
-                      "name": "RightMeta",
-                      "width": 80,
-                      "height": 14,
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "y5dMn",
-                          "fill": "#AAAAAA",
-                          "content": "10h",
-                          "fontFamily": "Inter",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "F7CgE",
-                      "name": "RightAction",
-                      "width": 24,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "aYvUT",
-              "name": "WFolder",
-              "width": "fill_container",
-              "layout": "vertical",
-              "gap": 2,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "7CYQL",
-                  "name": "WTitle",
-                  "width": "fill_container",
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "impjp",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon_font",
-                          "id": "Hpx9Z",
-                          "width": 14,
-                          "height": 14,
-                          "iconFontName": "folder",
-                          "iconFontFamily": "lucide",
-                          "fill": "#555555"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "aoF0S",
-                      "fill": "#555555",
-                      "content": "Wanderlust",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "JMreQ",
-                  "name": "w1",
-                  "width": "fill_container",
-                  "fill": "#FFFFFF00",
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    8,
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "j8dej",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "pL0Oq",
-                      "name": "TitleClip",
-                      "clip": true,
-                      "width": "fill_container",
-                      "height": 14,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "j3pal",
-                          "fill": "#555555",
-                          "content": "Migrate Realtime speech-to-speech",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "z0FwH",
-                      "name": "RightMeta",
-                      "width": 80,
-                      "height": 14,
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "rFpiX",
-                          "fill": "#AAAAAA",
-                          "content": "3m",
-                          "fontFamily": "Inter",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "XJnpF",
-                      "name": "RightAction",
-                      "width": 24,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "6OYlp",
-                  "name": "w2",
-                  "width": "fill_container",
-                  "fill": "#FFFFFF00",
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    8,
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "LyTVW",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "pZEHl",
-                      "name": "TitleClip",
-                      "clip": true,
-                      "width": "fill_container",
-                      "height": 14,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "EpkMJ",
-                          "fill": "#555555",
-                          "content": "Upgrade Next.js and Conversations",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "whm0P",
-                      "name": "RightMeta",
-                      "width": 80,
-                      "height": 14,
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "OP4my",
-                          "fill": "#AAAAAA",
-                          "content": "8m",
-                          "fontFamily": "Inter",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "QB9Tb",
-                      "name": "RightAction",
-                      "width": 24,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "KpvTG",
-                  "name": "w3",
-                  "width": "fill_container",
-                  "fill": "#FFFFFF00",
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    8,
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "8VwuG",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "pP2cY",
-                      "name": "TitleClip",
-                      "clip": true,
-                      "width": "fill_container",
-                      "height": 14,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "OTYMu",
-                          "fill": "#555555",
-                          "content": "Add Travel Log screen",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "qmzXi",
-                      "name": "statsW3",
-                      "width": 80,
-                      "gap": 8,
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "Npb40",
-                          "fill": "#888888",
-                          "content": "+427 -0",
-                          "fontFamily": "Inter",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon_font",
+                              "id": "qmAag",
+                              "width": 14,
+                              "height": 14,
+                              "iconFontName": "folder",
+                              "iconFontFamily": "lucide",
+                              "fill": "#555555"
+                            }
+                          ]
                         },
                         {
                           "type": "text",
-                          "id": "lqvNx",
-                          "fill": "#AAAAAA",
-                          "content": "4h",
-                          "fontFamily": "Inter",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "3fu8o",
-                      "name": "RightAction",
-                      "width": 24,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "RQTDu",
-              "name": "FFolder",
-              "width": "fill_container",
-              "layout": "vertical",
-              "gap": 2,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "0aR5a",
-                  "name": "FTitle",
-                  "width": "fill_container",
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "wtLU4",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon_font",
-                          "id": "5kGJc",
-                          "width": 14,
-                          "height": 14,
-                          "iconFontName": "folder",
-                          "iconFontFamily": "lucide",
-                          "fill": "#555555"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "NyuDw",
-                      "fill": "#555555",
-                      "content": "FitnessTracker",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "fqYOG",
-                  "name": "f1",
-                  "width": "fill_container",
-                  "fill": "#FFFFFF00",
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    8,
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "G3xs6",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "Zz5Yk",
-                      "name": "TitleClip",
-                      "clip": true,
-                      "width": "fill_container",
-                      "height": 14,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "pdRrU",
+                          "id": "6MaP5",
                           "fill": "#555555",
-                          "content": "Implement Figma home screen",
+                          "content": "AstroScope",
                           "fontFamily": "Inter",
                           "fontSize": 13,
                           "fontWeight": "normal"
@@ -9780,41 +10404,706 @@
                     },
                     {
                       "type": "frame",
-                      "id": "5lryQ",
-                      "name": "statsF1",
-                      "width": 80,
+                      "id": "T4nqU",
+                      "name": "t1",
+                      "width": "fill_container",
+                      "fill": "#E0E9FB",
+                      "cornerRadius": 10,
                       "gap": 8,
-                      "justifyContent": "end",
+                      "padding": [
+                        6,
+                        8,
+                        6,
+                        12
+                      ],
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "text",
-                          "id": "EoHTb",
-                          "fill": "#888888",
-                          "content": "+302 -3",
-                          "fontFamily": "Inter",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
+                          "type": "frame",
+                          "id": "Iudyu",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon_font",
+                              "id": "4K9xM",
+                              "width": 12,
+                              "height": 12,
+                              "iconFontName": "pin",
+                              "iconFontFamily": "lucide",
+                              "fill": "#888888"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "2ozKk",
+                          "name": "TitleClip",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": 14,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "4dG5w",
+                              "fill": "#111111",
+                              "content": "Update design for Liquid Glass",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mnlNT",
+                          "name": "stats1",
+                          "width": 80,
+                          "gap": 8,
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "ba7Xz",
+                              "fill": "#6B7280",
+                              "content": "+47 -20",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "IfWVC",
+                          "name": "RightAction",
+                          "width": 24,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon_font",
+                              "id": "3gxS9",
+                              "width": 14,
+                              "height": 14,
+                              "iconFontName": "archive",
+                              "iconFontFamily": "lucide",
+                              "fill": "#444444"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Nq4CC",
+                      "name": "t2",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF00",
+                      "gap": 8,
+                      "padding": [
+                        6,
+                        8,
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "ZHZ7j",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "3jcUG",
+                          "name": "TitleClip",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": 14,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qCk3K",
+                              "fill": "#555555",
+                              "content": "Investigate build errors",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "hpSuF",
+                          "name": "RightMeta",
+                          "width": 80,
+                          "height": 14,
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "y5dMn",
+                              "fill": "#AAAAAA",
+                              "content": "10h",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "F7CgE",
+                          "name": "RightAction",
+                          "width": 24,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "aYvUT",
+                  "name": "WFolder",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "7CYQL",
+                      "name": "WTitle",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "padding": [
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "impjp",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon_font",
+                              "id": "Hpx9Z",
+                              "width": 14,
+                              "height": 14,
+                              "iconFontName": "folder",
+                              "iconFontFamily": "lucide",
+                              "fill": "#555555"
+                            }
+                          ]
                         },
                         {
                           "type": "text",
-                          "id": "V0xCB",
-                          "fill": "#AAAAAA",
-                          "content": "3h",
+                          "id": "aoF0S",
+                          "fill": "#555555",
+                          "content": "Wanderlust",
                           "fontFamily": "Inter",
-                          "fontSize": 12,
+                          "fontSize": 13,
                           "fontWeight": "normal"
                         }
                       ]
                     },
                     {
                       "type": "frame",
-                      "id": "vsqZa",
-                      "name": "RightAction",
-                      "width": 24,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center"
+                      "id": "JMreQ",
+                      "name": "w1",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF00",
+                      "gap": 8,
+                      "padding": [
+                        6,
+                        8,
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "j8dej",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pL0Oq",
+                          "name": "TitleClip",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": 14,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "j3pal",
+                              "fill": "#555555",
+                              "content": "Migrate Realtime speech-to-speech",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "z0FwH",
+                          "name": "RightMeta",
+                          "width": 80,
+                          "height": 14,
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rFpiX",
+                              "fill": "#AAAAAA",
+                              "content": "3m",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "XJnpF",
+                          "name": "RightAction",
+                          "width": 24,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "6OYlp",
+                      "name": "w2",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF00",
+                      "gap": 8,
+                      "padding": [
+                        6,
+                        8,
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "LyTVW",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pZEHl",
+                          "name": "TitleClip",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": 14,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "EpkMJ",
+                              "fill": "#555555",
+                              "content": "Upgrade Next.js and Conversations",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "whm0P",
+                          "name": "RightMeta",
+                          "width": 80,
+                          "height": 14,
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "OP4my",
+                              "fill": "#AAAAAA",
+                              "content": "8m",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "QB9Tb",
+                          "name": "RightAction",
+                          "width": 24,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KpvTG",
+                      "name": "w3",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF00",
+                      "gap": 8,
+                      "padding": [
+                        6,
+                        8,
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "8VwuG",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pP2cY",
+                          "name": "TitleClip",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": 14,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "OTYMu",
+                              "fill": "#555555",
+                              "content": "Add Travel Log screen",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qmzXi",
+                          "name": "statsW3",
+                          "width": 80,
+                          "gap": 8,
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Npb40",
+                              "fill": "#888888",
+                              "content": "+427 -0",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "lqvNx",
+                              "fill": "#AAAAAA",
+                              "content": "4h",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "3fu8o",
+                          "name": "RightAction",
+                          "width": 24,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "RQTDu",
+                  "name": "FFolder",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "0aR5a",
+                      "name": "FTitle",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "padding": [
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "wtLU4",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon_font",
+                              "id": "5kGJc",
+                              "width": 14,
+                              "height": 14,
+                              "iconFontName": "folder",
+                              "iconFontFamily": "lucide",
+                              "fill": "#555555"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "NyuDw",
+                          "fill": "#555555",
+                          "content": "FitnessTracker",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fqYOG",
+                      "name": "f1",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF00",
+                      "gap": 8,
+                      "padding": [
+                        6,
+                        8,
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "G3xs6",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Zz5Yk",
+                          "name": "TitleClip",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": 14,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pdRrU",
+                              "fill": "#555555",
+                              "content": "Implement Figma home screen",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "5lryQ",
+                          "name": "statsF1",
+                          "width": 80,
+                          "gap": 8,
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "EoHTb",
+                              "fill": "#888888",
+                              "content": "+302 -3",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "V0xCB",
+                              "fill": "#AAAAAA",
+                              "content": "3h",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "vsqZa",
+                          "name": "RightAction",
+                          "width": 24,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "BrR1L",
+                  "name": "CFolder",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "FOk9l",
+                      "name": "CTitle",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "padding": [
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "XPfrA",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon_font",
+                              "id": "w1giW",
+                              "width": 14,
+                              "height": 14,
+                              "iconFontName": "folder",
+                              "iconFontFamily": "lucide",
+                              "fill": "#555555"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "boLMq",
+                          "fill": "#555555",
+                          "content": "ChatGPT",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "YFzPX",
+                  "name": "XFolder",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "KOj3e",
+                      "name": "XTitle",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "padding": [
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "OVoTW",
+                          "name": "LeadSlot",
+                          "width": 14,
+                          "height": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon_font",
+                              "id": "ggu8L",
+                              "width": 14,
+                              "height": 14,
+                              "iconFontName": "folder",
+                              "iconFontFamily": "lucide",
+                              "fill": "#555555"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "TIQTM",
+                          "fill": "#555555",
+                          "content": "Codex",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
                     }
                   ]
                 }
@@ -9822,107 +11111,37 @@
             },
             {
               "type": "frame",
-              "id": "BrR1L",
-              "name": "CFolder",
+              "id": "gEvTw",
+              "name": "settings",
               "width": "fill_container",
-              "layout": "vertical",
-              "gap": 2,
+              "fill": "#FFFFFF00",
+              "cornerRadius": 8,
+              "gap": 10,
+              "padding": [
+                6,
+                12
+              ],
+              "alignItems": "center",
               "children": [
                 {
-                  "type": "frame",
-                  "id": "FOk9l",
-                  "name": "CTitle",
-                  "width": "fill_container",
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "XPfrA",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon_font",
-                          "id": "w1giW",
-                          "width": 14,
-                          "height": 14,
-                          "iconFontName": "folder",
-                          "iconFontFamily": "lucide",
-                          "fill": "#555555"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "boLMq",
-                      "fill": "#555555",
-                      "content": "ChatGPT",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "YFzPX",
-              "name": "XFolder",
-              "width": "fill_container",
-              "layout": "vertical",
-              "gap": 2,
-              "children": [
+                  "type": "icon_font",
+                  "id": "2WqcS",
+                  "name": "settingsIcon",
+                  "width": 14,
+                  "height": 14,
+                  "iconFontName": "settings",
+                  "iconFontFamily": "lucide",
+                  "fill": "#555555"
+                },
                 {
-                  "type": "frame",
-                  "id": "KOj3e",
-                  "name": "XTitle",
-                  "width": "fill_container",
-                  "gap": 8,
-                  "padding": [
-                    6,
-                    12
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "OVoTW",
-                      "name": "LeadSlot",
-                      "width": 14,
-                      "height": 14,
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon_font",
-                          "id": "ggu8L",
-                          "width": 14,
-                          "height": 14,
-                          "iconFontName": "folder",
-                          "iconFontFamily": "lucide",
-                          "fill": "#555555"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "TIQTM",
-                      "fill": "#555555",
-                      "content": "Codex",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    }
-                  ]
+                  "type": "text",
+                  "id": "dWg7m",
+                  "name": "settingsText",
+                  "fill": "#555555",
+                  "content": "Settings",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
                 }
               ]
             }
@@ -16396,937 +17615,6 @@
               ]
             }
           ]
-        },
-        {
-          "type": "frame",
-          "id": "06ADX",
-          "name": "Policy confirmations + notices",
-          "width": "fill_container",
-          "layout": "vertical",
-          "gap": 12,
-          "children": [
-            {
-              "type": "text",
-              "id": "hmMyk",
-              "fill": "#111111",
-              "content": "Policy confirmations + notices (functional-layer driven)",
-              "fontFamily": "Inter",
-              "fontSize": 13,
-              "fontWeight": "600"
-            },
-            {
-              "type": "frame",
-              "id": "tlevU",
-              "name": "rowModel",
-              "width": "fill_container",
-              "gap": 24,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "wL0Cx",
-                  "name": "Confirm model change",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "CFvmZ",
-                      "fill": "#111111",
-                      "content": "Confirm model change",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "PxsAW",
-                      "fill": "#6B7280",
-                      "content": "From: openai:gpt-5-codex",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "Buyir",
-                      "fill": "#6B7280",
-                      "content": "To: deepseek:deepseek-v3\nClient-side: on confirm, next turn will call turn/start with model=deepseek:deepseek-v3 (and persist until changed).",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "moyyF",
-                      "name": "ftm1",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "ZT2jn",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "NWfyz",
-                              "fill": "#374151",
-                              "content": "Cancel",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "500"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "JQ4YN",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "zwEMv",
-                              "fill": "#111111",
-                              "content": "Confirm",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "600"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "w6Lol",
-                  "name": "Confirm model reroute",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "M7eva",
-                      "fill": "#111111",
-                      "content": "Model rerouted",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "dXAO4",
-                      "fill": "#6B7280",
-                      "content": "fromModel: openai:gpt-5-codex",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "DD7G5",
-                      "fill": "#6B7280",
-                      "content": "toModel: openai:gpt-4.1-mini",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "B5NP4",
-                      "fill": "#6B7280",
-                      "content": "reason: highRiskCyberActivity\nServer notification: model/rerouted cannot be reverted by the client.\nStop = call turn/interrupt for the active turn.",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "GPfbO",
-                      "name": "ftm2",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "beWAo",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "zsszB",
-                              "fill": "#374151",
-                              "content": "Stop",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "500"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "AcfFb",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "eniWr",
-                              "fill": "#111111",
-                              "content": "Continue",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "600"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "Z9orz",
-              "name": "rowAuth",
-              "width": "fill_container",
-              "gap": 24,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "WrscI",
-                  "name": "account/chatgptAuthTokens/refresh",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "ysr4b",
-                      "fill": "#111111",
-                      "content": "Refreshing ChatGPT auth tokens",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "U0ukz",
-                      "fill": "#6B7280",
-                      "content": "Server requested token refresh (reason: unauthorized). This client responds automatically.",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "tppIK",
-                      "fill": "#6B7280",
-                      "content": "No user action required unless login is separately requested.",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "0v7Ga",
-                      "name": "status",
-                      "width": "fill_container",
-                      "fill": "#F9FAFB",
-                      "padding": [
-                        6,
-                        10
-                      ],
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "HISBO",
-                          "fill": "#9CA3AF",
-                          "content": "Status: auto-handled",
-                          "fontFamily": "Inter",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "LNMO2",
-                  "name": "mcpServer/oauthLogin/completed",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "hqlHs",
-                      "fill": "#111111",
-                      "content": "MCP OAuth login",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "uKtDo",
-                      "fill": "#6B7280",
-                      "content": "name: github",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "xjpm2",
-                      "fill": "#6B7280",
-                      "content": "success: false",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "UqmNh",
-                      "fill": "#6B7280",
-                      "content": "error: access_denied",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "M9wJa",
-              "name": "rowNotices",
-              "width": "fill_container",
-              "gap": 24,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "RMKw0",
-                  "name": "deprecationNotice",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 6,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "3Qxte",
-                      "fill": "#111111",
-                      "content": "Deprecation notice",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "YsfWQ",
-                      "fill": "#6B7280",
-                      "content": "summary: Legacy wire_api=chat is deprecated.",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "y18DF",
-                      "fill": "#6B7280",
-                      "content": "details: Migrate to /v1/responses.",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "QkENc",
-                      "name": "ftd",
-                      "width": "fill_container",
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "OEPKj",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "TxILL",
-                              "fill": "#111111",
-                              "content": "Got it",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "600"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "EzycL",
-                  "name": "configWarning",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 6,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "Fbu9s",
-                      "fill": "#111111",
-                      "content": "Config warning",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "T3NN0",
-                      "fill": "#6B7280",
-                      "content": "summary: Unknown field 'models'.",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "BlvVB",
-                      "fill": "#6B7280",
-                      "content": "path: C:/Users/kkk/.codex/config.toml",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "Cpzx9",
-                      "fill": "#6B7280",
-                      "content": "range: 12:5 - 12:16",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "fydd5",
-                      "name": "ftw",
-                      "width": "fill_container",
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "x9dj3",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "vjGtP",
-                              "fill": "#111111",
-                              "content": "Dismiss",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "600"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "QSaHp",
-              "name": "rowThread",
-              "width": "fill_container",
-              "gap": 24,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "z3MHJ",
-                  "name": "Confirm thread action",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "f3Wow",
-                      "fill": "#111111",
-                      "content": "Confirm action",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "gECiy",
-                      "fill": "#6B7280",
-                      "content": "This will archive the thread (thread/archive).",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "Y3Ktv",
-                      "fill": "#6B7280",
-                      "content": "Server emits: thread/archived.\nNote: thread/unsubscribe is separate.\nthread/closed is emitted only when the last subscriber disconnects.",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "OZ3fx",
-                      "name": "ftt",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "Oku1J",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "c5qa8",
-                              "fill": "#374151",
-                              "content": "Cancel",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "500"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "XwCk6",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "WOdRf",
-                              "fill": "#111111",
-                              "content": "Confirm",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "600"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "HIA0x",
-                  "name": "Confirm stop turn",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "0MUrX",
-                      "fill": "#111111",
-                      "content": "Stop running?",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "8TUTW",
-                      "fill": "#6B7280",
-                      "content": "This will call turn/interrupt {threadId, turnId}. The request returns {} and the turn finishes with status: interrupted.",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "p6tqd",
-                      "fill": "#6B7280",
-                      "content": "threadId: thr_123\nturnId: turn_456\nThread status may include activeFlags: waitingOnApproval / waitingOnUserInput",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "gUkQg",
-                      "name": "fts",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "ezjxH",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "ukLkO",
-                              "fill": "#374151",
-                              "content": "Keep running",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "500"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "pqRR4",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "4OkMk",
-                              "fill": "#111111",
-                              "content": "Stop",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "600"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "UOq6Y",
-              "name": "rowMcpOauth",
-              "width": "fill_container",
-              "gap": 24,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "jzFfP",
-                  "name": "MCP OAuth login (in progress)",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "KUt42",
-                      "fill": "#111111",
-                      "content": "MCP OAuth login",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "d791T",
-                      "fill": "#6B7280",
-                      "content": "name: github",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "U4Aca",
-                      "fill": "#6B7280",
-                      "content": "authorizationUrl: https://example.com/account/authorize\nAction: openExternal(authorizationUrl)\nWaiting for mcpServer/oauthLogin/completed...",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "X22AF",
-                  "name": "MCP OAuth login (success)",
-                  "width": 600,
-                  "fill": "#FFFFFF",
-                  "cornerRadius": 12,
-                  "stroke": {
-                    "thickness": 1,
-                    "fill": "#E5E7EB"
-                  },
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    10,
-                    12
-                  ],
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "ykcyB",
-                      "fill": "#111111",
-                      "content": "MCP OAuth login",
-                      "fontFamily": "Inter",
-                      "fontSize": 13,
-                      "fontWeight": "600"
-                    },
-                    {
-                      "type": "text",
-                      "id": "UPt1N",
-                      "fill": "#6B7280",
-                      "content": "name: github",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "VJZzK",
-                      "fill": "#6B7280",
-                      "content": "success: true",
-                      "fontFamily": "Inter",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "mLR8J",
-                      "width": "fill_container",
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "kaewb",
-                          "fill": "#FFFFFF",
-                          "cornerRadius": 8,
-                          "stroke": {
-                            "thickness": 1,
-                            "fill": "#D1D5DB"
-                          },
-                          "padding": [
-                            4,
-                            8
-                          ],
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "NhJ4L",
-                              "fill": "#111111",
-                              "content": "Done",
-                              "fontFamily": "Inter",
-                              "fontSize": 12,
-                              "fontWeight": "600"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -22834,6 +23122,939 @@
                               ]
                             }
                           ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "06ADX",
+      "x": 5302,
+      "y": 4801,
+      "name": "Policy confirmations + notices",
+      "width": "fill_container(1552)",
+      "layout": "vertical",
+      "gap": 12,
+      "children": [
+        {
+          "type": "text",
+          "id": "hmMyk",
+          "fill": "#111111",
+          "content": "Policy confirmations + notices (functional-layer driven)",
+          "fontFamily": "Inter",
+          "fontSize": 13,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "tlevU",
+          "name": "rowModel",
+          "width": "fill_container",
+          "gap": 24,
+          "children": [
+            {
+              "type": "frame",
+              "id": "wL0Cx",
+              "name": "Confirm model change",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 8,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "CFvmZ",
+                  "fill": "#111111",
+                  "content": "Confirm model change",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "PxsAW",
+                  "fill": "#6B7280",
+                  "content": "From: openai:gpt-5-codex",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "Buyir",
+                  "fill": "#6B7280",
+                  "content": "To: deepseek:deepseek-v3\nClient-side: on confirm, next turn will call turn/start with model=deepseek:deepseek-v3 (and persist until changed).",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "moyyF",
+                  "name": "ftm1",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "justifyContent": "end",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "ZT2jn",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "NWfyz",
+                          "fill": "#374151",
+                          "content": "Cancel",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JQ4YN",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "zwEMv",
+                          "fill": "#111111",
+                          "content": "Confirm",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "w6Lol",
+              "name": "Confirm model reroute",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 8,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "M7eva",
+                  "fill": "#111111",
+                  "content": "Model rerouted",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "dXAO4",
+                  "fill": "#6B7280",
+                  "content": "fromModel: openai:gpt-5-codex",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "DD7G5",
+                  "fill": "#6B7280",
+                  "content": "toModel: openai:gpt-4.1-mini",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "B5NP4",
+                  "fill": "#6B7280",
+                  "content": "reason: highRiskCyberActivity\nServer notification: model/rerouted cannot be reverted by the client.\nStop = call turn/interrupt for the active turn.",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "GPfbO",
+                  "name": "ftm2",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "justifyContent": "end",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "beWAo",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "zsszB",
+                          "fill": "#374151",
+                          "content": "Stop",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "AcfFb",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "eniWr",
+                          "fill": "#111111",
+                          "content": "Continue",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "Z9orz",
+          "name": "rowAuth",
+          "width": "fill_container",
+          "gap": 24,
+          "children": [
+            {
+              "type": "frame",
+              "id": "WrscI",
+              "name": "account/chatgptAuthTokens/refresh",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 8,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "ysr4b",
+                  "fill": "#111111",
+                  "content": "Refreshing ChatGPT auth tokens",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "U0ukz",
+                  "fill": "#6B7280",
+                  "content": "Server requested token refresh (reason: unauthorized). This client responds automatically.",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "tppIK",
+                  "fill": "#6B7280",
+                  "content": "No user action required unless login is separately requested.",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "0v7Ga",
+                  "name": "status",
+                  "width": "fill_container",
+                  "fill": "#F9FAFB",
+                  "padding": [
+                    6,
+                    10
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "HISBO",
+                      "fill": "#9CA3AF",
+                      "content": "Status: auto-handled",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "LNMO2",
+              "name": "mcpServer/oauthLogin/completed",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 8,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "hqlHs",
+                  "fill": "#111111",
+                  "content": "MCP OAuth login",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "uKtDo",
+                  "fill": "#6B7280",
+                  "content": "name: github",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "xjpm2",
+                  "fill": "#6B7280",
+                  "content": "success: false",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "UqmNh",
+                  "fill": "#6B7280",
+                  "content": "error: access_denied",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "M9wJa",
+          "name": "rowNotices",
+          "width": "fill_container",
+          "gap": 24,
+          "children": [
+            {
+              "type": "frame",
+              "id": "RMKw0",
+              "name": "deprecationNotice",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 6,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "3Qxte",
+                  "fill": "#111111",
+                  "content": "Deprecation notice",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "YsfWQ",
+                  "fill": "#6B7280",
+                  "content": "summary: Legacy wire_api=chat is deprecated.",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "y18DF",
+                  "fill": "#6B7280",
+                  "content": "details: Migrate to /v1/responses.",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "QkENc",
+                  "name": "ftd",
+                  "width": "fill_container",
+                  "justifyContent": "end",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "OEPKj",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "TxILL",
+                          "fill": "#111111",
+                          "content": "Got it",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "EzycL",
+              "name": "configWarning",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 6,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "Fbu9s",
+                  "fill": "#111111",
+                  "content": "Config warning",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "T3NN0",
+                  "fill": "#6B7280",
+                  "content": "summary: Unknown field 'models'.",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "BlvVB",
+                  "fill": "#6B7280",
+                  "content": "path: C:/Users/kkk/.codex/config.toml",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "Cpzx9",
+                  "fill": "#6B7280",
+                  "content": "range: 12:5 - 12:16",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fydd5",
+                  "name": "ftw",
+                  "width": "fill_container",
+                  "justifyContent": "end",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "x9dj3",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "vjGtP",
+                          "fill": "#111111",
+                          "content": "Dismiss",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "QSaHp",
+          "name": "rowThread",
+          "width": "fill_container",
+          "gap": 24,
+          "children": [
+            {
+              "type": "frame",
+              "id": "z3MHJ",
+              "name": "Confirm thread action",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 8,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "f3Wow",
+                  "fill": "#111111",
+                  "content": "Confirm action",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "gECiy",
+                  "fill": "#6B7280",
+                  "content": "This will archive the thread (thread/archive).",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "Y3Ktv",
+                  "fill": "#6B7280",
+                  "content": "Server emits: thread/archived.\nNote: thread/unsubscribe is separate.\nthread/closed is emitted only when the last subscriber disconnects.",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "OZ3fx",
+                  "name": "ftt",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "justifyContent": "end",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Oku1J",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "c5qa8",
+                          "fill": "#374151",
+                          "content": "Cancel",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "XwCk6",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "WOdRf",
+                          "fill": "#111111",
+                          "content": "Confirm",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "HIA0x",
+              "name": "Confirm stop turn",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 8,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "0MUrX",
+                  "fill": "#111111",
+                  "content": "Stop running?",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "8TUTW",
+                  "fill": "#6B7280",
+                  "content": "This will call turn/interrupt {threadId, turnId}. The request returns {} and the turn finishes with status: interrupted.",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "p6tqd",
+                  "fill": "#6B7280",
+                  "content": "threadId: thr_123\nturnId: turn_456\nThread status may include activeFlags: waitingOnApproval / waitingOnUserInput",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "gUkQg",
+                  "name": "fts",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "justifyContent": "end",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "ezjxH",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ukLkO",
+                          "fill": "#374151",
+                          "content": "Keep running",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pqRR4",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "4OkMk",
+                          "fill": "#111111",
+                          "content": "Stop",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "UOq6Y",
+          "name": "rowMcpOauth",
+          "width": "fill_container",
+          "gap": 24,
+          "children": [
+            {
+              "type": "frame",
+              "id": "jzFfP",
+              "name": "MCP OAuth login (in progress)",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 8,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "KUt42",
+                  "fill": "#111111",
+                  "content": "MCP OAuth login",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "d791T",
+                  "fill": "#6B7280",
+                  "content": "name: github",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "U4Aca",
+                  "fill": "#6B7280",
+                  "content": "authorizationUrl: https://example.com/account/authorize\nAction: openExternal(authorizationUrl)\nWaiting for mcpServer/oauthLogin/completed...",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "X22AF",
+              "name": "MCP OAuth login (success)",
+              "width": 600,
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#E5E7EB"
+              },
+              "layout": "vertical",
+              "gap": 8,
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "ykcyB",
+                  "fill": "#111111",
+                  "content": "MCP OAuth login",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "UPt1N",
+                  "fill": "#6B7280",
+                  "content": "name: github",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "VJZzK",
+                  "fill": "#6B7280",
+                  "content": "success: true",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "mLR8J",
+                  "width": "fill_container",
+                  "justifyContent": "end",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "kaewb",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "thickness": 1,
+                        "fill": "#D1D5DB"
+                      },
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "NhJ4L",
+                          "fill": "#111111",
+                          "content": "Done",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
                         }
                       ]
                     }

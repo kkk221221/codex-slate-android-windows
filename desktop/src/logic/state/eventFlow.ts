@@ -1,9 +1,22 @@
-﻿import type { AppServerNotification } from "../../../shared/appserver";
-import type { Thread } from "../../../protocol/v2/Thread";
-import type { ThreadItem } from "../../../protocol/v2/ThreadItem";
+import type { AppServerNotification } from "../../shared/appserver";
+import type { Thread } from "../../protocol/v2/Thread";
+import type { ThreadItem } from "../../protocol/v2/ThreadItem";
 import type { AppAction, LogEntry, LogLevel, ThreadListEntry, ToolEventEntry } from "./appTypes";
 
 export type AppDispatch = (action: AppAction) => void;
+
+function compactCollabAgentStates(
+  agentsStates: Extract<ThreadItem, { type: "collabAgentToolCall" }>["agentsStates"],
+): NonNullable<ToolEventEntry["collab"]>["agentsStates"] {
+  const next: NonNullable<ToolEventEntry["collab"]>["agentsStates"] = {};
+  for (const [threadId, agentState] of Object.entries(agentsStates)) {
+    if (!agentState) {
+      continue;
+    }
+    next[threadId] = agentState;
+  }
+  return next;
+}
 
 function makeLog(level: LogLevel, label: string, detail: string): LogEntry {
   return {
@@ -38,6 +51,20 @@ function normalizeItemToText(item: ThreadItem): { role: "agent" | "reasoning"; t
   }
 }
 
+function isInspectableToolItem(item: ThreadItem): boolean {
+  switch (item.type) {
+    case "commandExecution":
+    case "fileChange":
+    case "mcpToolCall":
+    case "dynamicToolCall":
+    case "collabAgentToolCall":
+    case "webSearch":
+      return true;
+    default:
+      return false;
+  }
+}
+
 function makeToolEvent(
   kind: ToolEventEntry["kind"],
   threadId: string,
@@ -45,17 +72,21 @@ function makeToolEvent(
   itemId: string,
   title: string,
   detail: string,
+  itemStatus?: ToolEventEntry["itemStatus"],
   collab?: ToolEventEntry["collab"],
 ): ToolEventEntry {
+  const now = Date.now();
   return {
-    id: `${kind}-${threadId}-${turnId}-${itemId}-${Date.now()}`,
-    timestamp: Date.now(),
+    id: `${kind}-${threadId}-${turnId}-${itemId}-${now}`,
+    timestamp: now,
+    lastUpdatedAt: now,
     kind,
     threadId,
     turnId,
     itemId,
     title,
     detail,
+    ...(itemStatus ? { itemStatus } : {}),
     ...(collab ? { collab } : {}),
   };
 }
@@ -84,6 +115,9 @@ function summarizeCollabAgentsState(
   }
   const statusCounts = new Map<string, number>();
   for (const [, agentState] of entries) {
+    if (!agentState) {
+      continue;
+    }
     statusCounts.set(agentState.status, (statusCounts.get(agentState.status) ?? 0) + 1);
   }
   return Array.from(statusCounts.entries())
@@ -95,27 +129,35 @@ function summarizeCollabAgentsState(
 type ToolEventSummary = {
   title: string;
   detail: string;
+  itemStatus?: ToolEventEntry["itemStatus"];
   collab?: ToolEventEntry["collab"];
 };
 
 function summarizeThreadItemForToolEvent(item: ThreadItem): ToolEventSummary | null {
   switch (item.type) {
     case "commandExecution":
-      return { title: `command: ${item.command}`, detail: item.aggregatedOutput ?? "" };
+      return {
+        title: `command: ${item.command}`,
+        detail: item.aggregatedOutput ?? "",
+        itemStatus: item.status,
+      };
     case "fileChange":
       return {
         title: `file change (${item.status})`,
         detail: `${item.changes.length} file(s)`,
+        itemStatus: item.status,
       };
     case "mcpToolCall":
       return {
         title: `mcp: ${item.server}/${item.tool}`,
         detail: item.error?.message ?? (item.result ? JSON.stringify(item.result) : item.status),
+        itemStatus: item.status,
       };
     case "dynamicToolCall":
       return {
         title: `tool: ${item.tool}`,
         detail: item.success == null ? item.status : `success=${item.success}`,
+        itemStatus: item.status,
       };
     case "plan":
       return { title: "plan item", detail: item.text };
@@ -138,13 +180,14 @@ function summarizeThreadItemForToolEvent(item: ThreadItem): ToolEventSummary | n
           `prompt=${prompt}`,
           `agents=${summarizeCollabAgentsState(item.agentsStates)}`,
         ].join("; "),
+        itemStatus: item.status,
         collab: {
           senderThreadId: item.senderThreadId,
           receiverThreadIds: [...item.receiverThreadIds],
           tool: item.tool,
           status: item.status,
           prompt: item.prompt,
-          agentsStates: { ...item.agentsStates },
+          agentsStates: compactCollabAgentStates(item.agentsStates),
         },
       };
     }
@@ -281,8 +324,6 @@ export function handleServerNotification(notification: AppServerNotification, di
       break;
     case "thread/tokenUsage/updated":
     case "thread/compacted":
-    case "account/login/completed":
-    case "account/updated":
     case "loginChatGptComplete":
     case "authStatusChange":
     case "item/reasoning/summaryPartAdded":
@@ -303,6 +344,20 @@ export function handleServerNotification(notification: AppServerNotification, di
         type: "settings/apps/listUpdated",
         apps: notification.params.data,
         timestamp: Date.now(),
+      });
+      break;
+    case "account/login/completed":
+      dispatch({
+        type: "settings/account/login/completed",
+        loginId: notification.params.loginId,
+        success: notification.params.success,
+        error: notification.params.error ?? null,
+      });
+      break;
+    case "account/updated":
+      dispatch({
+        type: "settings/account/authMode",
+        authMode: notification.params.authMode,
       });
       break;
     case "configWarning":
@@ -458,6 +513,13 @@ export function handleServerNotification(notification: AppServerNotification, di
       });
       break;
     case "item/started": {
+      if (isInspectableToolItem(notification.params.item)) {
+        dispatch({
+          type: "session/toolItem/upsert",
+          threadId: notification.params.threadId,
+          item: notification.params.item,
+        });
+      }
       const summaryEvent = summarizeThreadItemForToolEvent(notification.params.item);
       if (summaryEvent) {
         dispatch({
@@ -469,6 +531,7 @@ export function handleServerNotification(notification: AppServerNotification, di
             notification.params.item.id,
             summaryEvent.title,
             summaryEvent.detail,
+            summaryEvent.itemStatus,
             summaryEvent.collab,
           ),
         });
@@ -476,6 +539,13 @@ export function handleServerNotification(notification: AppServerNotification, di
       break;
     }
     case "item/completed": {
+      if (isInspectableToolItem(notification.params.item)) {
+        dispatch({
+          type: "session/toolItem/upsert",
+          threadId: notification.params.threadId,
+          item: notification.params.item,
+        });
+      }
       const normalized = normalizeItemToText(notification.params.item);
       if (!normalized) {
         const summaryEvent = summarizeThreadItemForToolEvent(notification.params.item);
@@ -489,6 +559,7 @@ export function handleServerNotification(notification: AppServerNotification, di
               notification.params.item.id,
               summaryEvent.title,
               summaryEvent.detail,
+              summaryEvent.itemStatus,
               summaryEvent.collab,
             ),
           });
@@ -518,12 +589,13 @@ export function handleServerNotification(notification: AppServerNotification, di
             "itemCompleted",
             notification.params.threadId,
             notification.params.turnId,
-            notification.params.item.id,
-            summaryEvent.title,
-            summaryEvent.detail,
-            summaryEvent.collab,
-          ),
-        });
+              notification.params.item.id,
+              summaryEvent.title,
+              summaryEvent.detail,
+              summaryEvent.itemStatus,
+              summaryEvent.collab,
+            ),
+          });
       }
       break;
     }

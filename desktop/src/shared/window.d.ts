@@ -1,4 +1,5 @@
 import type { CodexDesktopApi } from "./appserver";
+import type { DesktopWindowState } from "./windowControls";
 
 export interface ElectronBridgeApi {
   windowType: "electron";
@@ -14,6 +15,11 @@ export interface ElectronBridgeApi {
   getSentryInitOptions: () => unknown;
   getAppSessionId: () => unknown;
   getBuildFlavor: () => unknown;
+  minimizeWindow: () => Promise<void>;
+  toggleMaximizeWindow: () => Promise<DesktopWindowState>;
+  closeWindow: () => Promise<void>;
+  getWindowState: () => Promise<DesktopWindowState>;
+  onWindowStateChange: (listener: (state: DesktopWindowState) => void) => () => void;
 }
 
 declare global {

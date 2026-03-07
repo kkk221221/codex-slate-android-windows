@@ -35,6 +35,7 @@ import type { TurnInterruptResponse } from "../protocol/v2/TurnInterruptResponse
 import type { TurnStartResponse } from "../protocol/v2/TurnStartResponse";
 import type { TurnSteerParams } from "../protocol/v2/TurnSteerParams";
 import type { TurnSteerResponse } from "../protocol/v2/TurnSteerResponse";
+import type { WindowsSandboxSetupStartResponse } from "../protocol/v2/WindowsSandboxSetupStartResponse";
 import type { ConfigBatchWriteParams } from "../protocol/v2/ConfigBatchWriteParams";
 import type { ConfigReadParams } from "../protocol/v2/ConfigReadParams";
 import type { ConfigReadResponse } from "../protocol/v2/ConfigReadResponse";
@@ -45,6 +46,8 @@ import type { FileChangeRequestApprovalResponse } from "../protocol/v2/FileChang
 import type { GetAccountParams } from "../protocol/v2/GetAccountParams";
 import type { GetAccountRateLimitsResponse } from "../protocol/v2/GetAccountRateLimitsResponse";
 import type { GetAccountResponse } from "../protocol/v2/GetAccountResponse";
+import type { LoginAccountResponse } from "../protocol/v2/LoginAccountResponse";
+import type { LogoutAccountResponse } from "../protocol/v2/LogoutAccountResponse";
 import type { ListMcpServerStatusParams } from "../protocol/v2/ListMcpServerStatusParams";
 import type { ListMcpServerStatusResponse } from "../protocol/v2/ListMcpServerStatusResponse";
 import type { McpServerOauthLoginParams } from "../protocol/v2/McpServerOauthLoginParams";
@@ -62,6 +65,7 @@ import type { AppsListResponse } from "../protocol/v2/AppsListResponse";
 import type { CommandExecParams } from "../protocol/v2/CommandExecParams";
 import type { CommandExecResponse } from "../protocol/v2/CommandExecResponse";
 import type { DynamicToolSpec } from "../protocol/v2/DynamicToolSpec";
+import type { GetAuthStatusResponse } from "../protocol/GetAuthStatusResponse";
 
 export type AppServerMethod = ClientRequest["method"];
 export type RequestParams<M extends AppServerMethod> = Extract<
@@ -97,6 +101,8 @@ export type RequestResult<M extends AppServerMethod> = M extends "initialize"
     ? TurnSteerResponse
   : M extends "turn/interrupt"
     ? TurnInterruptResponse
+  : M extends "windowsSandbox/setupStart"
+    ? WindowsSandboxSetupStartResponse
   : M extends "config/read"
       ? ConfigReadResponse
   : M extends "configRequirements/read"
@@ -115,10 +121,16 @@ export type RequestResult<M extends AppServerMethod> = M extends "initialize"
     ? McpServerOauthLoginResponse
   : M extends "config/mcpServer/reload"
     ? McpServerRefreshResponse
+  : M extends "account/login/start"
+    ? LoginAccountResponse
+  : M extends "account/logout"
+    ? LogoutAccountResponse
   : M extends "account/read"
     ? GetAccountResponse
   : M extends "account/rateLimits/read"
     ? GetAccountRateLimitsResponse
+  : M extends "getAuthStatus"
+    ? GetAuthStatusResponse
   : M extends "skills/list"
     ? SkillsListResponse
   : M extends "skills/config/write"
@@ -159,7 +171,7 @@ export interface ServerRequestError {
 }
 
 export interface ServerRequestResponseContext {
-  method: ServerRequestMethod;
+  method: string;
   threadId: string | null;
 }
 
@@ -224,6 +236,47 @@ export interface WorkspacePaths {
   codexHome: string;
 }
 
+export interface WorkspaceProject {
+  id: string;
+  name: string;
+  roots: string[];
+  primaryRoot: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface WorkspaceProjectsSnapshot {
+  projects: WorkspaceProject[];
+  selectedProjectId: string | null;
+  threadProjectIdsByThreadId: Record<string, string>;
+}
+
+export interface WorkspaceProjectCreateParams {
+  rootPath: string;
+  name?: string | null;
+}
+
+export interface WorkspaceProjectSelectParams {
+  projectId: string | null;
+}
+
+export interface WorkspaceProjectRenameParams {
+  projectId: string;
+  name: string;
+}
+
+export interface WorkspaceProjectRootParams {
+  projectId: string;
+  rootPath: string;
+}
+
+export interface WorkspaceProjectSetPrimaryRootParams extends WorkspaceProjectRootParams {}
+
+export interface WorkspaceThreadProjectAssignParams {
+  threadId: string;
+  projectId: string | null;
+}
+
 export interface CodexDesktopApi {
   initialize: (
     clientInfo: InitializeClientInfo,
@@ -274,7 +327,21 @@ export interface CodexDesktopApi {
   readWorktreeKeepCount: () => Promise<number | null>;
   writeWorktreeKeepCount: (params: WorktreeKeepCountWriteParams) => Promise<number | null>;
   readWorkspacePaths: () => Promise<WorkspacePaths>;
+  listWorkspaceProjects: () => Promise<WorkspaceProjectsSnapshot>;
+  createWorkspaceProject: (params: WorkspaceProjectCreateParams) => Promise<WorkspaceProjectsSnapshot>;
+  selectWorkspaceProject: (params: WorkspaceProjectSelectParams) => Promise<WorkspaceProjectsSnapshot>;
+  renameWorkspaceProject: (params: WorkspaceProjectRenameParams) => Promise<WorkspaceProjectsSnapshot>;
+  addWorkspaceProjectRoot: (params: WorkspaceProjectRootParams) => Promise<WorkspaceProjectsSnapshot>;
+  removeWorkspaceProjectRoot: (params: WorkspaceProjectRootParams) => Promise<WorkspaceProjectsSnapshot>;
+  setWorkspaceProjectPrimaryRoot: (
+    params: WorkspaceProjectSetPrimaryRootParams,
+  ) => Promise<WorkspaceProjectsSnapshot>;
+  assignThreadWorkspaceProject: (
+    params: WorkspaceThreadProjectAssignParams,
+  ) => Promise<WorkspaceProjectsSnapshot>;
+  pickDirectory: () => Promise<string | null>;
   openExternal: (url: string) => Promise<void>;
+  openPath: (path: string) => Promise<void>;
   request: <M extends AppServerMethod>(
     method: M,
     params: RequestParams<M>,

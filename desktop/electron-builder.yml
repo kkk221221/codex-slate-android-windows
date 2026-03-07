@@ -17,10 +17,6 @@ extraResources:
     filter:
       - codex
       - codex.exe
-  - from: vendor/original-webview
-    to: vendor/original-webview
-  - from: vendor/manifest.lock.json
-    to: vendor/manifest.lock.json
 
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 

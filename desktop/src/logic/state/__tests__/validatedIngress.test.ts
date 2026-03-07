@@ -45,7 +45,55 @@ describe("validateNotificationIngress", () => {
     expect(result.reason).toBe("schema");
   });
 
-  it("rejects orphan turn-scoped notifications", () => {
+  it("accepts tracked turn-scoped notifications for a background thread", () => {
+    const state = createInitialState();
+    state.session.threadId = "thread-live";
+    state.session.activeTurnId = "turn-live";
+    state.session.threadViewsById["thread-old"] = {
+      activeTurnId: "turn-old",
+      turnStatus: "inProgress",
+      running: true,
+      error: null,
+      interrupting: false,
+      steering: false,
+      transcript: [],
+      liveAssistantMarkdown: "",
+      liveReasoningMarkdown: "",
+      turnPlanExplanation: null,
+      turnPlanSteps: [],
+      turnPlanDelta: "",
+      turnDiff: "",
+      toolEvents: [],
+      toolItems: [],
+      agentsRegistry: {},
+      agentsByParentThread: {},
+      collabLinks: {},
+      modelReroutes: [],
+      activityCards: [],
+      approvals: [],
+      resolvedApprovalRequests: [],
+      allowWritesUnder: [],
+    };
+
+    const result = validateNotificationIngress(
+      {
+        method: "item/plan/delta",
+        params: {
+          threadId: "thread-old",
+          turnId: "turn-old",
+          itemId: "item-1",
+          delta: "stale",
+        },
+      },
+      {
+        session: state.session,
+      },
+    );
+
+    expect(result.accepted).toBe(true);
+  });
+
+  it("rejects orphan turn-scoped notifications for unknown threads", () => {
     const state = createInitialState();
     state.session.threadId = "thread-live";
     state.session.activeTurnId = "turn-live";
