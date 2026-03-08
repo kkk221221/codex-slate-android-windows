@@ -121,6 +121,7 @@ describe("real-chain session components", () => {
   it("renders real thread sections instead of placeholder fixtures", () => {
     render(
       <SessionSidebar
+        onToggleCollapsed={vi.fn()}
         projects={[
           {
             id: "project-1",
@@ -168,7 +169,7 @@ describe("real-chain session components", () => {
     );
 
     expect(screen.getByText("默认 kkk")).toBeInTheDocument();
-    expect(screen.getAllByText("Archived").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Hide archived threads" })).toBeInTheDocument();
     expect(screen.getByText("Investigate build errors")).toBeInTheDocument();
     expect(screen.getByText("Archived thread")).toBeInTheDocument();
     expect(screen.queryByText("AstroScope")).not.toBeInTheDocument();

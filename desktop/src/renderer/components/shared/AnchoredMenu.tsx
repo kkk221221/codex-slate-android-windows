@@ -15,7 +15,7 @@ interface AnchoredMenuProps {
   anchorRect: AnchorRect | null;
   onClose: () => void;
   width?: number;
-  align?: "start" | "end";
+  align?: "start" | "center" | "end";
   children: ReactNode;
 }
 
@@ -65,7 +65,12 @@ export function AnchoredMenu({
     }
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-    const preferredLeft = align === "start" ? anchorRect.left : anchorRect.right - width;
+    const preferredLeft =
+      align === "start"
+        ? anchorRect.left
+        : align === "center"
+          ? anchorRect.left + (anchorRect.width - width) / 2
+          : anchorRect.right - width;
     const left = Math.max(8, Math.min(preferredLeft, viewportWidth - width - 8));
     const top = Math.min(anchorRect.bottom + 6, viewportHeight - 8);
     return {

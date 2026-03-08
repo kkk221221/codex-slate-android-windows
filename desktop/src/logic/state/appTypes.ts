@@ -287,7 +287,7 @@ export interface SessionThreadViewState {
 export interface SessionState {
   threadId: string | null;
   selectedThreadId: string | null;
-  mainView: "chat" | "skills";
+  mainView: "chat" | "skills" | "newThread";
   projects: WorkspaceProject[];
   selectedProjectId: string | null;
   threadProjectIdsByThreadId: Record<string, string>;

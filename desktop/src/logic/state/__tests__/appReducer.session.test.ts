@@ -76,6 +76,59 @@ describe("appReducer session", () => {
     expect(next.session.liveAssistantMarkdown).toBe("");
   });
 
+  it("keeps thread selection empty when workspace projects load inside the new-thread view", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "session/mainView/set", mainView: "newThread" });
+
+    const next = appReducer(state, {
+      type: "session/projects/load/success",
+      projects: [
+        {
+          id: "project-1",
+          name: "codex",
+          roots: ["D:/github/codex"],
+          primaryRoot: "D:/github/codex",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      selectedProjectId: "project-1",
+      threadProjectIdsByThreadId: { "thread-1": "project-1" },
+    });
+
+    expect(next.session.mainView).toBe("newThread");
+    expect(next.session.selectedProjectId).toBe("project-1");
+    expect(next.session.selectedThreadId).toBeNull();
+  });
+
+  it("keeps thread selection empty when thread pages load inside the new-thread view", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/projects/load/success",
+      projects: [
+        {
+          id: "project-1",
+          name: "codex",
+          roots: ["D:/github/codex"],
+          primaryRoot: "D:/github/codex",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      selectedProjectId: "project-1",
+      threadProjectIdsByThreadId: { "thread-1": "project-1" },
+    });
+    state = appReducer(state, { type: "session/mainView/set", mainView: "newThread" });
+
+    const next = appReducer(state, {
+      type: "session/threads/load/success",
+      threads: [makeThread("thread-1", "D:/github/codex")],
+    });
+
+    expect(next.session.mainView).toBe("newThread");
+    expect(next.session.selectedThreadId).toBeNull();
+  });
+
   it("clears stale runtime content when switching to a thread without a saved view", () => {
     let state = createInitialState();
     state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-1", "D:/one") });

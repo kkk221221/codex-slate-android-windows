@@ -726,6 +726,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           threadProjectIdsByThreadId: action.threadProjectIdsByThreadId,
         },
       };
+      if (state.session.mainView === "newThread") {
+        return {
+          ...nextState,
+          session: {
+            ...nextState.session,
+            selectedThreadId: null,
+          },
+        };
+      }
       const selectedThreadId = selectThreadForProject(
         nextState,
         nextState.session.selectedProjectId,
@@ -757,6 +766,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           mainView: "chat" as const,
         },
       };
+      if (state.session.mainView === "newThread") {
+        return {
+          ...nextState,
+          session: {
+            ...nextState.session,
+            selectedThreadId: null,
+          },
+        };
+      }
       return {
         ...nextState,
         session: {
@@ -803,6 +821,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           threads: action.threads,
         },
       };
+      if (state.session.mainView === "newThread") {
+        return {
+          ...nextState,
+          session: {
+            ...nextState.session,
+            selectedThreadId: null,
+          },
+        };
+      }
       const fallbackSelection = selectThreadForProject(
         nextState,
         nextState.session.selectedProjectId,

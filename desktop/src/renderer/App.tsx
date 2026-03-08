@@ -1,4 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import type { CollaborationMode } from "../protocol/CollaborationMode";
 import type { ReasoningEffort } from "../protocol/ReasoningEffort";
 import type { AskForApproval } from "../protocol/v2/AskForApproval";
@@ -16,6 +25,7 @@ import {
 import { SessionApprovals } from "./components/session/SessionApprovals";
 import { SessionComposer } from "./components/session/SessionComposer";
 import { SessionExecutionPlan } from "./components/session/SessionExecutionPlan";
+import { SessionNewThreadView } from "./components/session/SessionNewThreadView";
 import { SessionRightPanel } from "./components/session/SessionRightPanel";
 import { SessionRuntimeCards } from "./components/session/SessionRuntimeCards";
 import { SessionSidebar } from "./components/session/SessionSidebar";
@@ -23,6 +33,14 @@ import { SessionSkillsView } from "./components/session/SessionSkillsView";
 import { SessionToolInputWizard } from "./components/session/SessionToolInputWizard";
 import { SessionToolbar } from "./components/session/SessionToolbar";
 import { SessionTranscript } from "./components/session/SessionTranscript";
+import {
+  clampSessionSidebarWidth,
+  persistSessionSidebarLayout,
+  readSessionSidebarLayout,
+  SESSION_SIDEBAR_COLLAPSED_WIDTH,
+  SESSION_SIDEBAR_DEFAULT_WIDTH,
+  SESSION_SIDEBAR_EXPAND_THRESHOLD,
+} from "./components/session/sidebarLayout";
 import {
   ConfirmStopTurnCard,
   ConfirmThreadArchiveCard,
@@ -32,7 +50,7 @@ import { WindowChrome } from "./components/shared/WindowChrome";
 import { SettingsScreen } from "./components/settings/SettingsScreen";
 import { ensureDevCodexStub } from "./devCodexStub";
 import { bootstrapWindowsSandbox } from "./windowsSandboxBootstrap";
-import { resolvePreferredProjectRoot, resolveThreadProjectId } from "../logic/state/session/workspaceProjects";
+import { resolveThreadProjectId } from "../logic/state/session/workspaceProjects";
 
 const CLIENT_INFO = {
   name: "codex-full",
@@ -135,8 +153,24 @@ function SessionApp() {
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [windowsSandboxFallbackReason, setWindowsSandboxFallbackReason] = useState<string | null>(null);
   const [composerOverlayHeight, setComposerOverlayHeight] = useState(160);
+  const [sidebarLayout, setSidebarLayout] = useState(() =>
+    readSessionSidebarLayout(typeof window !== "undefined" ? window.localStorage : null),
+  );
+  const [sidebarResizing, setSidebarResizing] = useState(false);
   const composerStackRef = useRef<HTMLDivElement | null>(null);
+  const sessionLayoutRef = useRef<HTMLDivElement | null>(null);
+  const sidebarResizePointerIdRef = useRef<number | null>(null);
+  const sidebarLayoutRef = useRef(sidebarLayout);
   const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
+  const sidebarCollapsed = sidebarLayout.collapsed;
+
+  useEffect(() => {
+    sidebarLayoutRef.current = sidebarLayout;
+  }, [sidebarLayout]);
+
+  useEffect(() => {
+    persistSessionSidebarLayout(sidebarLayout, typeof window !== "undefined" ? window.localStorage : null);
+  }, [sidebarLayout]);
 
   useEffect(() => {
     if (mountedRef.current) {
@@ -539,9 +573,11 @@ function SessionApp() {
 
   const mainView = state.session.mainView;
   const showChat = mainView === "chat";
+  const showNewThread = mainView === "newThread";
+  const showComposerView = mainView === "chat" || mainView === "newThread";
 
   useLayoutEffect(() => {
-    if (!showChat) {
+    if (!showComposerView) {
       setComposerOverlayHeight(0);
       return;
     }
@@ -570,18 +606,198 @@ function SessionApp() {
     observer.observe(node);
 
     return () => observer.disconnect();
-  }, [hasTurnPlan, showChat, toolInputApproval, state.session.running]);
+  }, [hasTurnPlan, showComposerView, toolInputApproval, state.session.running]);
+
+  useLayoutEffect(() => {
+    if (sidebarCollapsed) {
+      return;
+    }
+
+    const node = sessionLayoutRef.current;
+    if (!node) {
+      return;
+    }
+
+    const clampToLayout = () => {
+      const layoutWidth = node.getBoundingClientRect().width;
+      const nextWidth = clampSessionSidebarWidth(sidebarLayoutRef.current.width, layoutWidth);
+      if (nextWidth !== sidebarLayoutRef.current.width) {
+        setSidebarLayout((current) => (current.collapsed ? current : { ...current, width: nextWidth }));
+      }
+    };
+
+    clampToLayout();
+
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => {
+      clampToLayout();
+    });
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    if (!sidebarResizing) {
+      return;
+    }
+
+    const finishResize = () => {
+      sidebarResizePointerIdRef.current = null;
+      setSidebarResizing(false);
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (sidebarResizePointerIdRef.current !== event.pointerId) {
+        return;
+      }
+
+      const layoutNode = sessionLayoutRef.current;
+      if (!layoutNode) {
+        return;
+      }
+
+      const layoutRect = layoutNode.getBoundingClientRect();
+      const rawWidth = event.clientX - layoutRect.left;
+
+      if (sidebarLayoutRef.current.collapsed) {
+        if (rawWidth < SESSION_SIDEBAR_EXPAND_THRESHOLD) {
+          return;
+        }
+
+        const nextWidth = clampSessionSidebarWidth(rawWidth, layoutRect.width);
+        setSidebarLayout({ collapsed: false, width: nextWidth });
+        return;
+      }
+
+      const nextWidth = clampSessionSidebarWidth(rawWidth, layoutRect.width);
+      if (nextWidth !== sidebarLayoutRef.current.width) {
+        setSidebarLayout((current) => ({ ...current, width: nextWidth }));
+      }
+    };
+
+    const onPointerUp = (event: PointerEvent) => {
+      if (sidebarResizePointerIdRef.current !== event.pointerId) {
+        return;
+      }
+      finishResize();
+    };
+
+    const onPointerCancel = (event: PointerEvent) => {
+      if (sidebarResizePointerIdRef.current !== event.pointerId) {
+        return;
+      }
+      finishResize();
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+    };
+  }, [sidebarResizing]);
+
+  const onToggleSidebarCollapsed = () => {
+    setSidebarLayout((current) => ({
+      ...current,
+      collapsed: !current.collapsed,
+      width: current.width || SESSION_SIDEBAR_DEFAULT_WIDTH,
+    }));
+  };
+
+  const onSidebarResizerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) {
+      return;
+    }
+
+    const layoutNode = sessionLayoutRef.current;
+    if (!layoutNode) {
+      return;
+    }
+
+    event.preventDefault();
+    sidebarResizePointerIdRef.current = event.pointerId;
+    setSidebarResizing(true);
+  };
+
+  const onSidebarResizerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const layoutNode = sessionLayoutRef.current;
+    const layoutWidth = layoutNode?.getBoundingClientRect().width ?? Number.POSITIVE_INFINITY;
+
+    switch (event.key) {
+      case "ArrowLeft":
+        event.preventDefault();
+        if (sidebarCollapsed) {
+          return;
+        }
+        setSidebarLayout((current) => ({
+          ...current,
+          width: clampSessionSidebarWidth(current.width - 16, layoutWidth),
+        }));
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        setSidebarLayout((current) => ({
+          collapsed: false,
+          width: clampSessionSidebarWidth(
+            (current.collapsed ? SESSION_SIDEBAR_DEFAULT_WIDTH : current.width) + 16,
+            layoutWidth,
+          ),
+        }));
+        break;
+      case "Home":
+        event.preventDefault();
+        setSidebarLayout((current) => ({
+          ...current,
+          collapsed: false,
+          width: clampSessionSidebarWidth(0, layoutWidth),
+        }));
+        break;
+      case "End":
+        event.preventDefault();
+        setSidebarLayout((current) => ({
+          ...current,
+          collapsed: false,
+          width: clampSessionSidebarWidth(Number.POSITIVE_INFINITY, layoutWidth),
+        }));
+        break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        onToggleSidebarCollapsed();
+        break;
+      default:
+        break;
+    }
+  };
 
   const sessionMainStyle = {
-    "--session-main-bottom-inset": `${showChat ? composerOverlayHeight : 0}px`,
+    "--session-main-bottom-inset": `${showComposerView ? composerOverlayHeight : 0}px`,
+  } as CSSProperties;
+  const sessionShellStyle = {
+    "--session-current-sidebar-width": sidebarCollapsed
+      ? `${SESSION_SIDEBAR_COLLAPSED_WIDTH}px`
+      : `${sidebarLayout.width}px`,
   } as CSSProperties;
 
   return (
-    <div className={`window-shell window-shell--session${showChat && state.session.panelOpen ? " has-right-panel" : ""}`}>
+    <div
+      className={`window-shell window-shell--session${sidebarCollapsed ? " is-sidebar-collapsed" : ""}${sidebarResizing ? " is-sidebar-resizing" : ""}`}
+      style={sessionShellStyle}
+    >
       <WindowChrome variant="session" hasRightPanel={showChat && state.session.panelOpen} />
       <div className="window-shell__body">
-        <div className={`session-layout${showChat && state.session.panelOpen ? " has-right-panel" : ""}`}>
+        <div ref={sessionLayoutRef} className="session-layout">
           <SessionSidebar
+            collapsed={sidebarCollapsed}
+            onToggleCollapsed={onToggleSidebarCollapsed}
             projects={state.session.projects}
             selectedProjectId={state.session.selectedProjectId}
             threadProjectIdsByThreadId={state.session.threadProjectIdsByThreadId}
@@ -595,11 +811,11 @@ function SessionApp() {
             selectedRowActions={state.session.running ? "running" : "archive"}
             rollbackDraft={state.session.rollbackDraft}
             onRollbackDraftChange={(value) => dispatch({ type: "session/rollback/draft", value })}
-            onStartNewThread={() =>
-              void controller.startNewThreadNow(
-                resolvePreferredProjectRoot(state.session.projects, state.session.selectedProjectId),
-              )
-            }
+            onStartNewThread={() => {
+              dispatch({ type: "session/prompt", prompt: "" });
+              dispatch({ type: "session/newThread/reset", threadId: null });
+              dispatch({ type: "session/mainView/set", mainView: "newThread" });
+            }}
             onRefreshThreads={() => void controller.loadThreads({ includeArchived: state.session.showArchivedThreads })}
             onOpenAutomations={() => setAutomationDialogOpen(true)}
             showArchivedThreads={state.session.showArchivedThreads}
@@ -654,118 +870,175 @@ function SessionApp() {
             settingsActive={false}
             onOpenSettings={() => dispatch({ type: "ui/page", page: "settings", settingsDomain: "general" })}
           />
+          <div
+            className={`session-layout__sidebar-resizer${sidebarResizing ? " is-active" : ""}`}
+            role="separator"
+            aria-label="Resize sidebar"
+            aria-orientation="vertical"
+            aria-valuemin={SESSION_SIDEBAR_COLLAPSED_WIDTH}
+            aria-valuemax={520}
+            aria-valuenow={sidebarCollapsed ? SESSION_SIDEBAR_COLLAPSED_WIDTH : sidebarLayout.width}
+            tabIndex={0}
+            onPointerDown={onSidebarResizerPointerDown}
+            onKeyDown={onSidebarResizerKeyDown}
+          />
 
-          <main className="session-main" style={sessionMainStyle}>
+          <section
+            className={`session-surface${showChat && state.session.panelOpen ? " has-right-panel" : ""}${!showChat ? " session-surface--body-only" : ""}`}
+          >
             {showChat ? (
-              <>
-                <SessionToolbar
-                  title={selectedThread?.name ?? "New thread"}
-                  gitBusy={gitBusy}
-                  diffAdded={diffStats.added}
-                  diffRemoved={diffStats.removed}
-                  showWorktree={state.session.transcript.length === 0 && !state.session.running && !hasPendingApprovals}
-                  onOpenWorkspace={onOpenWorkspace}
-                  onCommit={onCommit}
-                  onCreateWorktree={onCreateWorktree}
-                  onOpenToolPanel={() => {
-                    controller.setPanelOpen(true);
-                    controller.selectPanelTab("toolEvents");
-                  }}
-                  onToggleRightPanel={() => controller.setPanelOpen(!state.session.panelOpen)}
-                />
-
-                <SessionTranscript
-                  transcript={state.session.transcript}
-                  liveAssistantMarkdown={state.session.liveAssistantMarkdown}
-                  error={state.session.error}
-                  gitError={gitError}
-                  activeTurnId={state.session.activeTurnId}
-                  running={state.session.running}
-                  toolEvents={state.session.toolEvents}
-                  toolItems={state.session.toolItems}
-                  agentsRegistry={state.session.agentsRegistry}
-                  suppressEmptyState={hasPendingApprovals}
-                  onUsePromptSuggestion={onUsePromptSuggestion}
-                  workspaceLabel={workspaceLabel}
-                  workspacePath={currentCwd}
-                >
-                  <SessionRuntimeCards
-                    currentThreadId={state.session.threadId}
-                    currentTurnId={state.session.activeTurnId}
-                    modelReroutes={state.session.modelReroutes}
-                    activityCards={state.session.activityCards}
-                    onDismissActivity={onDismissRuntimeActivity}
-                    onDismissModelReroute={onDismissModelReroute}
-                    onStopTurn={state.session.running ? requestStopTurn : undefined}
-                  />
-                  <SessionApprovals
-                    approvals={state.session.approvals}
-                    allowWritesUnder={state.session.allowWritesUnder}
-                    onSubmitDecision={onSubmitApproval}
-                  />
-                </SessionTranscript>
-                <div
-                  ref={composerStackRef}
-                  className={`session-main__composer-stack${hasTurnPlan ? " session-main__composer-stack--with-plan" : ""}`}
-                >
-                  <SessionComposer
-                    ready={ready}
-                    running={state.session.running}
-                    variant={toolInputApproval ? "pending" : state.session.running ? "running" : "default"}
-                    promptDraft={state.session.running ? state.session.steerDraft : state.session.promptDraft}
-                    modelDraft={resolvedModelDraft}
-                    modelOptions={availableModels}
-                    effortValue={state.session.startDraft.effort}
-                    effortLabel={effortLabel(state.session.startDraft.effort)}
-                    modeLabel={modeLabel(state.session.startDraft.collaborationMode)}
-                    cwdLabel={currentCwd ?? "workspace"}
-                    permissionMode={permissionMode}
-                    pendingContent={
-                      toolInputApproval ? (
-                        <SessionToolInputWizard approval={toolInputApproval} onSubmitDecision={onSubmitApproval} />
-                      ) : undefined
-                    }
-                    onPromptChange={(prompt) =>
-                      dispatch(
-                        state.session.running
-                          ? { type: "session/steer/draft", value: prompt }
-                          : { type: "session/prompt", prompt },
-                      )
-                    }
-                    onPromptKeyDown={onPromptKeyDown}
-                    onInsertPromptToken={onInsertPromptToken}
-                    onSend={() => void (state.session.running ? controller.steerTurn() : controller.runTurn())}
-                    onStop={requestStopTurn}
-                    onSelectMode={onSelectMode}
-                    onModelInput={onRequestModelChange}
-                    onSelectEffort={onSelectEffort}
-                    onPermissionChange={onPermissionChange}
-                    onOpenVoiceInputHelp={() => setVoiceDialogOpen(true)}
-                  />
-                  <SessionExecutionPlan steps={state.session.turnPlanSteps} />
-                </div>
-              </>
-            ) : (
-              <SessionSkillsView
-                ready={ready}
-                settings={state.settings}
-                controller={settingsController}
-                currentCwd={currentCwd}
-                extraRoots={[]}
+              <SessionToolbar
+                title={selectedThread?.name ?? "New thread"}
+                gitBusy={gitBusy}
+                diffAdded={diffStats.added}
+                diffRemoved={diffStats.removed}
+                showWorktree={state.session.transcript.length === 0 && !state.session.running && !hasPendingApprovals}
+                onOpenWorkspace={onOpenWorkspace}
+                onCommit={onCommit}
+                onCreateWorktree={onCreateWorktree}
+                onOpenToolPanel={() => {
+                  controller.setPanelOpen(true);
+                  controller.selectPanelTab("toolEvents");
+                }}
+                onToggleRightPanel={() => controller.setPanelOpen(!state.session.panelOpen)}
               />
-            )}
-          </main>
+            ) : null}
 
-          {showChat ? (
-            <SessionRightPanel
-              open={state.session.panelOpen}
-              tab={state.session.panelTab}
-              toolEvents={state.session.toolEvents}
-              planSteps={state.session.turnPlanSteps}
-              turnDiff={state.session.turnDiff}
-              onSelectTab={(tab) => controller.selectPanelTab(tab)}
-            />
-          ) : null}
+            <div className={`session-surface__body${showChat && state.session.panelOpen ? " has-right-panel" : ""}`}>
+              <main className="session-main" style={sessionMainStyle}>
+                {showChat ? (
+                  <>
+                    <SessionTranscript
+                      transcript={state.session.transcript}
+                      liveAssistantMarkdown={state.session.liveAssistantMarkdown}
+                      error={state.session.error}
+                      gitError={gitError}
+                      activeTurnId={state.session.activeTurnId}
+                      running={state.session.running}
+                      toolEvents={state.session.toolEvents}
+                      toolItems={state.session.toolItems}
+                      agentsRegistry={state.session.agentsRegistry}
+                      suppressEmptyState={hasPendingApprovals}
+                      onUsePromptSuggestion={onUsePromptSuggestion}
+                      workspaceLabel={workspaceLabel}
+                      workspacePath={currentCwd}
+                    >
+                      <SessionRuntimeCards
+                        currentThreadId={state.session.threadId}
+                        currentTurnId={state.session.activeTurnId}
+                        modelReroutes={state.session.modelReroutes}
+                        activityCards={state.session.activityCards}
+                        onDismissActivity={onDismissRuntimeActivity}
+                        onDismissModelReroute={onDismissModelReroute}
+                        onStopTurn={state.session.running ? requestStopTurn : undefined}
+                      />
+                      <SessionApprovals
+                        approvals={state.session.approvals}
+                        allowWritesUnder={state.session.allowWritesUnder}
+                        onSubmitDecision={onSubmitApproval}
+                      />
+                    </SessionTranscript>
+                    <div
+                      ref={composerStackRef}
+                      className={`session-main__composer-stack${hasTurnPlan ? " session-main__composer-stack--with-plan" : ""}`}
+                    >
+                      <SessionComposer
+                        ready={ready}
+                        running={state.session.running}
+                        variant={toolInputApproval ? "pending" : state.session.running ? "running" : "default"}
+                        promptDraft={state.session.running ? state.session.steerDraft : state.session.promptDraft}
+                        modelDraft={resolvedModelDraft}
+                        modelOptions={availableModels}
+                        effortValue={state.session.startDraft.effort}
+                        effortLabel={effortLabel(state.session.startDraft.effort)}
+                        modeLabel={modeLabel(state.session.startDraft.collaborationMode)}
+                        cwdLabel={currentCwd ?? "workspace"}
+                        permissionMode={permissionMode}
+                        pendingContent={
+                          toolInputApproval ? (
+                            <SessionToolInputWizard approval={toolInputApproval} onSubmitDecision={onSubmitApproval} />
+                          ) : undefined
+                        }
+                        onPromptChange={(prompt) =>
+                          dispatch(
+                            state.session.running
+                              ? { type: "session/steer/draft", value: prompt }
+                              : { type: "session/prompt", prompt },
+                          )
+                        }
+                        onPromptKeyDown={onPromptKeyDown}
+                        onInsertPromptToken={onInsertPromptToken}
+                        onSend={() => void (state.session.running ? controller.steerTurn() : controller.runTurn())}
+                        onStop={requestStopTurn}
+                        onSelectMode={onSelectMode}
+                        onModelInput={onRequestModelChange}
+                        onSelectEffort={onSelectEffort}
+                        onPermissionChange={onPermissionChange}
+                        onOpenVoiceInputHelp={() => setVoiceDialogOpen(true)}
+                      />
+                      <SessionExecutionPlan steps={state.session.turnPlanSteps} />
+                    </div>
+                  </>
+                ) : showNewThread ? (
+                  <>
+                    <SessionNewThreadView
+                      projects={state.session.projects}
+                      selectedProjectId={state.session.selectedProjectId}
+                      onSelectProject={(projectId) => {
+                        void controller.selectWorkspaceProject(projectId);
+                      }}
+                      onAddProject={onAddDirectory}
+                      onUsePromptSuggestion={(prompt) => dispatch({ type: "session/prompt", prompt })}
+                    />
+                    <div ref={composerStackRef} className="session-main__composer-stack">
+                      <SessionComposer
+                        ready={ready}
+                        running={false}
+                        variant="default"
+                        promptDraft={state.session.promptDraft}
+                        modelDraft={resolvedModelDraft}
+                        modelOptions={availableModels}
+                        effortValue={state.session.startDraft.effort}
+                        effortLabel={effortLabel(state.session.startDraft.effort)}
+                        modeLabel={modeLabel(state.session.startDraft.collaborationMode)}
+                        cwdLabel={currentCwd ?? "workspace"}
+                        permissionMode={permissionMode}
+                        onPromptChange={(prompt) => dispatch({ type: "session/prompt", prompt })}
+                        onPromptKeyDown={onPromptKeyDown}
+                        onInsertPromptToken={onInsertPromptToken}
+                        onSend={() => void controller.runTurn()}
+                        onStop={requestStopTurn}
+                        onSelectMode={onSelectMode}
+                        onModelInput={onRequestModelChange}
+                        onSelectEffort={onSelectEffort}
+                        onPermissionChange={onPermissionChange}
+                        onOpenVoiceInputHelp={() => setVoiceDialogOpen(true)}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <SessionSkillsView
+                    ready={ready}
+                    settings={state.settings}
+                    controller={settingsController}
+                    currentCwd={currentCwd}
+                    extraRoots={[]}
+                  />
+                )}
+              </main>
+
+              {showChat ? (
+                <SessionRightPanel
+                  open={state.session.panelOpen}
+                  tab={state.session.panelTab}
+                  toolEvents={state.session.toolEvents}
+                  planSteps={state.session.turnPlanSteps}
+                  turnDiff={state.session.turnDiff}
+                  onSelectTab={(tab) => controller.selectPanelTab(tab)}
+                />
+              ) : null}
+            </div>
+          </section>
         </div>
 
         <ModalDialog

@@ -7,6 +7,8 @@ import { AnchoredMenu } from "../shared/AnchoredMenu";
 import { SessionIcon } from "./SessionIcon";
 
 interface SessionSidebarProps {
+  collapsed?: boolean;
+  onToggleCollapsed: () => void;
   projects: WorkspaceProject[];
   selectedProjectId: string | null;
   threadProjectIdsByThreadId: Record<string, string>;
@@ -430,6 +432,8 @@ function DirectoryActionMenu({
 }
 
 export function SessionSidebar({
+  collapsed = false,
+  onToggleCollapsed,
   projects,
   selectedProjectId,
   threadProjectIdsByThreadId,
@@ -468,10 +472,6 @@ export function SessionSidebar({
   const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
   const [directoryMenu, setDirectoryMenu] = useState<DirectoryMenuState | null>(null);
   const sections = useMemo(() => buildDirectorySections(projects, threads, threadProjectIdsByThreadId, showArchivedThreads), [projects, threads, threadProjectIdsByThreadId, showArchivedThreads]);
-  const visibleThreadCount = useMemo(
-    () => sections.reduce((count, section) => count + section.rows.length, 0),
-    [sections],
-  );
   const fallbackSelectedRowId = useMemo(() => {
     for (const section of sections) {
       const interactiveRow = section.rows.find((row) => row.fromThreadId !== null);
@@ -521,52 +521,123 @@ export function SessionSidebar({
   };
 
   return (
-    <aside className="session-sidebar" data-selected-row-style={selectedRowStyle} data-selected-row-actions={selectedRowActions}>
+    <aside
+      className={`session-sidebar${collapsed ? " is-collapsed" : ""}`}
+      data-selected-row-style={selectedRowStyle}
+      data-selected-row-actions={selectedRowActions}
+    >
+      {collapsed ? (
+        <div className="session-sidebar__header-row">
+          <button
+            type="button"
+            className="session-sidebar__toggle-btn"
+            aria-label="Expand sidebar"
+            onClick={onToggleCollapsed}
+          >
+            <SessionIcon name="panel-right" size={14} />
+          </button>
+        </div>
+      ) : null}
       <div className="session-sidebar__top-nav">
-        <button type="button" className="nav-btn nav-btn--primary nav-btn--with-tail nav-btn--new-thread" onClick={onStartNewThread}>
-          <span className="nav-btn__group">
-            <SessionIcon name="edit" className="nav-btn__icon-svg" />
-            <span>New thread</span>
-          </span>
-          <SessionIcon name="panel-left" className="nav-btn__tail-svg" />
-        </button>
-        <button type="button" className="nav-btn" onClick={onOpenAutomations}>
+        {!collapsed ? (
+          <div className="session-sidebar__primary-row">
+            <button
+              type="button"
+              className="nav-btn nav-btn--primary nav-btn--new-thread session-sidebar__primary-nav-btn"
+              onClick={onStartNewThread}
+              aria-label="New thread"
+            >
+              <span className="nav-btn__group">
+                <SessionIcon name="edit" className="nav-btn__icon-svg" />
+                <span>New thread</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="session-sidebar__inline-toggle"
+              aria-label="Collapse sidebar"
+              onClick={onToggleCollapsed}
+            >
+              <SessionIcon name="panel-left" className="nav-btn__tail-svg" size={14} />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="nav-btn nav-btn--primary nav-btn--new-thread nav-btn--icon-only"
+            onClick={onStartNewThread}
+            aria-label="New thread"
+          >
+            <span className="nav-btn__group">
+              <SessionIcon name="edit" className="nav-btn__icon-svg" />
+            </span>
+          </button>
+        )}
+        <button
+          type="button"
+          className={`nav-btn${collapsed ? " nav-btn--icon-only" : ""}`}
+          onClick={onOpenAutomations}
+          aria-label="Automations"
+        >
           <SessionIcon name="schedule" className="nav-btn__icon-svg" />
-          <span>Automations</span>
+          {!collapsed ? <span>Automations</span> : null}
         </button>
-        <button type="button" className={`nav-btn${skillsActive ? " is-selected" : ""}`} onClick={onToggleSkills} aria-current={skillsActive ? "page" : undefined}>
+        <button
+          type="button"
+          className={`nav-btn${skillsActive ? " is-selected" : ""}${collapsed ? " nav-btn--icon-only" : ""}`}
+          onClick={onToggleSkills}
+          aria-current={skillsActive ? "page" : undefined}
+          aria-label="Skills"
+        >
           <SessionIcon name="layers" className="nav-btn__icon-svg" />
-          <span>Skills</span>
+          {!collapsed ? <span>Skills</span> : null}
         </button>
       </div>
 
-      <div className="session-sidebar__threads-header">
-        <div className="session-sidebar__threads-heading">
-          <span>Threads</span>
-          <span className="session-sidebar__threads-count">{visibleThreadCount}</span>
-        </div>
-        <div className="session-sidebar__threads-actions">
-          <button type="button" className="soft-btn soft-btn--small session-sidebar__thread-tool-btn session-sidebar__thread-tool-btn--icon-only" onClick={onAddDirectory} aria-label="Add directory">
-            <span className="soft-btn__icon soft-btn__icon--line">
+      {!collapsed ? (
+        <div className="session-sidebar__threads-header">
+          <div className="session-sidebar__threads-heading">
+            <span>Threads</span>
+          </div>
+          <div className="session-sidebar__threads-actions">
+            <button type="button" className="session-sidebar__thread-tool-btn" onClick={onAddDirectory} aria-label="Add directory">
               <SessionIcon name="folder-plus" size={14} />
-            </span>
+            </button>
+            <button
+              type="button"
+              className={`session-sidebar__thread-tool-btn${showArchivedThreads ? " is-selected" : ""}`}
+              onClick={onToggleShowArchived}
+              aria-label={showArchivedThreads ? "Hide archived threads" : "Show archived threads"}
+              aria-pressed={showArchivedThreads ? "true" : "false"}
+            >
+              <SessionIcon name="list-filter" size={14} />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="session-sidebar__collapsed-actions">
+          <button
+            type="button"
+            className="session-sidebar__thread-tool-btn"
+            onClick={onAddDirectory}
+            aria-label="Add directory"
+          >
+            <SessionIcon name="folder-plus" size={14} />
           </button>
           <button
             type="button"
-            className={`soft-btn soft-btn--small session-sidebar__thread-tool-btn${showArchivedThreads ? " is-selected" : ""}`}
+            className={`session-sidebar__thread-tool-btn${showArchivedThreads ? " is-selected" : ""}`}
             onClick={onToggleShowArchived}
             aria-label={showArchivedThreads ? "Hide archived threads" : "Show archived threads"}
             aria-pressed={showArchivedThreads ? "true" : "false"}
           >
-            <span className="soft-btn__icon soft-btn__icon--line">
-              <SessionIcon name="list-filter" size={14} />
-            </span>
-            <span>Archived</span>
+            <SessionIcon name="list-filter" size={14} />
           </button>
         </div>
-      </div>
+      )}
 
-      <div className="session-sidebar__threads-list">
+      {!collapsed ? (
+        <div className="session-sidebar__threads-list">
         {projectsLoading && sections.length === 0 ? <p className="muted">Loading directories...</p> : null}
         {projectsError ? <p className="error">{projectsError}</p> : null}
         {loading && sections.length === 0 ? <p className="muted">Loading threads...</p> : null}
@@ -708,12 +779,19 @@ export function SessionSidebar({
             </section>
           );
         })}
-      </div>
+        </div>
+      ) : null}
 
       <div className="session-sidebar__footer">
-        <button type="button" className={`nav-btn${settingsActive ? " is-selected" : ""}`} onClick={onOpenSettings} aria-current={settingsActive ? "page" : undefined}>
+        <button
+          type="button"
+          className={`nav-btn${settingsActive ? " is-selected" : ""}${collapsed ? " nav-btn--icon-only" : ""}`}
+          onClick={onOpenSettings}
+          aria-current={settingsActive ? "page" : undefined}
+          aria-label="Settings"
+        >
           <SessionIcon name="settings" className="nav-btn__icon-svg" />
-          <span>Settings</span>
+          {!collapsed ? <span>Settings</span> : null}
         </button>
       </div>
 

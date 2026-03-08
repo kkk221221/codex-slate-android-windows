@@ -11,7 +11,7 @@ function readInitialWindowState(): DesktopWindowState {
   return { isMaximized: false };
 }
 
-export function WindowChrome({ variant, hasRightPanel = false }: WindowChromeProps) {
+export function WindowChrome({ variant }: WindowChromeProps) {
   const [windowState, setWindowState] = useState<DesktopWindowState>(readInitialWindowState);
 
   useEffect(() => {
@@ -49,13 +49,11 @@ export function WindowChrome({ variant, hasRightPanel = false }: WindowChromePro
   };
 
   const chromeClassName =
-    variant === "session"
-      ? `window-chrome window-chrome--session${hasRightPanel ? " has-right-panel" : ""}`
-      : "window-chrome window-chrome--settings";
+    variant === "session" ? "window-chrome window-chrome--session" : "window-chrome window-chrome--settings";
 
   return (
     <div className={chromeClassName}>
-      {variant === "session" ? (
+      {variant === "session" || variant === "settings" ? (
         <>
           <div
             className="window-chrome__segment window-chrome__segment--sidebar"
@@ -63,17 +61,12 @@ export function WindowChrome({ variant, hasRightPanel = false }: WindowChromePro
             onDoubleClick={toggleMaximize}
           />
           <div
-            className="window-chrome__segment window-chrome__segment--main"
+            className={`window-chrome__segment ${
+              variant === "session" ? "window-chrome__segment--main" : "window-chrome__segment--settings-main"
+            }`}
             aria-hidden="true"
             onDoubleClick={toggleMaximize}
           />
-          {hasRightPanel ? (
-            <div
-              className="window-chrome__segment window-chrome__segment--panel"
-              aria-hidden="true"
-              onDoubleClick={toggleMaximize}
-            />
-          ) : null}
         </>
       ) : (
         <div

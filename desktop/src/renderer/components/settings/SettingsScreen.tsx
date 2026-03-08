@@ -1496,97 +1496,99 @@ export function SettingsScreen({
     <div className="settings-layout">
       <SettingsNav active={activeDomain} onDomainChange={onDomainChange} />
 
-      <main className="settings-main">
-        {activeDomain === "skills" ? (
-          <SkillsSettingsHeader
-            onForceRescan={() => void controller.loadSkills({ forceReload: true })}
-            forceRescanDisabled={!ready || settings.skills.loading}
-            onReload={() => void controller.loadSkills()}
-            reloadDisabled={!ready || settings.skills.loading}
-          />
-        ) : (
-          <SettingsHeaderDefault
-            title={title}
-            note={note}
-            reloadDisabled={
-              !ready ||
-              settings.loading ||
-              settings.mcp.reloading ||
-              settings.modelsByok.loading ||
-              settings.skills.loading ||
-              settings.account.loading
-            }
-            onReload={() => {
-              if (activeDomain === "mcp") {
-                void controller.reloadMcpServers();
-                return;
+      <section className="settings-surface">
+        <main className="settings-main">
+          {activeDomain === "skills" ? (
+            <SkillsSettingsHeader
+              onForceRescan={() => void controller.loadSkills({ forceReload: true })}
+              forceRescanDisabled={!ready || settings.skills.loading}
+              onReload={() => void controller.loadSkills()}
+              reloadDisabled={!ready || settings.skills.loading}
+            />
+          ) : (
+            <SettingsHeaderDefault
+              title={title}
+              note={note}
+              reloadDisabled={
+                !ready ||
+                settings.loading ||
+                settings.mcp.reloading ||
+                settings.modelsByok.loading ||
+                settings.skills.loading ||
+                settings.account.loading
               }
-              if (activeDomain === "models") {
-                void controller.loadModelsByok();
-                void controller.loadAccount();
-                void controller.loadAccountRateLimits();
-                return;
-              }
-              if (activeDomain === "account") {
-                void controller.loadAccount();
-                void controller.loadAccountRateLimits();
-                return;
-              }
-              void controller.loadSettingsConfig();
-            }}
-          />
-        )}
-
-        {settings.deprecationNotices.length > 0 || settings.configWarnings.length > 0 ? (
-          <div className="settings-notices">
-            {settings.deprecationNotices.slice(-2).map((notice) => (
-              <DeprecationNoticeCard
-                key={`dep-${notice.summary}`}
-                summary={notice.summary}
-                details={notice.details ?? ""}
-                onDismiss={() => controller.dismissDeprecationNotice(notice.summary)}
-              />
-            ))}
-            {settings.configWarnings.slice(-2).map((warning) => (
-              <ConfigWarningCard
-                key={`warn-${warning.summary}`}
-                summary={warning.summary}
-                path={warning.path ?? "--"}
-                range={
-                  warning.range
-                    ? `${warning.range.start.line}:${warning.range.start.column} - ${warning.range.end.line}:${warning.range.end.column}`
-                    : "--"
+              onReload={() => {
+                if (activeDomain === "mcp") {
+                  void controller.reloadMcpServers();
+                  return;
                 }
-                onDismiss={() => controller.dismissConfigWarning(warning.summary)}
-              />
-            ))}
+                if (activeDomain === "models") {
+                  void controller.loadModelsByok();
+                  void controller.loadAccount();
+                  void controller.loadAccountRateLimits();
+                  return;
+                }
+                if (activeDomain === "account") {
+                  void controller.loadAccount();
+                  void controller.loadAccountRateLimits();
+                  return;
+                }
+                void controller.loadSettingsConfig();
+              }}
+            />
+          )}
+
+          {settings.deprecationNotices.length > 0 || settings.configWarnings.length > 0 ? (
+            <div className="settings-notices">
+              {settings.deprecationNotices.slice(-2).map((notice) => (
+                <DeprecationNoticeCard
+                  key={`dep-${notice.summary}`}
+                  summary={notice.summary}
+                  details={notice.details ?? ""}
+                  onDismiss={() => controller.dismissDeprecationNotice(notice.summary)}
+                />
+              ))}
+              {settings.configWarnings.slice(-2).map((warning) => (
+                <ConfigWarningCard
+                  key={`warn-${warning.summary}`}
+                  summary={warning.summary}
+                  path={warning.path ?? "--"}
+                  range={
+                    warning.range
+                      ? `${warning.range.start.line}:${warning.range.start.column} - ${warning.range.end.line}:${warning.range.end.column}`
+                      : "--"
+                  }
+                  onDismiss={() => controller.dismissConfigWarning(warning.summary)}
+                />
+              ))}
+            </div>
+          ) : null}
+
+          {activeDomain === "mcp" ? (
+            <McpSettingsBody settings={settings} controller={controller} onStartMcpChat={onStartMcpChat} />
+          ) : null}
+          {activeDomain === "models" ? <ModelsSettingsBody settings={settings} controller={controller} /> : null}
+          {activeDomain === "skills" ? (
+            <SkillsSettingsBody settings={settings} controller={controller} currentCwd={currentCwd} />
+          ) : null}
+          {activeDomain === "general" ? (
+            <SettingsGeneral
+              settings={settings}
+              controller={controller}
+              onDeveloperInstructionsChange={onDeveloperInstructionsChange}
+            />
+          ) : null}
+          {activeDomain === "account" ? (
+            <AccountSettingsBody settings={settings} controller={controller} />
+          ) : null}
+
+          <div className="generic-actions">
+            <button type="button" className="secondary-btn" onClick={onBackToSession}>
+              Back to session
+            </button>
           </div>
-        ) : null}
-
-        {activeDomain === "mcp" ? (
-          <McpSettingsBody settings={settings} controller={controller} onStartMcpChat={onStartMcpChat} />
-        ) : null}
-        {activeDomain === "models" ? <ModelsSettingsBody settings={settings} controller={controller} /> : null}
-        {activeDomain === "skills" ? (
-          <SkillsSettingsBody settings={settings} controller={controller} currentCwd={currentCwd} />
-        ) : null}
-        {activeDomain === "general" ? (
-          <SettingsGeneral
-            settings={settings}
-            controller={controller}
-            onDeveloperInstructionsChange={onDeveloperInstructionsChange}
-          />
-        ) : null}
-        {activeDomain === "account" ? (
-          <AccountSettingsBody settings={settings} controller={controller} />
-        ) : null}
-
-        <div className="generic-actions">
-          <button type="button" className="secondary-btn" onClick={onBackToSession}>
-            Back to session
-          </button>
-        </div>
-      </main>
+        </main>
+      </section>
     </div>
   );
 }

@@ -39,6 +39,7 @@ function renderSidebar(
   },
 ) {
   const callbacks = {
+    onToggleCollapsed: vi.fn(),
     onRollbackDraftChange: vi.fn(),
     onStartNewThread: vi.fn(),
     onRefreshThreads: vi.fn(),
@@ -63,6 +64,7 @@ function renderSidebar(
 
   render(
     <SessionSidebar
+      onToggleCollapsed={callbacks.onToggleCollapsed}
       projects={
         options?.projects ?? [
           {
@@ -123,6 +125,88 @@ describe("SessionSidebar", () => {
     await user.click(screen.getByRole("button", { name: "Add directory" }));
 
     expect(callbacks.onAddDirectory).toHaveBeenCalledTimes(1);
+  });
+
+  it("supports collapsing into a compact rail", async () => {
+    const user = userEvent.setup();
+    const callbacks = {
+      onToggleCollapsed: vi.fn(),
+      onRollbackDraftChange: vi.fn(),
+      onStartNewThread: vi.fn(),
+      onRefreshThreads: vi.fn(),
+      onOpenAutomations: vi.fn(),
+      onToggleShowArchived: vi.fn(),
+      onSelectProject: vi.fn(),
+      onRenameProject: vi.fn(),
+      onOpenProjectRoot: vi.fn(),
+      onRemoveWorkspaceProjectRoot: vi.fn(),
+      onSelectThread: vi.fn(),
+      onRenameSelectedThread: vi.fn(),
+      onResumeSelectedThread: vi.fn(),
+      onForkSelectedThread: vi.fn(),
+      onCompactSelectedThread: vi.fn(),
+      onRollbackSelectedThread: vi.fn(),
+      onToggleArchiveSelected: vi.fn(),
+      onCreateSelectedWorktree: vi.fn(),
+      onAddDirectory: vi.fn(),
+      onToggleSkills: vi.fn(),
+      onOpenSettings: vi.fn(),
+    };
+
+    render(
+      <SessionSidebar
+        collapsed
+        onToggleCollapsed={callbacks.onToggleCollapsed}
+        projects={[
+          {
+            id: "project-1",
+            name: "11",
+            roots: ["C:/Users/kkk/Desktop/11"],
+            primaryRoot: "C:/Users/kkk/Desktop/11",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ]}
+        selectedProjectId="project-1"
+        threadProjectIdsByThreadId={{}}
+        threads={[]}
+        selectedThreadId={null}
+        loading={false}
+        error={null}
+        projectsLoading={false}
+        projectsError={null}
+        selectedRowActions="archive"
+        rollbackDraft="1"
+        onRollbackDraftChange={callbacks.onRollbackDraftChange}
+        onStartNewThread={callbacks.onStartNewThread}
+        onRefreshThreads={callbacks.onRefreshThreads}
+        onOpenAutomations={callbacks.onOpenAutomations}
+        showArchivedThreads={false}
+        onToggleShowArchived={callbacks.onToggleShowArchived}
+        onSelectProject={callbacks.onSelectProject}
+        onRenameProject={callbacks.onRenameProject}
+        onOpenProjectRoot={callbacks.onOpenProjectRoot}
+        onRemoveWorkspaceProjectRoot={callbacks.onRemoveWorkspaceProjectRoot}
+        onSelectThread={callbacks.onSelectThread}
+        onRenameSelectedThread={callbacks.onRenameSelectedThread}
+        onResumeSelectedThread={callbacks.onResumeSelectedThread}
+        onForkSelectedThread={callbacks.onForkSelectedThread}
+        onCompactSelectedThread={callbacks.onCompactSelectedThread}
+        onRollbackSelectedThread={callbacks.onRollbackSelectedThread}
+        onToggleArchiveSelected={callbacks.onToggleArchiveSelected}
+        onCreateSelectedWorktree={callbacks.onCreateSelectedWorktree}
+        onAddDirectory={callbacks.onAddDirectory}
+        onToggleSkills={callbacks.onToggleSkills}
+        onOpenSettings={callbacks.onOpenSettings}
+      />,
+    );
+
+    expect(screen.queryByText("Threads")).not.toBeInTheDocument();
+    expect(screen.queryByText("11")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Expand sidebar" }));
+
+    expect(callbacks.onToggleCollapsed).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces a direct archive button on the active thread row", async () => {
