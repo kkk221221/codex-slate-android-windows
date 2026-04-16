@@ -1,8 +1,9 @@
 # Open Source Release Checklist
 
-Use `codex-full/` as the repository root. Do not publish the parent
-`D:\github\codex` directory; it contains local workspaces, backups, extracted
-sources, bug reports, and temporary UI files that are outside this project.
+Use this project directory as the repository root and publish it as
+`codex-slate-android-windows`. Do not publish the parent `D:\github\codex`
+directory; it contains local workspaces, backups, extracted sources, bug
+reports, and temporary UI files that are outside this project.
 
 ## Must pass before first GitHub push
 

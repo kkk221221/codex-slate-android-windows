@@ -1,6 +1,6 @@
-# codex-full
+# Codex Slate Android Windows
 
-`codex-full` 是一个多端 Codex 工作区，包含 Rust 后端、Electron 桌面端和原生 Android 平板端。桌面端和 Android 端都围绕 `codex app-server` 的 JSON-RPC/WebSocket 能力接入 Codex 核心。
+`codex-slate-android-windows` 是一个面向 Android 平板端与 Windows 桌面端的多端 Codex 工作台，包含 Rust 后端、Electron 桌面端和原生 Android 平板端。桌面端和 Android 端都围绕 `codex app-server` 的 JSON-RPC/WebSocket 能力接入 Codex 核心。
 
 ## Android 平板横屏
 
@@ -17,7 +17,7 @@
 
 ## 开源发布边界
 
-请把 `codex-full/` 作为 GitHub 仓库根目录，不要发布外层 `D:\github\codex` 工作区；外层目录包含本地备份、临时文件、抓取产物和其它工作副本。
+请把当前项目目录作为 GitHub 仓库根目录，仓库名建议使用 `codex-slate-android-windows`。不要发布外层 `D:\github\codex` 工作区；外层目录包含本地备份、临时文件、抓取产物和其它工作副本。
 
 首次公开发布前请阅读 [开源发布清单](docs/OPEN_SOURCE_CHECKLIST.md)。普通 Git 历史只应包含源码、文档、测试和必要配置。以下内容不要直接提交到 Git：
 

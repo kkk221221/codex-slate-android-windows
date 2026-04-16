@@ -1,5 +1,5 @@
 {
-  "name": "codex-full-desktop",
+  "name": "codex-slate-desktop",
   "private": true,
   "version": "0.1.0",
   "main": "dist/main/index.js",
