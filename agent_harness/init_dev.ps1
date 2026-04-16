@@ -15,5 +15,5 @@ param(
   [int]$Port = 3000
 )
 
-Write-Error "TODO: implement init_dev.ps1 for this project."
+Write-Error "agent_harness is inactive for codex-full. Configure a project-specific dev command before using this scaffold."
 exit 1

@@ -2,7 +2,7 @@
   "version": 2,
   "strict": true,
   "project": {
-    "notes": "Fill this in to describe how to run/build/test the project."
+    "notes": "Inactive scaffold retained for future long-running-agent harness work. Do not use as a codex-full release gate until reactivated with project-specific commands."
   },
   "evidence": { "dir": "verification" },
   "git_policy": { "mode": "recommended" },
@@ -10,7 +10,7 @@
     "smoke": {
       "required": true,
       "commands": [
-        { "name": "smoke", "cmd": "echo TODO: define your real smoke command", "cwd": ".", "timeout_sec": 600, "shell": "auto" }
+        { "name": "inactive-scaffold", "cmd": "echo agent_harness is inactive for codex-full; configure a real smoke gate before use && exit 1", "cwd": ".", "timeout_sec": 60, "shell": "auto" }
       ]
     },
     "test": { "required": false, "commands": [] },

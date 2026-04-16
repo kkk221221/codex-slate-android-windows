@@ -7,10 +7,10 @@
     "description": "Fill app_spec.* with measurable north star, constraints, and definition of done",
     "acceptance": [
       "app_spec contains north star, constraints, out-of-scope, and a one-sentence done definition",
-      "app_spec contains no placeholder markers"
+      "app_spec contains no template markers"
     ],
     "verification": [
-      { "kind": "report", "steps": ["Edit app_spec.* and remove TODO/TBD placeholders", "Run validate_harness_pack.py --strict"] }
+      { "kind": "report", "steps": ["Reactivate app_spec.* with project-specific content", "Run validate_harness_pack.py --strict"] }
     ],
     "evidence_required": ["report"],
     "evidence_paths": [],
@@ -30,7 +30,7 @@
       "health_gates.smoke.commands are runnable and fail on red baseline"
     ],
     "verification": [
-      { "kind": "report", "steps": ["Edit harness_config.json to remove TODO placeholders", "Run run_health_gate.py --gate smoke"] }
+      { "kind": "report", "steps": ["Replace inactive smoke gate with a real project command", "Run run_health_gate.py --gate smoke"] }
     ],
     "evidence_required": ["report"],
     "evidence_paths": [],
@@ -111,7 +111,7 @@
       "primary flow completes end-to-end with expected UI/result"
     ],
     "verification": [
-      { "kind": "e2e", "cmd": "echo TODO: replace with your real E2E smoke command (e.g., Playwright) and ensure it exits non-zero on failure" }
+      { "kind": "e2e", "cmd": "echo agent_harness inactive; configure a real E2E smoke command before use && exit 1" }
     ],
     "evidence_required": ["screenshot", "trace"],
     "evidence_paths": [],
