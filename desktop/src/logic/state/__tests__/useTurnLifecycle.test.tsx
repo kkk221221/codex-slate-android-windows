@@ -7,6 +7,13 @@ import { useTurnLifecycle } from "../session/useTurnLifecycle";
 describe("useTurnLifecycle", () => {
   it("starts a thread with dynamicTools before turn/start when no active thread exists", async () => {
     const state = createInitialState();
+    state.settings.config = {
+      desktop: {
+        embedded_browser: {
+          enabled: true,
+        },
+      },
+    } as typeof state.settings.config;
     state.session.promptDraft = "hello dynamic tool";
     state.session.threadId = null;
     state.session.running = false;
@@ -90,6 +97,7 @@ describe("useTurnLifecycle", () => {
           expect.objectContaining({ name: "desktop.execCommand" }),
           expect.objectContaining({ name: "desktop.openExternal" }),
           expect.objectContaining({ name: "desktop.echo" }),
+          expect.objectContaining({ name: "embedded_browser" }),
         ]),
       }),
     );
@@ -179,6 +187,137 @@ describe("useTurnLifecycle", () => {
         collaborationMode: expect.objectContaining({ mode: "plan" }),
         approvalPolicy: "on-request",
         sandboxPolicy: { type: "dangerFullAccess" },
+      }),
+    );
+  });
+
+  it("uses the selected existing thread before creating a replacement thread", async () => {
+    const state = createInitialState();
+    state.session.promptDraft = "send to selected thread";
+    state.session.threadId = null;
+    state.session.selectedThreadId = "thread-selected";
+    state.session.running = false;
+
+    const startThreadMock = vi.fn();
+    const requestMock = vi.fn(async (method: string, params: { threadId: string }) => {
+      if (method === "turn/start") {
+        return {
+          turn: {
+            id: "turn-selected",
+            status: "inProgress",
+            error: null,
+            items: [],
+          },
+        };
+      }
+      throw new Error(`unexpected request method ${method} for ${params.threadId}`);
+    });
+
+    window.codex = {
+      startThread: startThreadMock,
+      request: requestMock,
+    } as unknown as Window["codex"];
+
+    const dispatch = vi.fn<(action: AppAction) => void>();
+    const hook = renderHook(() =>
+      useTurnLifecycle({
+        state,
+        dispatch,
+        ready: true,
+      }),
+    );
+
+    await act(async () => {
+      await hook.result.current.runTurn();
+    });
+
+    expect(startThreadMock).not.toHaveBeenCalled();
+    expect(requestMock).toHaveBeenCalledWith(
+      "turn/start",
+      expect.objectContaining({
+        threadId: "thread-selected",
+      }),
+    );
+  });
+
+  it("can start execution with an explicit prompt and override collaboration mode", async () => {
+    const state = createInitialState();
+    state.session.promptDraft = "stale draft";
+    state.session.threadId = "thread-live";
+    state.session.running = false;
+    state.session.startDraft.model = "openai:gpt-5.3-codex";
+    state.session.startDraft.collaborationMode = {
+      mode: "plan",
+      settings: {
+        model: "openai:gpt-5.3-codex",
+        reasoning_effort: "medium",
+        developer_instructions: null,
+      },
+    };
+    const executionMode = {
+      mode: "default" as const,
+      settings: {
+        model: "openai:gpt-5.3-codex",
+        reasoning_effort: "medium" as const,
+        developer_instructions: null,
+      },
+    };
+
+    const requestMock = vi.fn(async (method: string) => {
+      if (method === "turn/start") {
+        return {
+          turn: {
+            id: "turn-execute",
+            status: "inProgress",
+            error: null,
+            items: [],
+          },
+        };
+      }
+      throw new Error(`unexpected request method ${method}`);
+    });
+
+    window.codex = {
+      request: requestMock,
+    } as unknown as Window["codex"];
+
+    const dispatch = vi.fn<(action: AppAction) => void>();
+    const hook = renderHook(() =>
+      useTurnLifecycle({
+        state,
+        dispatch,
+        ready: true,
+      }),
+    );
+
+    await act(async () => {
+      await hook.result.current.runTurnWithOverrides({
+        prompt: "Approve and execute the proposed plan.",
+        startDraftPatch: {
+          collaborationMode: executionMode,
+        },
+      });
+    });
+
+    expect(requestMock).toHaveBeenCalledWith(
+      "turn/start",
+      expect.objectContaining({
+        threadId: "thread-live",
+        model: "openai:gpt-5.3-codex",
+        collaborationMode: executionMode,
+        input: [
+          expect.objectContaining({
+            text: "Approve and execute the proposed plan.",
+          }),
+        ],
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "session/turn/start",
+        threadId: "thread-live",
+        turnId: "turn-execute",
+        prompt: "Approve and execute the proposed plan.",
       }),
     );
   });

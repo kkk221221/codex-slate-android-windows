@@ -2,6 +2,7 @@ import type { AppServerNotification } from "../../shared/appserver";
 import type { Thread } from "../../protocol/v2/Thread";
 import type { ThreadItem } from "../../protocol/v2/ThreadItem";
 import type { AppAction, LogEntry, LogLevel, ThreadListEntry, ToolEventEntry } from "./appTypes";
+import { toThreadListEntryFromProtocol } from "./threadTime";
 
 export type AppDispatch = (action: AppAction) => void;
 
@@ -92,18 +93,7 @@ function makeToolEvent(
 }
 
 function toThreadListEntry(thread: Thread, archived = false): ThreadListEntry {
-  return {
-    id: thread.id,
-    preview: thread.preview,
-    name: thread.name,
-    modelProvider: thread.modelProvider,
-    cwd: thread.cwd,
-    createdAt: thread.createdAt,
-    updatedAt: thread.updatedAt,
-    status: thread.status,
-    archived,
-    ephemeral: thread.ephemeral,
-  };
+  return toThreadListEntryFromProtocol(thread, archived);
 }
 
 function summarizeCollabAgentsState(

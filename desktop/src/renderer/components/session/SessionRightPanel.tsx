@@ -1,167 +1,24 @@
-import type { AppState, SessionPanelTab, ToolEventEntry } from "../../../logic";
-import type { TurnPlanStep } from "../../../protocol/v2/TurnPlanStep";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { AppState } from "../../../logic";
+import type { BrowserHostBounds, BrowserHostControlMode, BrowserHostState } from "../../../shared/browserHost";
 import { SessionIcon } from "./SessionIcon";
-import { toolEventLifecycleIcon, toolEventLifecycleLabel, toolEventLifecycleTone, toolEventUpdatedAt } from "./toolEventPresentation";
-import { formatToolDisplayTitle } from "./toolTitleDisplay";
 
 interface SessionRightPanelProps {
   open: boolean;
-  tab: SessionPanelTab;
-  toolEvents: ToolEventEntry[];
+  browserState: BrowserHostState;
   planSteps: AppState["session"]["turnPlanSteps"];
-  turnDiff: string;
-  onSelectTab: (tab: SessionPanelTab) => void;
+  onCreateTab: (url?: string | null) => void;
+  onActivateTab: (tabId: string) => void;
+  onCloseTab: (tabId: string) => void;
+  onNavigate: (url: string) => void;
+  onGoBack: () => void;
+  onGoForward: () => void;
+  onReload: () => void;
+  onOpenExternal: () => void;
+  onSetControlMode: (mode: BrowserHostControlMode) => void;
 }
 
-function PanelTabs({
-  tab,
-  toolEventCount,
-  planCount,
-  hasDiff,
-  onSelectTab,
-}: {
-  tab: SessionPanelTab;
-  toolEventCount: number;
-  planCount: number;
-  hasDiff: boolean;
-  onSelectTab: (tab: SessionPanelTab) => void;
-}) {
-  const items: Array<{
-    id: SessionPanelTab;
-    label: string;
-    count: number | null;
-  }> = [
-    { id: "toolEvents", label: "Tools", count: toolEventCount > 0 ? toolEventCount : null },
-    { id: "plan", label: "Plan", count: planCount > 0 ? planCount : null },
-    { id: "diff", label: "Diff", count: hasDiff ? null : 0 },
-  ];
-
-  return (
-    <div className="rp-doc-tabs">
-      {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          className={`rp-doc-tab${tab === item.id ? " rp-doc-tab--active" : ""}`}
-          onClick={() => onSelectTab(item.id)}
-        >
-          <span>{item.label}</span>
-          {item.count !== null ? <span className="rp-doc-tab__count">{item.count}</span> : null}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function formatEventTime(timestamp: number): string {
-  return new Intl.DateTimeFormat("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(timestamp);
-}
-
-function eventTone(event: ToolEventEntry): "busy" | "ok" | "warn" | "err" | "neutral" {
-  if (event.kind === "itemStarted" || event.kind === "itemCompleted") {
-    return toolEventLifecycleTone(event);
-  }
-  if (event.kind === "mcpProgress") {
-    return "busy";
-  }
-  return "neutral";
-}
-
-function eventBadgeLabel(event: ToolEventEntry): string {
-  switch (event.kind) {
-    case "itemStarted":
-    case "itemCompleted":
-      return toolEventLifecycleLabel(event);
-    case "commandOutput":
-      return "Output";
-    case "fileOutput":
-      return "File";
-    case "terminalInput":
-      return "Input";
-    case "mcpProgress":
-      return "Progress";
-    case "planDelta":
-      return "Plan";
-    default:
-      return event.kind;
-  }
-}
-
-function eventIcon(event: ToolEventEntry): Parameters<typeof SessionIcon>[0]["name"] {
-  switch (event.kind) {
-    case "commandOutput":
-    case "terminalInput":
-      return "terminal";
-    case "fileOutput":
-      return "file-text";
-    case "mcpProgress":
-      return "plug";
-    case "planDelta":
-      return "notebook-pen";
-    default:
-      return event.title.startsWith("web search:") ? "search" : "wrench";
-  }
-}
-
-function ToolEventsPanel({ toolEvents }: { toolEvents: ToolEventEntry[] }) {
-  const recentEvents = toolEvents.slice(-25).reverse();
-
-  return (
-    <div className="right-panel__surface right-panel__surface--browser">
-      <div className="rp-doc-header">
-        <div className="rp-doc-title">
-          <div className="rp-doc-title__main">Tool events</div>
-          <div className="rp-doc-title__sub">{toolEvents.length} events</div>
-        </div>
-      </div>
-      <div className="rp-doc-editor">
-        <div className="rp-doc-editor__pad">
-          {toolEvents.length === 0 ? <div className="muted">No tool events yet.</div> : null}
-          {recentEvents.map((event) => {
-            const titleDisplay = formatToolDisplayTitle(event.title);
-            const lifecycleIcon = toolEventLifecycleIcon(event);
-            const badgeLabel = eventBadgeLabel(event);
-            return (
-              <div key={event.id} className="rp-event-row">
-                <div className="rp-event-row__header">
-                  <div className="rp-event-row__title-group">
-                    <SessionIcon name={eventIcon(event)} size={14} className="rp-event-row__icon" />
-                    <span className={`rp-event-row__title${titleDisplay.mono ? " is-mono" : ""}`}>{titleDisplay.text}</span>
-                  </div>
-                  <div className="rp-event-row__meta">
-                    {lifecycleIcon ? (
-                      <span
-                        className={`rp-status-icon rp-status-icon--${eventTone(event)}`}
-                        aria-label={badgeLabel}
-                        title={badgeLabel}
-                      >
-                        <SessionIcon name={lifecycleIcon} size={13} />
-                      </span>
-                    ) : (
-                      <span className={`rp-badge rp-badge--${eventTone(event)}`}>{badgeLabel}</span>
-                    )}
-                    <span className="rp-event-row__time">{formatEventTime(toolEventUpdatedAt(event))}</span>
-                  </div>
-                </div>
-                {event.detail.trim() ? (
-                  <div className={`rp-event-row__detail${event.kind === "commandOutput" || event.kind === "fileOutput" ? " is-mono" : ""}`}>
-                    {event.detail}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function planStatusTone(status: TurnPlanStep["status"]): "pending" | "busy" | "ok" {
+function planStatusTone(status: AppState["session"]["turnPlanSteps"][number]["status"]): "pending" | "busy" | "ok" {
   switch (status) {
     case "completed":
       return "ok";
@@ -172,120 +29,387 @@ function planStatusTone(status: TurnPlanStep["status"]): "pending" | "busy" | "o
   }
 }
 
-function planStatusLabel(status: TurnPlanStep["status"]): string {
+function planStepIcon(status: AppState["session"]["turnPlanSteps"][number]["status"]): Parameters<typeof SessionIcon>[0]["name"] {
   switch (status) {
     case "completed":
-      return "Done";
+      return "check-circle";
     case "inProgress":
-      return "In progress";
+      return "loader";
     default:
-      return "Pending";
+      return "clock-3";
   }
 }
 
-function PlanPanel({ planSteps }: { planSteps: AppState["session"]["turnPlanSteps"] }) {
-  const completedCount = planSteps.filter((step) => step.status === "completed").length;
+function StepsFooter({ planSteps }: { planSteps: AppState["session"]["turnPlanSteps"] }) {
+  const visibleSteps = planSteps.slice(0, 4);
 
   return (
-    <div className="right-panel__surface right-panel__surface--doc">
-      <div className="rp-doc-header">
-        <div className="rp-doc-title">
-          <div className="rp-doc-title__main">Execution plan</div>
-          <div className="rp-doc-title__sub">
-            {planSteps.length > 0 ? `${completedCount}/${planSteps.length} complete` : "No plan received yet"}
-          </div>
-        </div>
+    <div className="rp-steps">
+      <div className="rp-steps__header">
+        <span>Steps</span>
+        <span className="rp-steps__meta">
+          <span className="rp-steps__count">{planSteps.length}</span>
+          <SessionIcon name="chevron-down" size={12} />
+        </span>
       </div>
-      <div className="rp-doc-editor">
-        <div className="rp-doc-editor__pad">
-          {planSteps.length === 0 ? <div className="muted">No plan received yet.</div> : null}
-          {planSteps.map((step, index) => (
-            <div key={`${index}-${step.step}`} className={`rp-plan-row rp-plan-row--${step.status}`}>
-              <span className={`rp-plan-row__icon rp-plan-row__icon--${planStatusTone(step.status)}`} aria-hidden="true" />
-              <div className="rp-plan-row__body">
-                <div className="rp-plan-row__title">{step.step || `Step ${index + 1}`}</div>
-                <div className="rp-plan-row__status">{planStatusLabel(step.status)}</div>
-              </div>
-            </div>
-          ))}
-        </div>
+      <div className="rp-steps__body">
+        {visibleSteps.length === 0 ? <div className="muted">No steps yet.</div> : null}
+        {visibleSteps.map((step, index) => (
+          <div key={`${index}-${step.step}`} className="rp-step">
+            <span className={`rp-step__icon rp-step__icon--${planStatusTone(step.status)}`}>
+              <SessionIcon
+                name={planStepIcon(step.status)}
+                size={12}
+                className={step.status === "inProgress" ? "rp-doc-btn__icon-spinner" : undefined}
+              />
+            </span>
+            <span className="rp-step__text">{step.step || `Step ${index + 1}`}</span>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
 
-function DiffPanel({ turnDiff }: { turnDiff: string }) {
-  const lines = turnDiff.split("\n");
-  const added = lines.filter((line) => line.startsWith("+") && !line.startsWith("+++")).length;
-  const removed = lines.filter((line) => line.startsWith("-") && !line.startsWith("---")).length;
-
-  return (
-    <div className="right-panel__surface right-panel__surface--doc">
-      <div className="rp-doc-header">
-        <div className="rp-doc-title">
-          <div className="rp-doc-title__main">Diff</div>
-          <div className="rp-doc-title__sub">{turnDiff.trim() ? "Latest turn diff" : "No diff yet"}</div>
-        </div>
-        {turnDiff.trim() ? (
-          <div className="rp-doc-actions">
-            <span className="rp-diff-stat rp-diff-stat--add">+{added}</span>
-            <span className="rp-diff-stat rp-diff-stat--remove">-{removed}</span>
-          </div>
-        ) : null}
-      </div>
-      <div className="rp-doc-editor">
-        <div className="rp-doc-editor__pad">
-          {turnDiff.trim() ? (
-            <div className="rp-diff">
-              {lines.map((line, index) => {
-                const className =
-                  line.startsWith("+") && !line.startsWith("+++")
-                    ? "rp-diff__line rp-diff__line--add"
-                    : line.startsWith("-") && !line.startsWith("---")
-                      ? "rp-diff__line rp-diff__line--remove"
-                      : line.startsWith("@@")
-                        ? "rp-diff__line rp-diff__line--meta"
-                        : "rp-diff__line";
-                return (
-                  <div key={`diff-${index}`} className={className}>
-                    {line || " "}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="muted">No diff received yet.</div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+function toViewportBounds(node: HTMLDivElement | null, open: boolean): { bounds: BrowserHostBounds | null; visible: boolean } {
+  if (!open || !node) {
+    return { bounds: null, visible: false };
+  }
+  const rect = node.getBoundingClientRect();
+  const width = Math.max(0, Math.round(rect.width));
+  const height = Math.max(0, Math.round(rect.height));
+  if (width === 0 || height === 0) {
+    return { bounds: null, visible: false };
+  }
+  return {
+    bounds: {
+      x: Math.round(rect.left),
+      y: Math.round(rect.top),
+      width,
+      height,
+    },
+    visible: true,
+  };
 }
 
 export function SessionRightPanel({
   open,
-  tab,
-  toolEvents,
+  browserState,
   planSteps,
-  turnDiff,
-  onSelectTab,
+  onCreateTab,
+  onActivateTab,
+  onCloseTab,
+  onNavigate,
+  onGoBack,
+  onGoForward,
+  onReload,
+  onOpenExternal,
+  onSetControlMode,
 }: SessionRightPanelProps) {
-  if (!open) {
-    return null;
-  }
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const addressInputRef = useRef<HTMLInputElement | null>(null);
+  const lastViewportKeyRef = useRef<string | null>(null);
+  const activeTab = useMemo(
+    () => browserState.tabs.find((tab) => tab.id === browserState.activeTabId) ?? browserState.tabs[0] ?? null,
+    [browserState.activeTabId, browserState.tabs],
+  );
+  const [addressDraft, setAddressDraft] = useState(activeTab?.url ?? "");
+  const [addressFocused, setAddressFocused] = useState(false);
+
+  useEffect(() => {
+    setAddressDraft(activeTab?.url ?? "");
+  }, [activeTab?.id]);
+
+  useEffect(() => {
+    if (!addressFocused) {
+      setAddressDraft(activeTab?.url ?? "");
+    }
+  }, [activeTab?.url, addressFocused]);
+
+  useLayoutEffect(() => {
+    if (!window.electronBridge?.invokeBrowserHost) {
+      return;
+    }
+    const node = viewportRef.current;
+    let disposed = false;
+    let frameId: number | null = null;
+
+    const publishBounds = () => {
+      if (disposed) {
+        return;
+      }
+      const next = toViewportBounds(node, open);
+      const key = `${next.visible}:${next.bounds?.x ?? -1}:${next.bounds?.y ?? -1}:${next.bounds?.width ?? -1}:${next.bounds?.height ?? -1}`;
+      if (lastViewportKeyRef.current === key) {
+        return;
+      }
+      lastViewportKeyRef.current = key;
+      void window.electronBridge.invokeBrowserHost({
+        type: "setViewport",
+        bounds: next.bounds,
+        visible: next.visible,
+      }).catch(() => {
+        // Ignore bridge errors in browser-only dev mode.
+      });
+    };
+
+    const schedulePublish = () => {
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId);
+      }
+      frameId = requestAnimationFrame(() => {
+        frameId = null;
+        publishBounds();
+      });
+    };
+
+    publishBounds();
+
+    if (typeof ResizeObserver !== "undefined" && node) {
+      const observer = new ResizeObserver(() => {
+        schedulePublish();
+      });
+      observer.observe(node);
+      window.addEventListener("resize", schedulePublish);
+        return () => {
+          disposed = true;
+          if (frameId !== null) {
+            cancelAnimationFrame(frameId);
+          }
+          observer.disconnect();
+          window.removeEventListener("resize", schedulePublish);
+          lastViewportKeyRef.current = null;
+          void window.electronBridge.invokeBrowserHost({
+            type: "setViewport",
+            bounds: null,
+            visible: false,
+        }).catch(() => {
+          // Ignore teardown failures.
+        });
+      };
+    }
+
+    window.addEventListener("resize", schedulePublish);
+      return () => {
+        disposed = true;
+        if (frameId !== null) {
+          cancelAnimationFrame(frameId);
+        }
+        window.removeEventListener("resize", schedulePublish);
+        lastViewportKeyRef.current = null;
+        void window.electronBridge.invokeBrowserHost({
+          type: "setViewport",
+          bounds: null,
+          visible: false,
+      }).catch(() => {
+        // Ignore teardown failures.
+      });
+    };
+  }, [open, activeTab?.id]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const focusAddressBar = () => {
+      const node = addressInputRef.current;
+      if (!node) {
+        return;
+      }
+      node.focus();
+      node.select();
+    };
+
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) {
+        return false;
+      }
+      return (
+        target.isContentEditable ||
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      );
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const modifier = event.metaKey || event.ctrlKey;
+      const editable = isEditableTarget(event.target);
+
+      if (modifier && key === "l") {
+        event.preventDefault();
+        focusAddressBar();
+        return;
+      }
+      if (modifier && key === "t") {
+        event.preventDefault();
+        onCreateTab(null);
+        return;
+      }
+      if (modifier && key === "w") {
+        if (!activeTab) {
+          return;
+        }
+        event.preventDefault();
+        onCloseTab(activeTab.id);
+        return;
+      }
+      if (key === "f5" || (modifier && key === "r")) {
+        event.preventDefault();
+        onReload();
+        return;
+      }
+      if (event.altKey && key === "arrowleft") {
+        event.preventDefault();
+        onGoBack();
+        return;
+      }
+      if (event.altKey && key === "arrowright") {
+        event.preventDefault();
+        onGoForward();
+        return;
+      }
+      if (editable) {
+        return;
+      }
+      if (key === "escape" && browserState.controlMode === "user") {
+        event.preventDefault();
+        onSetControlMode("assistant");
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    activeTab,
+    browserState.controlMode,
+    onCloseTab,
+    onCreateTab,
+    onGoBack,
+    onGoForward,
+    onReload,
+    onSetControlMode,
+    open,
+  ]);
 
   return (
-    <aside className="right-panel">
-      <PanelTabs
-        tab={tab}
-        toolEventCount={toolEvents.length}
-        planCount={planSteps.length}
-        hasDiff={turnDiff.trim().length > 0}
-        onSelectTab={onSelectTab}
-      />
-      {tab === "toolEvents" ? <ToolEventsPanel toolEvents={toolEvents} /> : null}
-      {tab === "plan" ? <PlanPanel planSteps={planSteps} /> : null}
-      {tab === "diff" ? <DiffPanel turnDiff={turnDiff} /> : null}
+    <aside className={`right-panel right-panel--browser-shell${open ? " is-open" : " is-closed"}`} aria-hidden={!open}>
+      <div className="right-panel__surface right-panel__surface--browser-shell">
+        <div className="rp-drive-row">
+          <div className="rp-drive-pill">
+            <SessionIcon name={browserState.controlMode === "assistant" ? "sparkles" : "hand"} size={12} />
+            <span>{browserState.controlMode === "assistant" ? "Assistant controlling" : "User controlling"}</span>
+          </div>
+          <div className="rp-drive-actions">
+            <button
+              type="button"
+              className="rp-stop-btn"
+              aria-label="Return control to assistant"
+              onClick={() => onSetControlMode("assistant")}
+            >
+              <SessionIcon name="square" size={11} />
+            </button>
+            <button
+              type="button"
+              className="rp-take-btn"
+              aria-label={browserState.controlMode === "assistant" ? "Take control" : "Keep user control"}
+              onClick={() => onSetControlMode("user")}
+            >
+              <SessionIcon name="hand" size={12} />
+              <span>{browserState.controlMode === "assistant" ? "Take control" : "User control"}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="rp-tabbar">
+          <div className="rp-tabs" aria-label="Browser tabs">
+            {browserState.tabs.map((tab) => (
+              <div
+                key={tab.id}
+                className={`rp-tab${tab.id === activeTab?.id ? " rp-tab--active" : ""}`}
+              >
+                <button type="button" className="rp-tab__main" onClick={() => onActivateTab(tab.id)}>
+                  {tab.faviconUrl ? (
+                    <img src={tab.faviconUrl} alt="" className="rp-favicon-image" />
+                  ) : (
+                    <span className={`rp-favicon ${tab.id === activeTab?.id ? "rp-favicon--blue" : "rp-favicon--green"}`} />
+                  )}
+                  <span className="rp-tab__label">{tab.title || tab.url}</span>
+                </button>
+                <button type="button" className="rp-tab__close" aria-label={`Close ${tab.title || tab.url}`} onClick={() => onCloseTab(tab.id)}>
+                  <SessionIcon name="x" size={12} />
+                </button>
+              </div>
+            ))}
+            <div className="rp-tabs__spacer" />
+            <button type="button" className="rp-tab-plus" aria-label="New tab" onClick={() => onCreateTab(null)}>
+              <SessionIcon name="plus" size={13} />
+            </button>
+          </div>
+          <div className="rp-tab-underline">
+            <div className="rp-tab-underline__active-gap" />
+            <div className="rp-tab-underline__line" />
+          </div>
+        </div>
+
+        <div className="rp-navbar">
+          <button
+            type="button"
+            className="icon-btn icon-btn--toolbar"
+            aria-label="Back"
+            onClick={onGoBack}
+            disabled={!activeTab?.canGoBack}
+          >
+            <SessionIcon name="chevron-left" size={14} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn icon-btn--toolbar"
+            aria-label="Forward"
+            onClick={onGoForward}
+            disabled={!activeTab?.canGoForward}
+          >
+            <SessionIcon name="chevron-right" size={14} />
+          </button>
+          <button type="button" className="icon-btn icon-btn--toolbar" aria-label="Refresh" onClick={onReload}>
+            <SessionIcon name={activeTab?.loading ? "loader" : "rotate-cw"} size={14} className={activeTab?.loading ? "rp-doc-btn__icon-spinner" : undefined} />
+          </button>
+            <form
+              className="rp-addr rp-addr--form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setAddressFocused(false);
+                onNavigate(addressDraft);
+              }}
+            >
+            <SessionIcon name={activeTab?.url.startsWith("https://") ? "lock" : "compass"} size={12} />
+              <input
+                ref={addressInputRef}
+                className="rp-addr__input"
+                value={addressDraft}
+                onChange={(event) => setAddressDraft(event.target.value)}
+                onFocus={() => setAddressFocused(true)}
+                onBlur={() => setAddressFocused(false)}
+                spellCheck={false}
+                aria-label="Address bar"
+              />
+          </form>
+          <button type="button" className="icon-btn icon-btn--toolbar" aria-label="Open in browser" onClick={onOpenExternal}>
+            <SessionIcon name="external-link" size={14} />
+          </button>
+        </div>
+
+        <div className="rp-viewport">
+          <div className="rp-viewport__body rp-viewport__body--panel rp-viewport__body--browser">
+            <div ref={viewportRef} className="rp-browser-host-slot" />
+            {!activeTab ? <div className="rp-browser-placeholder">Open a tab to start browsing.</div> : null}
+          </div>
+        </div>
+
+        <StepsFooter planSteps={planSteps} />
+      </div>
     </aside>
   );
 }

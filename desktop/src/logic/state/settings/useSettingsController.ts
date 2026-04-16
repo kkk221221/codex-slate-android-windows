@@ -7,6 +7,7 @@ import type {
   ModelByokProviderContractState,
   SkillsScanTarget,
 } from "../appTypes";
+import type { AppearanceSettings } from "../../../shared/appearance";
 
 export interface UseSettingsControllerParams {
   state: AppState;
@@ -35,8 +36,12 @@ export interface SkillsScanTargetInput {
 export interface SettingsControllerApi {
   loadSettingsConfig: () => Promise<void>;
   saveDeveloperInstructions: () => Promise<void>;
+  loadAppearance: () => Promise<void>;
+  updateAppearance: (patch: Partial<AppearanceSettings>) => void;
+  saveAppearance: () => Promise<void>;
   loadMcpServers: () => Promise<void>;
   reloadMcpServers: () => Promise<void>;
+  setEmbeddedBrowserToolEnabled: (enabled: boolean) => Promise<void>;
   setMcpServerEnabled: (name: string, enabled: boolean) => Promise<void>;
   loginMcpServerOauth: (name: string) => Promise<void>;
   addMcpLocalExecutableServer: (input: McpExecutableServerConfigInput) => Promise<void>;
@@ -193,6 +198,48 @@ export function useSettingsController({
     }
   }, [dispatch, ready, state.settings.configVersionHint, state.settings.developerInstructionsDraft]);
 
+  const loadAppearance = useCallback(async () => {
+    dispatch({ type: "settings/appearance/load/start" });
+    try {
+      const appearance = await window.codex.readAppearanceSettings();
+      dispatch({
+        type: "settings/appearance/load/success",
+        appearance,
+      });
+    } catch (error) {
+      dispatch({
+        type: "settings/appearance/load/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch]);
+
+  const updateAppearance = useCallback((patch: Partial<AppearanceSettings>) => {
+    dispatch({
+      type: "settings/appearance/update",
+      patch,
+    });
+  }, [dispatch]);
+
+  const saveAppearance = useCallback(async () => {
+    dispatch({ type: "settings/appearance/save/start" });
+    try {
+      const appearance = await window.codex.writeAppearanceSettings(
+        state.settings.appearance.data,
+      );
+      dispatch({
+        type: "settings/appearance/save/success",
+        appearance,
+        note: "Saved appearance settings",
+      });
+    } catch (error) {
+      dispatch({
+        type: "settings/appearance/save/error",
+        error: parseErrorMessage(error),
+      });
+    }
+  }, [dispatch, state.settings.appearance.data]);
+
   const loadMcpServers = useCallback(async () => {
     if (!ready) {
       return;
@@ -252,6 +299,22 @@ export function useSettingsController({
     }
   }, [dispatch, loadMcpServers, ready]);
 
+  const setEmbeddedBrowserToolEnabled = useCallback(async (enabled: boolean) => {
+    if (!ready) {
+      return;
+    }
+    await window.codex.writeConfigEdits({
+      edits: [
+        {
+          keyPath: "desktop.embedded_browser.enabled",
+          value: enabled,
+          mergeStrategy: "upsert",
+        },
+      ],
+    });
+    await loadSettingsConfig();
+  }, [loadSettingsConfig, ready]);
+
   const setMcpServerEnabled = useCallback(async (name: string, enabled: boolean) => {
     if (!ready) {
       return;
@@ -265,8 +328,9 @@ export function useSettingsController({
         },
       ],
     });
+    await loadSettingsConfig();
     await reloadMcpServers();
-  }, [ready, reloadMcpServers]);
+  }, [loadSettingsConfig, ready, reloadMcpServers]);
 
   const loginMcpServerOauth = useCallback(async (name: string) => {
     if (!ready) {
@@ -325,8 +389,9 @@ export function useSettingsController({
       ],
     });
 
+    await loadSettingsConfig();
     await reloadMcpServers();
-  }, [ready, reloadMcpServers]);
+  }, [loadSettingsConfig, ready, reloadMcpServers]);
 
   const setSkillsScanTargets = useCallback((scanTargets: SkillsScanTargetInput[]) => {
     dispatch({
@@ -652,8 +717,12 @@ export function useSettingsController({
     () => ({
       loadSettingsConfig,
       saveDeveloperInstructions,
+      loadAppearance,
+      updateAppearance,
+      saveAppearance,
       loadMcpServers,
       reloadMcpServers,
+      setEmbeddedBrowserToolEnabled,
       setMcpServerEnabled,
       loginMcpServerOauth,
       addMcpLocalExecutableServer,
@@ -680,6 +749,7 @@ export function useSettingsController({
       dismissConfigWarning,
       dismissDeprecationNotice,
       dismissMcpOauth,
+      loadAppearance,
       loadAccount,
       loadAccountRateLimits,
       loadMcpServers,
@@ -690,12 +760,15 @@ export function useSettingsController({
       logoutAccount,
       reloadMcpServers,
       saveDeveloperInstructions,
+      saveAppearance,
       saveModelsByok,
       selectModelsByokFile,
+      setEmbeddedBrowserToolEnabled,
       setMcpServerEnabled,
       setModelsByokDraft,
       setSkillEnabled,
       setSkillsScanTargets,
+      updateAppearance,
       startAccountBrowserLogin,
       verifyModelsByokProvider,
     ],

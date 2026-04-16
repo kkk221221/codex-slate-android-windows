@@ -65,6 +65,7 @@ function emptySessionThreadView(): SessionThreadViewState {
     turnPlanExplanation: null,
     turnPlanSteps: [],
     turnPlanDelta: "",
+    planProposalsByTurnId: {},
     turnDiff: "",
     toolEvents: [],
     toolItems: [],
@@ -84,6 +85,7 @@ function cloneSessionThreadView(view: SessionThreadViewState): SessionThreadView
     ...view,
     transcript: [...view.transcript],
     turnPlanSteps: [...view.turnPlanSteps],
+    planProposalsByTurnId: { ...view.planProposalsByTurnId },
     toolEvents: [...view.toolEvents],
     toolItems: [...view.toolItems],
     agentsRegistry: { ...view.agentsRegistry },
@@ -113,6 +115,7 @@ function captureSessionThreadView(session: AppState["session"]): SessionThreadVi
     turnPlanExplanation: session.turnPlanExplanation,
     turnPlanSteps: session.turnPlanSteps,
     turnPlanDelta: session.turnPlanDelta,
+    planProposalsByTurnId: session.planProposalsByTurnId,
     turnDiff: session.turnDiff,
     toolEvents: session.toolEvents,
     toolItems: session.toolItems,
@@ -152,6 +155,17 @@ function applySessionThreadView(
     selectedThreadId: threadId ?? session.selectedThreadId,
     threadViewsById,
     ...nextView,
+  };
+}
+
+function syncSessionThreadSelection(
+  session: AppState["session"],
+  threadId: string | null,
+): AppState["session"] {
+  const nextSession = applySessionThreadView(session, threadId);
+  return {
+    ...nextSession,
+    selectedThreadId: threadId,
   };
 }
 
@@ -617,12 +631,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         session: { ...state.session, rollbackDraft: action.value },
       };
     case "session/newThread/reset": {
-      const nextSession = applySessionThreadView(state.session, action.threadId);
+      const nextSession = syncSessionThreadSelection(state.session, action.threadId);
       return {
         ...state,
         session: {
           ...nextSession,
-          selectedThreadId: action.threadId,
           mainView: "chat",
         },
       };
@@ -630,12 +643,30 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case "session/panel/open":
       return {
         ...state,
-        session: { ...state.session, panelOpen: action.open },
+        session: {
+          ...state.session,
+          panelOpen: action.open,
+          gitPanelOpen: action.open ? false : state.session.gitPanelOpen,
+        },
+      };
+    case "session/gitPanel/open":
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          gitPanelOpen: action.open,
+          panelOpen: action.open ? false : state.session.panelOpen,
+        },
       };
     case "session/panel/tab":
       return {
         ...state,
-        session: { ...state.session, panelOpen: true, panelTab: action.tab },
+        session: {
+          ...state.session,
+          panelOpen: true,
+          gitPanelOpen: false,
+          panelTab: action.tab,
+        },
       };
     case "session/mainView/set":
       return {
@@ -644,6 +675,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...state.session,
           mainView: action.mainView,
           panelOpen: action.mainView === "chat" ? state.session.panelOpen : false,
+          gitPanelOpen: action.mainView === "chat" ? state.session.gitPanelOpen : false,
         },
       };
     case "session/thread":
@@ -667,14 +699,13 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             ? { ...thread, status: { type: "notLoaded" as const } }
             : thread,
         ),
-        selectedThreadId: fallbackSelection,
       };
       const nextSession = activeThreadClosed
-        ? {
-            ...applySessionThreadView({ ...nextSessionBase, threadId: null }, null),
+        ? syncSessionThreadSelection({ ...nextSessionBase, threadId: null }, fallbackSelection)
+        : {
+            ...nextSessionBase,
             selectedThreadId: fallbackSelection,
-          }
-        : nextSessionBase;
+          };
       return {
         ...state,
         session: nextSession,
@@ -684,8 +715,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         session: {
-          ...state.session,
-          selectedThreadId: action.threadId,
+          ...syncSessionThreadSelection(state.session, action.threadId),
           selectedProjectId:
             action.threadId === null
               ? state.session.selectedProjectId
@@ -742,10 +772,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       );
       return {
         ...nextState,
-        session: {
-          ...nextState.session,
-          selectedThreadId,
-        },
+        session: syncSessionThreadSelection(nextState.session, selectedThreadId),
       };
     }
     case "session/projects/load/error":
@@ -777,14 +804,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       }
       return {
         ...nextState,
-        session: {
-          ...nextState.session,
-          selectedThreadId: selectThreadForProject(
+        session: syncSessionThreadSelection(
+          nextState.session,
+          selectThreadForProject(
             nextState,
             action.projectId,
             nextState.session.selectedThreadId,
           ),
-        },
+        ),
       };
     }
     case "session/project/threadAssignment": {
@@ -837,10 +864,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       );
       return {
         ...nextState,
-        session: {
-          ...nextState.session,
-          selectedThreadId: fallbackSelection,
-        },
+        session: syncSessionThreadSelection(nextState.session, fallbackSelection),
       };
     }
     case "session/threads/load/error":
@@ -908,6 +932,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           turnPlanExplanation: null,
           turnPlanSteps: [],
           turnPlanDelta: "",
+          planProposalsByTurnId: {},
           turnDiff: "",
           toolEvents: normalizedToolEvents,
           toolItems: action.toolItems,
@@ -1040,6 +1065,16 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...view,
           turnPlanExplanation: action.explanation,
           turnPlanSteps: action.steps,
+          planProposalsByTurnId: view.activeTurnId
+            ? {
+                ...view.planProposalsByTurnId,
+                [view.activeTurnId]: {
+                  turnId: view.activeTurnId,
+                  explanation: action.explanation,
+                  markdown: view.turnPlanDelta,
+                },
+              }
+            : view.planProposalsByTurnId,
         }));
         if (!nextSession) {
           return state;
@@ -1057,6 +1092,17 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         const nextSession = updateTrackedThreadView(state.session, action.threadId, (view) => ({
           ...view,
           turnPlanDelta: `${view.turnPlanDelta}${action.delta}`,
+          planProposalsByTurnId: {
+            ...view.planProposalsByTurnId,
+            [action.turnId]: {
+              turnId: action.turnId,
+              explanation:
+                view.activeTurnId === action.turnId
+                  ? view.turnPlanExplanation
+                  : (view.planProposalsByTurnId[action.turnId]?.explanation ?? null),
+              markdown: `${view.turnPlanDelta}${action.delta}`,
+            },
+          },
         }));
         if (!nextSession) {
           return state;
@@ -1372,7 +1418,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         },
       };
     case "session/git/requestSuccess":
-      if (state.session.git.requestIdsByMethod[action.method] !== action.requestId) {
+      if (
+        action.method !== "synced-branch-state" &&
+        state.session.git.requestIdsByMethod[action.method] !== action.requestId
+      ) {
         return state;
       }
       return {
@@ -1540,6 +1589,101 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...state.settings,
           saving: false,
           error: action.error,
+        },
+      };
+    case "settings/appearance/load/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          appearance: {
+            ...state.settings.appearance,
+            loading: true,
+            error: null,
+            saveNote: null,
+          },
+        },
+      };
+    case "settings/appearance/load/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          appearance: {
+            ...state.settings.appearance,
+            loading: false,
+            error: null,
+            data: action.appearance,
+            lastLoadedAt: Date.now(),
+          },
+        },
+      };
+    case "settings/appearance/load/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          appearance: {
+            ...state.settings.appearance,
+            loading: false,
+            error: action.error,
+          },
+        },
+      };
+    case "settings/appearance/update":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          appearance: {
+            ...state.settings.appearance,
+            data: {
+              ...state.settings.appearance.data,
+              ...action.patch,
+            },
+            error: null,
+            saveNote: null,
+          },
+        },
+      };
+    case "settings/appearance/save/start":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          appearance: {
+            ...state.settings.appearance,
+            saving: true,
+            error: null,
+            saveNote: null,
+          },
+        },
+      };
+    case "settings/appearance/save/success":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          appearance: {
+            ...state.settings.appearance,
+            saving: false,
+            error: null,
+            saveNote: action.note,
+            data: action.appearance,
+            lastSavedAt: Date.now(),
+          },
+        },
+      };
+    case "settings/appearance/save/error":
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          appearance: {
+            ...state.settings.appearance,
+            saving: false,
+            error: action.error,
+          },
         },
       };
     case "settings/configWarning/upsert": {

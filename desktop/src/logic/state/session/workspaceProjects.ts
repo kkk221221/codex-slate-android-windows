@@ -1,7 +1,7 @@
 import type { ThreadListEntry } from "../appTypes";
 import type { WorkspaceProject } from "../../../shared/appserver";
 
-function normalizePath(value: string): string {
+export function normalizeWorkspacePath(value: string): string {
   let normalized = value.trim();
   if (normalized.startsWith("\\\\?\\UNC\\")) {
     normalized = `\\\\${normalized.slice("\\\\?\\UNC\\".length)}`;
@@ -12,10 +12,10 @@ function normalizePath(value: string): string {
 }
 
 function matchProjectRootLength(thread: ThreadListEntry, project: WorkspaceProject): number {
-  const threadPath = normalizePath(thread.cwd);
+  const threadPath = normalizeWorkspacePath(thread.cwd);
   let bestLength = -1;
   for (const root of project.roots) {
-    const rootPath = normalizePath(root);
+    const rootPath = normalizeWorkspacePath(root);
     if (threadPath === rootPath || threadPath.startsWith(`${rootPath}/`)) {
       bestLength = Math.max(bestLength, rootPath.length);
     }

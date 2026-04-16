@@ -39,6 +39,17 @@ const readConfigMock = vi.fn(async () => ({
     forced_chatgpt_workspace_id: "workspace-from-config",
   },
 }));
+const invokeBrowserSessionMock = vi.fn(async () => ({
+  ok: true,
+  url: "https://example.com",
+  title: "Example",
+}));
+const invokeBrowserHostMock = vi.fn(async () => ({
+  visible: true,
+  controlMode: "assistant",
+  activeTabId: "tab-1",
+  tabs: [],
+}));
 
 function renderLifecycle(state = createInitialState()) {
   const dispatch = vi.fn<(action: AppAction) => void>();
@@ -67,6 +78,8 @@ describe("useApprovalLifecycle", () => {
     requestMock.mockClear();
     readAccountMock.mockClear();
     readConfigMock.mockClear();
+    invokeBrowserSessionMock.mockClear();
+    invokeBrowserHostMock.mockClear();
     window.codex = {
       onServerRequest: onServerRequestMock,
       resolveServerRequest: resolveServerRequestMock,
@@ -77,6 +90,10 @@ describe("useApprovalLifecycle", () => {
       readAccount: readAccountMock,
       readConfig: readConfigMock,
     } as unknown as Window["codex"];
+    window.electronBridge = {
+      invokeBrowserSession: invokeBrowserSessionMock,
+      invokeBrowserHost: invokeBrowserHostMock,
+    } as unknown as Window["electronBridge"];
   });
 
   it("handles all 7 known server request methods explicitly", async () => {
@@ -305,6 +322,211 @@ describe("useApprovalLifecycle", () => {
         }),
       ]),
     );
+  });
+
+  it("auto-resolves embedded_browser dynamic tools through the browser session bridge", async () => {
+    invokeBrowserSessionMock.mockResolvedValueOnce({
+      ok: true,
+      url: "https://example.com",
+      title: "Example Domain",
+    });
+
+    const { dispatch } = renderLifecycle();
+    if (!serverRequestHandler) {
+      throw new Error("Server request handler was not registered");
+    }
+
+    act(() => {
+      serverRequestHandler?.({
+        method: "item/tool/call",
+        id: "req-browser",
+        params: {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          callId: "call-browser",
+          tool: "embedded_browser",
+          arguments: {
+            action: "navigate",
+            url: "https://example.com",
+          },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(resolveServerRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "req-browser", method: "item/tool/call" }),
+        expect.objectContaining({
+          success: true,
+          contentItems: [expect.objectContaining({ text: expect.stringContaining("Example Domain") })],
+        }),
+      );
+    });
+
+    expect(invokeBrowserSessionMock).toHaveBeenCalledWith({
+      type: "navigate",
+      url: "https://example.com",
+    });
+    expect(dispatchedActions(dispatch)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "session/activity/upsert",
+          activity: expect.objectContaining({
+            kind: "dynamicTool",
+            tool: "embedded_browser",
+            status: "completed",
+            success: true,
+          }),
+        }),
+      ]),
+    );
+  });
+
+  it("routes embedded_browser open_external calls through the browser host bridge", async () => {
+    invokeBrowserHostMock.mockResolvedValueOnce({
+      visible: true,
+      controlMode: "assistant",
+      activeTabId: "tab-1",
+      tabs: [{ id: "tab-1", title: "Example", url: "https://example.com", loading: false, canGoBack: false, canGoForward: false, faviconUrl: null }],
+    });
+
+    const { dispatch } = renderLifecycle();
+    if (!serverRequestHandler) {
+      throw new Error("Server request handler was not registered");
+    }
+
+    act(() => {
+      serverRequestHandler?.({
+        method: "item/tool/call",
+        id: "req-browser-host",
+        params: {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          callId: "call-browser-host",
+          tool: "embedded_browser",
+          arguments: {
+            action: "open_external",
+          },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(resolveServerRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "req-browser-host", method: "item/tool/call" }),
+        expect.objectContaining({
+          success: true,
+          contentItems: [expect.objectContaining({ text: "Opened external URL: https://example.com" })],
+        }),
+      );
+    });
+
+    expect(invokeBrowserHostMock).toHaveBeenCalledWith({ type: "openExternal" });
+    expect(dispatchedActions(dispatch)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "session/activity/upsert",
+          activity: expect.objectContaining({
+            tool: "embedded_browser",
+            action: "open_external",
+            url: "https://example.com",
+          }),
+        }),
+      ]),
+    );
+  });
+
+  it("returns snapshot screenshots as inputImage content items", async () => {
+    invokeBrowserSessionMock.mockResolvedValueOnce({
+      url: "https://example.com",
+      title: "Example",
+      readyState: "complete",
+      textExcerpt: "Hello world",
+      htmlExcerpt: null,
+      screenshotDataUrl: "data:image/png;base64,ZmFrZQ==",
+    });
+
+    const { dispatch } = renderLifecycle();
+    if (!serverRequestHandler) {
+      throw new Error("Server request handler was not registered");
+    }
+
+    act(() => {
+      serverRequestHandler?.({
+        method: "item/tool/call",
+        id: "req-browser-snapshot",
+        params: {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          callId: "call-browser-snapshot",
+          tool: "embedded_browser",
+          arguments: {
+            action: "snapshot",
+            includeScreenshot: true,
+          },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(resolveServerRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "req-browser-snapshot", method: "item/tool/call" }),
+        expect.objectContaining({
+          success: true,
+          contentItems: [
+            expect.objectContaining({ type: "inputText", text: expect.stringContaining('"screenshotIncluded": true') }),
+            expect.objectContaining({ type: "inputImage", imageUrl: "data:image/png;base64,ZmFrZQ==" }),
+          ],
+        }),
+      );
+    });
+    expect(dispatchedActions(dispatch)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "session/activity/upsert",
+          activity: expect.objectContaining({
+            tool: "embedded_browser",
+            action: "snapshot",
+            outputText: expect.stringContaining('"screenshotIncluded": true'),
+            outputImages: ["data:image/png;base64,ZmFrZQ=="],
+          }),
+        }),
+      ]),
+    );
+  });
+
+  it("returns argument validation failures from embedded_browser without touching the bridge", async () => {
+    renderLifecycle();
+    if (!serverRequestHandler) {
+      throw new Error("Server request handler was not registered");
+    }
+
+    act(() => {
+      serverRequestHandler?.({
+        method: "item/tool/call",
+        id: "req-browser-invalid",
+        params: {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          callId: "call-browser-invalid",
+          tool: "embedded_browser",
+          arguments: {
+            action: "navigate",
+          },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(resolveServerRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "req-browser-invalid", method: "item/tool/call" }),
+        expect.objectContaining({
+          success: false,
+          contentItems: [expect.objectContaining({ text: expect.stringContaining("non-empty string argument: url") })],
+        }),
+      );
+    });
+    expect(invokeBrowserSessionMock).not.toHaveBeenCalledWith({ type: "navigate" });
   });
 
   it("requires approval before running desktop.execCommand dynamic tool", async () => {

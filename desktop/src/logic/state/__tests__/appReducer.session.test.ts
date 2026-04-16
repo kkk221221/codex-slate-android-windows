@@ -61,6 +61,18 @@ function makeToolEvent(
 }
 
 describe("appReducer session", () => {
+  it("keeps the git panel separate from the shared right panel", () => {
+    let state = createInitialState();
+
+    state = appReducer(state, { type: "session/gitPanel/open", open: true });
+    expect(state.session.gitPanelOpen).toBe(true);
+    expect(state.session.panelOpen).toBe(false);
+
+    state = appReducer(state, { type: "session/panel/tab", tab: "toolEvents" });
+    expect(state.session.panelOpen).toBe(true);
+    expect(state.session.gitPanelOpen).toBe(false);
+  });
+
   it("ignores thread-scoped delta actions for non-active thread", () => {
     let state = createInitialState();
     state = appReducer(state, { type: "session/thread", threadId: "thread-1" });
@@ -129,6 +141,69 @@ describe("appReducer session", () => {
     expect(next.session.selectedThreadId).toBeNull();
   });
 
+  it("activates the selected project thread immediately when workspace projects load in chat view", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-1", "D:/github/codex") });
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-2", "D:/github/other") });
+
+    const next = appReducer(state, {
+      type: "session/projects/load/success",
+      projects: [
+        {
+          id: "project-1",
+          name: "codex",
+          roots: ["D:/github/codex"],
+          primaryRoot: "D:/github/codex",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      selectedProjectId: "project-1",
+      threadProjectIdsByThreadId: { "thread-1": "project-1" },
+    });
+
+    expect(next.session.selectedThreadId).toBe("thread-1");
+    expect(next.session.threadId).toBe("thread-1");
+  });
+
+  it("activates the fallback thread immediately when thread pages load in chat view", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/projects/load/success",
+      projects: [
+        {
+          id: "project-1",
+          name: "codex",
+          roots: ["D:/github/codex"],
+          primaryRoot: "D:/github/codex",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      selectedProjectId: "project-1",
+      threadProjectIdsByThreadId: { "thread-1": "project-1" },
+    });
+
+    const next = appReducer(state, {
+      type: "session/threads/load/success",
+      threads: [makeThread("thread-1", "D:/github/codex")],
+    });
+
+    expect(next.session.selectedThreadId).toBe("thread-1");
+    expect(next.session.threadId).toBe("thread-1");
+  });
+
+  it("treats thread selection as an immediate thread activation", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-1", "D:/one") });
+
+    const next = appReducer(state, { type: "session/thread/select", threadId: "thread-1" });
+
+    expect(next.session.selectedThreadId).toBe("thread-1");
+    expect(next.session.threadId).toBe("thread-1");
+    expect(next.session.mainView).toBe("chat");
+  });
+
   it("clears stale runtime content when switching to a thread without a saved view", () => {
     let state = createInitialState();
     state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-1", "D:/one") });
@@ -168,6 +243,21 @@ describe("appReducer session", () => {
       liveAssistantMarkdown: "assistant thread 1",
       toolEvents: [expect.objectContaining({ threadId: "thread-1", turnId: "turn-1" })],
     });
+  });
+
+  it("falls back to the next available thread immediately when the active thread closes", () => {
+    let state = createInitialState();
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-1", "D:/one") });
+    state = appReducer(state, { type: "session/thread/upsert", thread: makeThread("thread-2", "D:/two") });
+    state = appReducer(state, { type: "session/thread/select", threadId: "thread-1" });
+
+    const next = appReducer(state, {
+      type: "session/thread/closed",
+      threadId: "thread-1",
+    });
+
+    expect(next.session.selectedThreadId).toBe("thread-2");
+    expect(next.session.threadId).toBe("thread-2");
   });
 
   it("restores the saved runtime view when switching back to a previous thread", () => {
@@ -435,6 +525,45 @@ describe("appReducer session", () => {
       delta: "ok",
     });
     expect(matched.session.turnPlanDelta).toBe("ok");
+  });
+
+  it("preserves prior turn plan proposals when a new turn starts", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      prompt: "plan this",
+    });
+    state = appReducer(state, {
+      type: "session/turn/plan",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      explanation: "Explain the plan",
+      steps: [{ step: "A", status: "pending" }],
+    });
+    state = appReducer(state, {
+      type: "session/turn/planDelta",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      itemId: "item-1",
+      delta: "Plan body",
+    });
+
+    state = appReducer(state, {
+      type: "session/turn/start",
+      threadId: "thread-1",
+      turnId: "turn-2",
+      prompt: "Approve and execute the proposed plan.",
+    });
+
+    expect(state.session.turnPlanExplanation).toBeNull();
+    expect(state.session.turnPlanDelta).toBe("");
+    expect(state.session.planProposalsByTurnId["turn-1"]).toEqual({
+      turnId: "turn-1",
+      explanation: "Explain the plan",
+      markdown: "Plan body",
+    });
   });
 
   it("ignores late live events after turn completion", () => {
@@ -962,6 +1091,35 @@ describe("appReducer session", () => {
       toolItems: [],
     });
     expect(state.session.activityCards).toEqual([]);
+  });
+  it("keeps the latest synced git state value even when an older request resolves late", () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: "session/git/requestStart",
+      method: "synced-branch-state",
+      requestId: "older",
+    });
+    state = appReducer(state, {
+      type: "session/git/requestStart",
+      method: "synced-branch-state",
+      requestId: "newer",
+    });
+
+    const next = appReducer(state, {
+      type: "session/git/requestSuccess",
+      method: "synced-branch-state",
+      requestId: "older",
+      value: {
+        cwd: "C:/Users/kkk/Desktop/11",
+        repositoryInitialized: false,
+      },
+    });
+
+    expect(next.session.git.lastSyncedBranchState).toEqual({
+      cwd: "C:/Users/kkk/Desktop/11",
+      repositoryInitialized: false,
+    });
+    expect(next.session.git.errorByMethod["synced-branch-state"]).toBeNull();
   });
 });
 

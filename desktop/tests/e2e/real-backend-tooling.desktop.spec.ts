@@ -63,7 +63,7 @@ describe("real-e2e desktop tooling flows with real codex backend", () => {
       await page.getByPlaceholder(COMPOSER_PLACEHOLDER).fill(prompt);
       await page.locator(".send-btn").click();
 
-      await page.getByText("Tool call completed").waitFor({
+      await page.getByText("Dynamic tool: desktop.echo").waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
       await page.getByText("echo from dynamic tool").waitFor({
@@ -131,13 +131,16 @@ describe("real-e2e desktop tooling flows with real codex backend", () => {
       });
       await page.getByRole("button", { name: "accept", exact: true }).click();
 
-      await page.getByText("Tool call completed").waitFor({
+      await page.getByText("Dynamic tool: desktop.execCommand").waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
       await page.getByText("stdout:").waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
       await page.getByText(/stdout:\s*exec approval flow/).waitFor({
+        timeout: ACTIVE_TIMEOUT_MS,
+      });
+      await page.getByText("Tool approval sent").waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
       await page.getByText("Exec approval flow complete.").waitFor({
@@ -228,9 +231,7 @@ describe("real-e2e desktop tooling flows with real codex backend", () => {
       await page.getByText("request_user_input complete.").waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
-      await page.getByText("Approval request cleared").waitFor({
-        timeout: ACTIVE_TIMEOUT_MS,
-      });
+      expect(await page.getByText("Input required").count()).toBe(0);
 
       const upstreamRequests = await harness.waitForResponsesRequestCount(2, ACTIVE_TIMEOUT_MS);
       const secondRequest = upstreamRequests[1];

@@ -15,6 +15,16 @@ import type {
 } from "../appTypes";
 import type { CommandExecutionApprovalDecision } from "../../../protocol/v2/CommandExecutionApprovalDecision";
 import type { FileChangeApprovalDecision } from "../../../protocol/v2/FileChangeApprovalDecision";
+import type { BrowserHostState } from "../../../shared/browserHost";
+import type {
+  BrowserSessionCommandResult,
+  BrowserSessionSnapshot,
+} from "../../../shared/browserSession";
+import {
+  EMBEDDED_BROWSER_TOOL_NAME,
+  embeddedBrowserRuntimeCommandFromArgs,
+  readEmbeddedBrowserAction,
+} from "../../../shared/embeddedBrowserTool";
 
 export interface UseApprovalLifecycleParams {
   state: AppState;
@@ -344,18 +354,125 @@ function makeToolTextResult(text: string, success: boolean): ServerRequestResult
   };
 }
 
+function makeToolResult(
+  contentItems: ServerRequestResult<"item/tool/call">["contentItems"],
+  success: boolean,
+): ServerRequestResult<"item/tool/call"> {
+  return {
+    contentItems,
+    success,
+  };
+}
+
+function isBrowserSnapshotResult(value: unknown): value is BrowserSessionSnapshot {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      "readyState" in value &&
+      "textExcerpt" in value &&
+      "screenshotDataUrl" in value,
+  );
+}
+
+function isBrowserHostState(value: unknown): value is BrowserHostState {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      "visible" in value &&
+      "controlMode" in value &&
+      "tabs" in value,
+  );
+}
+
+function activeUrlFromBrowserHostState(state: BrowserHostState): string | null {
+  const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId) ?? null;
+  return activeTab?.url ?? null;
+}
+
+function extractOpenedExternalUrl(
+  request: ServerRequestPayload<"item/tool/call">,
+  result: ServerRequestResult<"item/tool/call"> | undefined,
+): string | null {
+  const args = asToolArgs(request.params.arguments);
+  if (request.params.tool === "desktop.openExternal") {
+    return asOptionalString(args.url);
+  }
+  if (request.params.tool !== EMBEDDED_BROWSER_TOOL_NAME) {
+    return null;
+  }
+  if (readEmbeddedBrowserAction(args.action ?? null) !== "open_external") {
+    return null;
+  }
+  const textItems =
+    result?.contentItems?.filter(
+      (item): item is Extract<NonNullable<typeof result.contentItems>[number], { type: "inputText" }> =>
+        item.type === "inputText",
+    ) ?? [];
+  for (const item of textItems) {
+    const match = item.text.match(/Opened external URL:\s*(\S+)/);
+    if (match?.[1]) {
+      return match[1];
+    }
+  }
+  return null;
+}
+
+function browserToolResult(
+  result: BrowserSessionCommandResult | BrowserHostState,
+): ServerRequestResult<"item/tool/call"> {
+  if (isBrowserSnapshotResult(result) && typeof result.screenshotDataUrl === "string") {
+    const { screenshotDataUrl, ...rest } = result;
+    return makeToolResult(
+      [
+        {
+          type: "inputText",
+          text: truncateToolOutput(
+            JSON.stringify(
+              {
+                ...rest,
+                screenshotIncluded: true,
+              },
+              null,
+              2,
+            ),
+          ),
+        },
+        {
+          type: "inputImage",
+          imageUrl: screenshotDataUrl,
+        },
+      ],
+      true,
+    );
+  }
+
+  if (isBrowserHostState(result)) {
+    return makeToolTextResult(JSON.stringify(result, null, 2), true);
+  }
+
+  return makeToolTextResult(JSON.stringify(result, null, 2), true);
+}
+
 function makeDynamicToolActivity(
   request: ServerRequestPayload<"item/tool/call">,
   status: "inProgress" | "completed",
   result?: ServerRequestResult<"item/tool/call">,
 ): AppState["session"]["activityCards"][number] {
   const args = asToolArgs(request.params.arguments);
+  const outputItems = status === "completed" ? result?.contentItems ?? [] : [];
   const outputText =
     status === "completed"
-      ? result?.contentItems
-          ?.map((item) => (item.type === "inputText" ? item.text : `[image] ${item.imageUrl}`))
+      ? outputItems
+          .filter((item): item is Extract<(typeof outputItems)[number], { type: "inputText" }> => item.type === "inputText")
+          .map((item) => item.text)
           .join("\n\n") ?? null
       : null;
+  const outputImages =
+    status === "completed"
+      ? outputItems
+          .filter((item): item is Extract<(typeof outputItems)[number], { type: "inputImage" }> => item.type === "inputImage")
+          .map((item) => item.imageUrl)
+      : [];
   return {
     kind: "dynamicTool",
     id: `activity-${String(request.id)}`,
@@ -364,12 +481,17 @@ function makeDynamicToolActivity(
     threadId: request.params.threadId,
     turnId: request.params.turnId,
     tool: request.params.tool,
+    action:
+      request.params.tool === EMBEDDED_BROWSER_TOOL_NAME
+        ? readEmbeddedBrowserAction(args.action ?? null)
+        : null,
     callId: request.params.callId,
     status,
     argumentsText: JSON.stringify(request.params.arguments ?? {}, null, 2),
     outputText,
+    outputImages,
     success: status === "completed" ? (result?.success ?? null) : null,
-    url: request.params.tool === "desktop.openExternal" ? asOptionalString(args.url) : null,
+    url: extractOpenedExternalUrl(request, result),
   };
 }
 
@@ -459,6 +581,24 @@ async function executeDynamicToolCall(
       sections.push("No output.");
     }
     return makeToolTextResult(sections.join("\n\n"), response.exitCode === 0);
+  }
+
+  if (request.params.tool === EMBEDDED_BROWSER_TOOL_NAME) {
+    try {
+      const runtimeCommand = embeddedBrowserRuntimeCommandFromArgs(request.params.arguments ?? {});
+      if (runtimeCommand.target === "host") {
+        const response = await window.electronBridge.invokeBrowserHost(runtimeCommand.command);
+        if (runtimeCommand.command.type === "openExternal") {
+          const url = activeUrlFromBrowserHostState(response);
+          return makeToolTextResult(url ? `Opened external URL: ${url}` : "Opened current page externally.", true);
+        }
+        return browserToolResult(response);
+      }
+      const response = await window.electronBridge.invokeBrowserSession(runtimeCommand.command);
+      return browserToolResult(response);
+    } catch (error) {
+      return makeToolTextResult(parseErrorMessage(error), false);
+    }
   }
 
   return makeToolTextResult(

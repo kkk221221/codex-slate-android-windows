@@ -9,8 +9,12 @@ function buildController(): SettingsControllerApi {
   return {
     loadSettingsConfig: vi.fn(async () => undefined),
     saveDeveloperInstructions: vi.fn(async () => undefined),
+    loadAppearance: vi.fn(async () => undefined),
+    updateAppearance: vi.fn(),
+    saveAppearance: vi.fn(async () => undefined),
     loadMcpServers: vi.fn(async () => undefined),
     reloadMcpServers: vi.fn(async () => undefined),
+    setEmbeddedBrowserToolEnabled: vi.fn(async () => undefined),
     setMcpServerEnabled: vi.fn(async () => undefined),
     loginMcpServerOauth: vi.fn(async () => undefined),
     addMcpLocalExecutableServer: vi.fn(async () => undefined),
@@ -68,6 +72,37 @@ describe("settings real-state rendering", () => {
     expect(screen.getAllByText("Saved a moment ago").length).toBeGreaterThan(0);
   });
 
+  it("renders the appearance editor and routes edits through the controller", async () => {
+    const user = userEvent.setup();
+    const controller = buildController();
+
+    render(
+      <SettingsScreen
+        ready={false}
+        settingsDomain="appearance"
+        settings={buildSettingsState()}
+        onDomainChange={vi.fn()}
+        onBackToSession={vi.fn()}
+        onDeveloperInstructionsChange={vi.fn()}
+        onStartMcpChat={vi.fn()}
+        controller={controller}
+      />,
+    );
+
+    expect(screen.getByText("Unified desktop styling")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Light" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dark" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "System" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Dark" }));
+    await user.click(screen.getByRole("tab", { name: "Dark palette" }));
+    await user.click(screen.getByRole("button", { name: "Save appearance" }));
+
+    expect(controller.updateAppearance).toHaveBeenCalledWith({ mode: "dark" });
+    expect(screen.getByRole("tab", { name: "Dark palette" })).toHaveAttribute("aria-selected", "true");
+    expect(controller.saveAppearance).toHaveBeenCalledTimes(1);
+  });
+
   it("renders MCP auth statuses from the real protocol enum", () => {
     const settings = buildSettingsState((state) => {
       state.mcp.servers = [
@@ -91,11 +126,49 @@ describe("settings real-state rendering", () => {
       />,
     );
 
+    expect(screen.getByText("Embedded Browser")).toBeInTheDocument();
+    expect(screen.getByText("Built-in desktop tool")).toBeInTheDocument();
     expect(screen.getByText("Connected via OAuth")).toBeInTheDocument();
     expect(screen.getByText("Connected via token")).toBeInTheDocument();
     expect(screen.getByText("No authentication")).toBeInTheDocument();
     expect(screen.getByText("Authentication required")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Connect Account" })).toHaveLength(1);
+  });
+
+  it("routes the embedded browser toggle through the dedicated controller action", async () => {
+    const user = userEvent.setup();
+    const controller = buildController();
+    const settings = buildSettingsState((state) => {
+      state.mcp.servers = [
+        { name: "oauth-server", authStatus: "oAuth", tools: {}, resources: [], resourceTemplates: [] },
+      ];
+    });
+
+    const { container } = render(
+      <SettingsScreen
+        ready={false}
+        settingsDomain="mcp"
+        settings={settings}
+        onDomainChange={vi.fn()}
+        onBackToSession={vi.fn()}
+        onDeveloperInstructionsChange={vi.fn()}
+        onStartMcpChat={vi.fn()}
+        controller={controller}
+      />,
+    );
+
+    const embeddedCard = screen.getByText("Embedded Browser").closest(".mcp-card");
+    expect(embeddedCard).not.toBeNull();
+    const toggle = embeddedCard?.querySelector("button.toggle36");
+    expect(toggle).not.toBeNull();
+    if (!toggle) {
+      throw new Error("Expected embedded browser toggle button");
+    }
+
+    await user.click(toggle);
+
+    expect(controller.setEmbeddedBrowserToolEnabled).toHaveBeenCalledWith(true);
+    expect(container.querySelectorAll(".mcp-card").length).toBeGreaterThan(0);
   });
 
   it("renders rate-limit snapshots with plan and credits metadata", () => {

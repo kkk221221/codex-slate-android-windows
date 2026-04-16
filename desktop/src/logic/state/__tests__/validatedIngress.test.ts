@@ -73,6 +73,7 @@ describe("validateNotificationIngress", () => {
       approvals: [],
       resolvedApprovalRequests: [],
       allowWritesUnder: [],
+      planProposalsByTurnId: {},
     };
 
     const result = validateNotificationIngress(

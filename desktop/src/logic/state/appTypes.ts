@@ -35,6 +35,8 @@ import type { RateLimitSnapshot } from "../../protocol/v2/RateLimitSnapshot";
 import type { Account } from "../../protocol/v2/Account";
 import type { AuthMode } from "../../protocol/AuthMode";
 import type { WorkspaceProject } from "../../shared/appserver";
+import type { AppearanceSettings } from "../../shared/appearance";
+import { createDefaultAppearanceSettings } from "../../shared/appearance";
 
 export type PageId = "session" | "settings";
 export type ConnectionState = "idle" | "initializing" | "ready" | "error";
@@ -57,13 +59,21 @@ export interface TranscriptEntry {
   turnId?: string | null;
 }
 
+export interface PlanProposalEntry {
+  turnId: string;
+  explanation: string | null;
+  markdown: string;
+}
+
 export interface ThreadListEntry {
   id: string;
   preview: string;
   name: string | null;
   modelProvider: string;
   cwd: string;
+  /** Unix timestamp in milliseconds used by desktop state/UI. */
   createdAt: number;
+  /** Unix timestamp in milliseconds used by desktop state/UI. */
   updatedAt: number;
   status: Thread["status"];
   archived: boolean;
@@ -238,10 +248,12 @@ interface SessionActivityBase {
 export interface DynamicToolActivityCard extends SessionActivityBase {
   kind: "dynamicTool";
   tool: string;
+  action: string | null;
   callId: string;
   status: "inProgress" | "completed";
   argumentsText: string;
   outputText: string | null;
+  outputImages: string[];
   success: boolean | null;
   url: string | null;
 }
@@ -271,6 +283,7 @@ export interface SessionThreadViewState {
   turnPlanExplanation: string | null;
   turnPlanSteps: TurnPlanStep[];
   turnPlanDelta: string;
+  planProposalsByTurnId: Record<string, PlanProposalEntry>;
   turnDiff: string;
   toolEvents: ToolEventEntry[];
   toolItems: ThreadItem[];
@@ -305,6 +318,7 @@ export interface SessionState {
   interrupting: boolean;
   steering: boolean;
   panelOpen: boolean;
+  gitPanelOpen: boolean;
   panelTab: SessionPanelTab;
   startDraft: SessionTurnStartDraft;
   running: boolean;
@@ -315,6 +329,7 @@ export interface SessionState {
   turnPlanExplanation: string | null;
   turnPlanSteps: TurnPlanStep[];
   turnPlanDelta: string;
+  planProposalsByTurnId: Record<string, PlanProposalEntry>;
   turnDiff: string;
   toolEvents: ToolEventEntry[];
   toolItems: ThreadItem[];
@@ -427,6 +442,16 @@ export interface AccountSettingsState {
   lastLoginError: string | null;
 }
 
+export interface AppearanceSettingsState {
+  loading: boolean;
+  saving: boolean;
+  error: string | null;
+  saveNote: string | null;
+  lastLoadedAt: number | null;
+  lastSavedAt: number | null;
+  data: AppearanceSettings;
+}
+
 export interface SettingsState {
   loading: boolean;
   saving: boolean;
@@ -446,6 +471,7 @@ export interface SettingsState {
   account: AccountSettingsState;
   accountRateLimits: AccountRateLimitsState;
   modelsByok: ModelByokSettingsState;
+  appearance: AppearanceSettingsState;
 }
 
 export interface AppState {
@@ -472,6 +498,7 @@ export type AppAction =
   | { type: "session/rollback/draft"; value: string }
   | { type: "session/newThread/reset"; threadId: string | null }
   | { type: "session/panel/open"; open: boolean }
+  | { type: "session/gitPanel/open"; open: boolean }
   | { type: "session/panel/tab"; tab: SessionPanelTab }
   | { type: "session/thread"; threadId: string | null }
   | { type: "session/thread/closed"; threadId: string }
@@ -506,7 +533,12 @@ export type AppAction =
       toolEvents: ToolEventEntry[];
       toolItems: ThreadItem[];
     }
-  | { type: "session/turn/start"; threadId: string; turnId: string; prompt: string }
+  | {
+      type: "session/turn/start";
+      threadId: string;
+      turnId: string;
+      prompt: string;
+    }
   | { type: "session/turn/startedRemote"; threadId: string; turnId: string }
   | {
       type: "session/turn/status";
@@ -568,6 +600,17 @@ export type AppAction =
   | { type: "settings/save/start" }
   | { type: "settings/save/success"; note: string; savedValue: string }
   | { type: "settings/save/error"; error: string }
+  | { type: "settings/appearance/load/start" }
+  | { type: "settings/appearance/load/success"; appearance: AppearanceSettings }
+  | { type: "settings/appearance/load/error"; error: string }
+  | { type: "settings/appearance/update"; patch: Partial<AppearanceSettings> }
+  | { type: "settings/appearance/save/start" }
+  | {
+      type: "settings/appearance/save/success";
+      appearance: AppearanceSettings;
+      note: string;
+    }
+  | { type: "settings/appearance/save/error"; error: string }
   | { type: "settings/configWarning/upsert"; warning: ConfigWarningNotification }
   | { type: "settings/configWarning/dismiss"; summary: string }
   | { type: "settings/deprecationNotice/upsert"; notice: DeprecationNoticeNotification }
@@ -684,6 +727,7 @@ export const INITIAL_APP_STATE: AppState = {
     interrupting: false,
     steering: false,
     panelOpen: false,
+    gitPanelOpen: false,
     panelTab: "toolEvents",
     startDraft: {
       model: null,
@@ -704,6 +748,7 @@ export const INITIAL_APP_STATE: AppState = {
     turnPlanExplanation: null,
     turnPlanSteps: [],
     turnPlanDelta: "",
+    planProposalsByTurnId: {},
     turnDiff: "",
     toolEvents: [],
     toolItems: [],
@@ -790,6 +835,15 @@ export const INITIAL_APP_STATE: AppState = {
       supportedProviders: [],
       providerVerify: {},
       lastAppliedAt: null,
+    },
+    appearance: {
+      loading: false,
+      saving: false,
+      error: null,
+      saveNote: null,
+      lastLoadedAt: null,
+      lastSavedAt: null,
+      data: createDefaultAppearanceSettings(),
     },
   },
 };

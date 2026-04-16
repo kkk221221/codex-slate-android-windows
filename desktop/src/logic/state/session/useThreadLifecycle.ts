@@ -3,7 +3,8 @@ import type { Thread } from "../../../protocol/v2/Thread";
 import { parseErrorMessage } from "../eventFlow";
 import { hydrateFromTurns } from "./sessionModel";
 import type { AppAction, AppState, ThreadListEntry } from "../appTypes";
-import { DEFAULT_DYNAMIC_TOOLS } from "./dynamicTools";
+import { toThreadListEntryFromProtocol } from "../threadTime";
+import { getDynamicToolsForConfig } from "./dynamicTools";
 import { resolvePreferredProjectRoot, resolveThreadProjectId } from "./workspaceProjects";
 
 export interface UseThreadLifecycleParams {
@@ -33,18 +34,7 @@ export interface ThreadLifecycleApi {
 }
 
 function toThreadListEntry(thread: Thread, archived: boolean): ThreadListEntry {
-  return {
-    id: thread.id,
-    preview: thread.preview,
-    name: thread.name,
-    modelProvider: thread.modelProvider,
-    cwd: thread.cwd,
-    createdAt: thread.createdAt,
-    updatedAt: thread.updatedAt,
-    status: thread.status,
-    archived,
-    ephemeral: thread.ephemeral,
-  };
+  return toThreadListEntryFromProtocol(thread, archived);
 }
 
 function mergeThreads(items: ThreadListEntry[]): ThreadListEntry[] {
@@ -339,7 +329,7 @@ export function useThreadLifecycle({
         ephemeral: false,
         experimentalRawEvents: false,
         persistExtendedHistory: true,
-        dynamicTools: DEFAULT_DYNAMIC_TOOLS,
+        dynamicTools: getDynamicToolsForConfig(state.settings.config),
       });
       await ensureThreadWorkspaceProject(toThreadListEntry(response.thread, false));
       dispatch({
@@ -356,7 +346,14 @@ export function useThreadLifecycle({
         error: parseErrorMessage(error),
       });
     }
-  }, [dispatch, ensureThreadWorkspaceProject, ready, state.session.projects, state.session.selectedProjectId]);
+  }, [
+    dispatch,
+    ensureThreadWorkspaceProject,
+    ready,
+    state.session.projects,
+    state.session.selectedProjectId,
+    state.settings.config,
+  ]);
 
   const renameSelectedThread = useCallback(async (name: string) => {
     const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;

@@ -5,6 +5,52 @@ import type { AppAction } from "../appTypes";
 import { useSettingsController } from "../settings/useSettingsController";
 
 describe("useSettingsController", () => {
+  it("loads appearance settings and persists updates", async () => {
+    const dispatch = vi.fn<(action: AppAction) => void>();
+    const state = createInitialState();
+    const appearance = {
+      ...state.settings.appearance.data,
+      mode: "dark" as const,
+      contrast: 68,
+      translucentSidebar: false,
+    };
+    const readAppearanceSettings = vi.fn(async () => appearance);
+    const writeAppearanceSettings = vi.fn(async (next: typeof appearance) => next);
+
+    window.codex = {
+      readAppearanceSettings,
+      writeAppearanceSettings,
+    } as unknown as Window["codex"];
+
+    const hook = renderHook(() => useSettingsController({ state, dispatch, ready: true }));
+
+    await act(async () => {
+      await hook.result.current.loadAppearance();
+    });
+
+    expect(readAppearanceSettings).toHaveBeenCalledTimes(1);
+    expect(
+      dispatch.mock.calls.some(([action]) => action.type === "settings/appearance/load/success"),
+    ).toBe(true);
+
+    act(() => {
+      hook.result.current.updateAppearance({ contrast: 72, translucentSidebar: true });
+    });
+
+    expect(
+      dispatch.mock.calls.some(([action]) => action.type === "settings/appearance/update"),
+    ).toBe(true);
+
+    await act(async () => {
+      await hook.result.current.saveAppearance();
+    });
+
+    expect(writeAppearanceSettings).toHaveBeenCalled();
+    expect(
+      dispatch.mock.calls.some(([action]) => action.type === "settings/appearance/save/success"),
+    ).toBe(true);
+  });
+
   it("loads mcp servers and dispatches success actions", async () => {
     const dispatch = vi.fn<(action: AppAction) => void>();
     const state = createInitialState();

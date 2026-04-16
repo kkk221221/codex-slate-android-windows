@@ -2,7 +2,8 @@
 import type { Thread } from "../../../protocol/v2/Thread";
 import { parseErrorMessage } from "../eventFlow";
 import type { AppAction, AppState, ThreadListEntry } from "../appTypes";
-import { DEFAULT_DYNAMIC_TOOLS } from "./dynamicTools";
+import { toThreadListEntryFromProtocol } from "../threadTime";
+import { getDynamicToolsForConfig } from "./dynamicTools";
 import { resolvePreferredProjectRoot, resolveThreadProjectId } from "./workspaceProjects";
 
 export interface UseTurnLifecycleParams {
@@ -13,23 +14,16 @@ export interface UseTurnLifecycleParams {
 
 export interface TurnLifecycleApi {
   runTurn: () => Promise<void>;
+  runTurnWithOverrides: (options: {
+    prompt: string;
+    startDraftPatch?: Partial<AppState["session"]["startDraft"]>;
+  }) => Promise<void>;
   interruptTurn: () => Promise<void>;
   steerTurn: () => Promise<void>;
 }
 
 function toThreadListEntry(thread: Thread): ThreadListEntry {
-  return {
-    id: thread.id,
-    preview: thread.preview,
-    name: thread.name,
-    modelProvider: thread.modelProvider,
-    cwd: thread.cwd,
-    createdAt: thread.createdAt,
-    updatedAt: thread.updatedAt,
-    status: thread.status,
-    archived: false,
-    ephemeral: thread.ephemeral,
-  };
+  return toThreadListEntryFromProtocol(thread, false);
 }
 
 function asUserText(text: string) {
@@ -101,39 +95,40 @@ export function useTurnLifecycle({
     ],
   );
 
-  const runTurn = useCallback(async () => {
+  const runTurnWithOverrides = useCallback(async ({
+    prompt: rawPrompt,
+    startDraftPatch,
+  }: {
+    prompt: string;
+    startDraftPatch?: Partial<AppState["session"]["startDraft"]>;
+  }) => {
     if (!ready || state.session.running) {
       return;
     }
 
-    const prompt = state.session.promptDraft.trim();
+    const prompt = rawPrompt.trim();
     if (!prompt) {
       return;
     }
 
-    let threadId = state.session.threadId;
+    const draft = {
+      ...state.session.startDraft,
+      ...startDraftPatch,
+    };
+
+    let threadId = state.session.selectedThreadId ?? state.session.threadId;
     const buildTurnStartParams = (resolvedThreadId: string) => ({
       threadId: resolvedThreadId,
       input: [asUserText(prompt)],
-      ...(state.session.startDraft.cwd !== null ? { cwd: state.session.startDraft.cwd } : {}),
-      ...(state.session.startDraft.model !== null ? { model: state.session.startDraft.model } : {}),
-      ...(state.session.startDraft.effort !== null ? { effort: state.session.startDraft.effort } : {}),
-      ...(state.session.startDraft.summary !== null ? { summary: state.session.startDraft.summary } : {}),
-      ...(state.session.startDraft.personality !== null
-        ? { personality: state.session.startDraft.personality }
-        : {}),
-      ...(state.session.startDraft.outputSchema !== null
-        ? { outputSchema: state.session.startDraft.outputSchema }
-        : {}),
-      ...(state.session.startDraft.collaborationMode !== null
-        ? { collaborationMode: state.session.startDraft.collaborationMode }
-        : {}),
-      ...(state.session.startDraft.approvalPolicy !== null
-        ? { approvalPolicy: state.session.startDraft.approvalPolicy }
-        : {}),
-      ...(state.session.startDraft.sandboxPolicy !== null
-        ? { sandboxPolicy: state.session.startDraft.sandboxPolicy }
-        : {}),
+      ...(draft.cwd !== null ? { cwd: draft.cwd } : {}),
+      ...(draft.model !== null ? { model: draft.model } : {}),
+      ...(draft.effort !== null ? { effort: draft.effort } : {}),
+      ...(draft.summary !== null ? { summary: draft.summary } : {}),
+      ...(draft.personality !== null ? { personality: draft.personality } : {}),
+      ...(draft.outputSchema !== null ? { outputSchema: draft.outputSchema } : {}),
+      ...(draft.collaborationMode !== null ? { collaborationMode: draft.collaborationMode } : {}),
+      ...(draft.approvalPolicy !== null ? { approvalPolicy: draft.approvalPolicy } : {}),
+      ...(draft.sandboxPolicy !== null ? { sandboxPolicy: draft.sandboxPolicy } : {}),
     });
     const startPersistentThread = async () => {
       const projectRoot = resolvePreferredProjectRoot(
@@ -145,7 +140,7 @@ export function useTurnLifecycle({
         ephemeral: false,
         experimentalRawEvents: false,
         persistExtendedHistory: true,
-        dynamicTools: DEFAULT_DYNAMIC_TOOLS,
+        dynamicTools: getDynamicToolsForConfig(state.settings.config),
       });
       await ensureThreadWorkspaceProject(toThreadListEntry(response.thread));
       dispatch({
@@ -207,22 +202,23 @@ export function useTurnLifecycle({
   }, [
     dispatch,
     ready,
-    state.session.promptDraft,
-    state.session.running,
-    state.session.startDraft.approvalPolicy,
-    state.session.startDraft.collaborationMode,
-    state.session.startDraft.cwd,
-    state.session.startDraft.effort,
-    state.session.startDraft.outputSchema,
-    state.session.startDraft.personality,
-    state.session.startDraft.summary,
-    state.session.startDraft.model,
-    state.session.startDraft.sandboxPolicy,
-    state.session.selectedProjectId,
     state.session.projects,
-    state.session.threadProjectIdsByThreadId,
+    state.session.running,
+    state.session.selectedProjectId,
+    state.session.startDraft,
+    state.session.selectedThreadId,
     state.session.threadId,
+    state.settings.config,
     ensureThreadWorkspaceProject,
+  ]);
+
+  const runTurn = useCallback(async () => {
+    await runTurnWithOverrides({
+      prompt: state.session.promptDraft,
+    });
+  }, [
+    state.session.promptDraft,
+    runTurnWithOverrides,
   ]);
 
   const interruptTurn = useCallback(async () => {
@@ -278,6 +274,7 @@ export function useTurnLifecycle({
 
   return {
     runTurn,
+    runTurnWithOverrides,
     interruptTurn,
     steerTurn,
   };

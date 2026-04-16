@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { extractDesktopGlobalState } from "../desktopStateMigration";
+import { DEFAULT_APPEARANCE_SETTINGS } from "../../shared/appearance";
 
 describe("desktopStateMigration", () => {
   it("copies only desktop-owned keys out of a shared global state payload", () => {
@@ -15,6 +16,7 @@ describe("desktopStateMigration", () => {
       "electron-saved-workspace-roots": ["D:\\github\\codex"],
       "active-workspace-roots": ["D:\\github\\codex"],
       "electron-workspace-root-labels": { "D:\\github\\codex": "codex" },
+      appearance: DEFAULT_APPEARANCE_SETTINGS,
       "electron-persisted-atom-state": { foo: "bar" },
       "prompt-history": ["should", "not", "move"],
     });
@@ -30,6 +32,7 @@ describe("desktopStateMigration", () => {
       "electron-saved-workspace-roots": ["D:\\github\\codex"],
       "active-workspace-roots": ["D:\\github\\codex"],
       "electron-workspace-root-labels": { "D:\\github\\codex": "codex" },
+      appearance: DEFAULT_APPEARANCE_SETTINGS,
     });
   });
 });

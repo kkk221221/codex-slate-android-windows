@@ -13,6 +13,7 @@ export const DESKTOP_GLOBAL_STATE_KEYS = [
   "electron-saved-workspace-roots",
   "active-workspace-roots",
   "electron-workspace-root-labels",
+  "appearance",
   "local-environment-active-file",
   "worktree-keep-count",
   "thread-worktree-owners",

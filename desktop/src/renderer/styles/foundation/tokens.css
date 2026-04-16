@@ -1,0 +1,151 @@
+:root {
+  color-scheme: light;
+  font-family: var(--theme-ui-font-family, "Segoe UI Variable Text", "Inter", system-ui, sans-serif);
+  background: transparent;
+  color: var(--theme-fg, #27211b);
+  --theme-app-bg: #f4f1eb;
+  --theme-app-bg-overlay: #f7f3ee;
+  --theme-sidebar-bg: rgba(250, 246, 241, 0.84);
+  --theme-sidebar-solid-bg: #efe8df;
+  --theme-sidebar-highlight: rgba(255, 255, 255, 0.26);
+  --theme-surface: #fbf7f2;
+  --theme-surface-elevated: #fffdfa;
+  --theme-surface-subtle: #f0ebe4;
+  --theme-surface-hover: #f5ede6;
+  --theme-surface-quiet: color-mix(in srgb, var(--theme-surface) 92%, var(--theme-fg));
+  --theme-surface-raised: color-mix(in srgb, var(--theme-surface-elevated) 94%, white);
+  --theme-overlay: rgba(29, 23, 18, 0.16);
+  --theme-fg: #27211b;
+  --theme-fg-muted: #73675d;
+  --theme-fg-soft: #978a7e;
+  --theme-border: #d9cfc4;
+  --theme-border-strong: #c8bbad;
+  --theme-divider: #e4dad0;
+  --theme-accent: #c07a5d;
+  --theme-accent-soft: #efd9ce;
+  --theme-accent-text: #fffaf3;
+  --theme-danger: #c85a55;
+  --theme-warn: #b78b3b;
+  --theme-success: #3f8962;
+  --theme-info: #437bb7;
+  --theme-success-soft: color-mix(in srgb, var(--theme-success) 12%, var(--theme-surface));
+  --theme-danger-soft: color-mix(in srgb, var(--theme-danger) 12%, var(--theme-surface));
+  --theme-warn-soft: color-mix(in srgb, var(--theme-warn) 12%, var(--theme-surface));
+  --theme-info-soft: color-mix(in srgb, var(--theme-info) 12%, var(--theme-surface));
+  --theme-focus-ring: rgba(192, 122, 93, 0.28);
+  --theme-code-bg: color-mix(in srgb, var(--theme-surface-subtle) 88%, var(--theme-fg));
+  --theme-code-bg-strong: color-mix(in srgb, var(--theme-surface-subtle) 94%, var(--theme-fg));
+  --theme-code-border: color-mix(in srgb, var(--theme-border) 82%, var(--theme-fg));
+  --theme-shadow-sm: 0 10px 18px -12px rgba(47, 38, 32, 0.08);
+  --theme-shadow-md: 0 18px 34px -12px rgba(47, 38, 32, 0.12);
+  --theme-shadow-lg: 0 28px 60px -18px rgba(47, 38, 32, 0.16);
+  --theme-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.58);
+  --theme-radius-sm: 10px;
+  --theme-radius-md: 14px;
+  --theme-radius-lg: 18px;
+  --theme-radius-xl: 24px;
+  --theme-content-surface-radius: 22px;
+  --theme-ui-font-family: "Segoe UI Variable Text", "Inter", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --theme-code-font-family: "Cascadia Code", "Iosevka Fixed", "SFMono-Regular", Consolas, monospace;
+  --theme-ui-font-size: 15px;
+  --theme-code-font-size: 13px;
+  --theme-contrast: 48;
+  --app-ui-font-family: var(--theme-ui-font-family);
+  --app-code-font-family: var(--theme-code-font-family);
+  --app-ui-font-size: var(--theme-ui-font-size);
+  --app-code-font-size: var(--theme-code-font-size);
+  --app-base-bg: var(--theme-app-bg);
+  --app-sidebar-bg: var(--theme-sidebar-solid-bg);
+  --app-base-acrylic-bg: rgba(247, 243, 238, 0.72);
+  --app-sidebar-acrylic-bg: var(--theme-sidebar-bg);
+  --app-acrylic-border: rgba(255, 255, 255, 0.34);
+  --app-acrylic-highlight: var(--theme-sidebar-highlight);
+  --app-acrylic-shadow: var(--theme-shadow-sm);
+  --app-surface-bg: var(--theme-surface);
+  --app-surface-elevated-bg: var(--theme-surface-elevated);
+  --content-surface-bg: var(--theme-surface);
+  --content-surface-radius: var(--theme-content-surface-radius);
+  --content-surface-border: var(--theme-border);
+  --content-surface-shadow: var(--theme-shadow-md), var(--theme-shadow-inset);
+  --app-foreground: var(--theme-fg);
+  --app-muted: var(--theme-fg-muted);
+  --app-border: var(--theme-border);
+  --app-divider: var(--theme-divider);
+  --app-accent: var(--theme-accent);
+  --app-accent-soft: var(--theme-accent-soft);
+  --app-accent-text: var(--theme-accent-text);
+  --app-danger: var(--theme-danger);
+  --app-warn: var(--theme-warn);
+  --app-success: var(--theme-success);
+  --app-info: var(--theme-info);
+  --app-contrast: var(--theme-contrast);
+  --app-radius-sm: var(--theme-radius-sm);
+  --app-radius-md: var(--theme-radius-md);
+  --app-radius-lg: var(--theme-radius-lg);
+  --app-radius-xl: var(--theme-radius-xl);
+  --surface-quiet-bg: color-mix(in srgb, var(--theme-surface) 92%, var(--theme-fg));
+  --surface-soft-bg: color-mix(in srgb, var(--theme-surface) 96%, var(--theme-fg));
+  --surface-strong-bg: color-mix(in srgb, var(--theme-surface-subtle) 86%, white);
+  --surface-border: var(--theme-border);
+  --surface-divider: var(--theme-divider);
+}
+
+html[data-theme="dark"],
+html[data-theme-resolved="dark"] {
+  color-scheme: dark;
+}
+
+html[data-theme="light"],
+html[data-theme-resolved="light"] {
+  color-scheme: light;
+}
+
+html[data-sidebar-style="solid"] {
+  --app-sidebar-acrylic-bg: var(--theme-sidebar-solid-bg);
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: var(--theme-fg);
+  font-family: var(--theme-ui-font-family);
+  font-size: var(--theme-ui-font-size);
+}
+
+body,
+#root {
+  overflow: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+code,
+pre,
+tt,
+kbd {
+  font-family: var(--theme-code-font-family);
+  font-size: var(--theme-code-font-size);
+}
+
+.session-icon--material {
+  font-family: "Material Symbols Rounded", sans-serif;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

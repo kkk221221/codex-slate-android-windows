@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -12,6 +13,8 @@ import type { CollaborationMode } from "../protocol/CollaborationMode";
 import type { ReasoningEffort } from "../protocol/ReasoningEffort";
 import type { AskForApproval } from "../protocol/v2/AskForApproval";
 import type { SandboxPolicy } from "../protocol/v2/SandboxPolicy";
+import type { ResolvedAppearanceMode } from "../shared/appearance";
+import type { BrowserHostCommand, BrowserHostState } from "../shared/browserHost";
 import {
   type ApprovalDecisionInput,
   AppStoreProvider,
@@ -25,6 +28,8 @@ import {
 import { SessionApprovals } from "./components/session/SessionApprovals";
 import { SessionComposer } from "./components/session/SessionComposer";
 import { SessionExecutionPlan } from "./components/session/SessionExecutionPlan";
+import { SessionGitPanel } from "./components/session/SessionGitPanel";
+import { SessionIcon } from "./components/session/SessionIcon";
 import { SessionNewThreadView } from "./components/session/SessionNewThreadView";
 import { SessionRightPanel } from "./components/session/SessionRightPanel";
 import { SessionRuntimeCards } from "./components/session/SessionRuntimeCards";
@@ -42,15 +47,28 @@ import {
   SESSION_SIDEBAR_EXPAND_THRESHOLD,
 } from "./components/session/sidebarLayout";
 import {
+  clampSessionRightPanelWidth,
+  persistSessionRightPanelWidth,
+  readSessionRightPanelWidth,
+  SESSION_RIGHT_PANEL_DEFAULT_WIDTH,
+  SESSION_RIGHT_PANEL_MAX_WIDTH,
+  SESSION_RIGHT_PANEL_MIN_WIDTH,
+} from "./components/session/rightPanelLayout";
+import { persistPinnedThreadIds, readPinnedThreadIds } from "./components/session/threadPinPrefs";
+import {
   ConfirmStopTurnCard,
-  ConfirmThreadArchiveCard,
 } from "./components/session/SystemCards";
 import { ModalDialog } from "./components/shared/ModalDialog";
 import { WindowChrome } from "./components/shared/WindowChrome";
 import { SettingsScreen } from "./components/settings/SettingsScreen";
 import { ensureDevCodexStub } from "./devCodexStub";
+import {
+  applyAppearanceToRoot,
+  getSystemAppearanceMode,
+  watchSystemAppearance,
+} from "./theme/appearanceRoot";
 import { bootstrapWindowsSandbox } from "./windowsSandboxBootstrap";
-import { resolveThreadProjectId } from "../logic/state/session/workspaceProjects";
+import { normalizeWorkspacePath, resolveThreadProjectId } from "../logic/state/session/workspaceProjects";
 
 const CLIENT_INFO = {
   name: "codex-full",
@@ -64,6 +82,7 @@ const MCP_BUILD_VIA_CHAT_PROMPT =
   "Help me add an MCP server to this project. I need the config shape, auth requirements, and the exact config edits.";
 const AUTOMATION_CHAT_PROMPT =
   "Help me create an automation for this workspace. Ask for schedule, scope, and output if needed, then propose it using the app's automation format.";
+const APPROVE_AND_EXECUTE_PLAN_PROMPT = "Approve and execute the proposed plan.";
 const FULL_ACCESS_APPROVAL_POLICY: AskForApproval = "never";
 const FULL_ACCESS_SANDBOX_POLICY: SandboxPolicy = { type: "dangerFullAccess" };
 
@@ -94,6 +113,153 @@ function extractDiffStats(value: unknown): { added: number; removed: number } {
   return { added, removed };
 }
 
+function extractGitStateCwd(value: unknown): string | null {
+  const record = asRecord(value);
+  return asNullableString(record?.cwd);
+}
+
+function sameWorkspacePath(left: string | null, right: string | null): boolean {
+  if (!left || !right) {
+    return false;
+  }
+  return normalizeWorkspacePath(left) === normalizeWorkspacePath(right);
+}
+
+type CommitNextStep = "commit" | "commitAndPush" | "commitAndCreatePr";
+type CommitRecoveryAction = "push" | "pushAndCreatePr" | "createPr";
+
+interface CommitChangeStats {
+  filesChanged: number;
+  linesAdded: number;
+  linesRemoved: number;
+}
+
+interface CommitDialogData {
+  repositoryInitialized: boolean;
+  repositoryRoot: string | null;
+  branchName: string | null;
+  allChanges: CommitChangeStats;
+  stagedChanges: CommitChangeStats;
+  stagedFiles: number;
+  unstagedFiles: number;
+  untrackedFiles: number;
+  hasChanges: boolean;
+  hasStagedChanges: boolean;
+  push: {
+    available: boolean;
+    reason: string | null;
+    upstreamBranch: string | null;
+  };
+  createPullRequest: {
+    available: boolean;
+    reason: string | null;
+    repositoryLabel: string | null;
+  };
+}
+
+interface CommitRecoveryState {
+  resolvedMessage: string;
+  action: CommitRecoveryAction;
+}
+
+interface StableGitMetadataState {
+  cwd: string;
+  value: unknown;
+}
+
+interface GitChangesPanelState {
+  cwd: string;
+  stagedDiff: string;
+  unstagedDiff: string;
+  untrackedDiff: string;
+  branchDiff: string;
+  branchBaseLabel: string | null;
+  branchHeadLabel: string | null;
+}
+
+function buildEmptyGitChangesPanelState(cwd: string): GitChangesPanelState {
+  return {
+    cwd,
+    stagedDiff: "",
+    unstagedDiff: "",
+    untrackedDiff: "",
+    branchDiff: "",
+    branchBaseLabel: null,
+    branchHeadLabel: null,
+  };
+}
+
+function asFiniteNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function asNullableString(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function extractCommitChangeStats(value: unknown): CommitChangeStats {
+  const record = asRecord(value);
+  if (!record) {
+    return { filesChanged: 0, linesAdded: 0, linesRemoved: 0 };
+  }
+  return {
+    filesChanged: asFiniteNumber(record.filesChanged),
+    linesAdded: asFiniteNumber(record.linesAdded),
+    linesRemoved: asFiniteNumber(record.linesRemoved),
+  };
+}
+
+function parseCommitDialogData(value: unknown): CommitDialogData {
+  const record = asRecord(value);
+  const pushRecord = asRecord(record?.push);
+  const createPullRequestRecord = asRecord(record?.createPullRequest);
+  return {
+    repositoryInitialized: record?.repositoryInitialized === true,
+    repositoryRoot: asNullableString(record?.repositoryRoot),
+    branchName: asNullableString(record?.branchName),
+    allChanges: extractCommitChangeStats(record?.allChanges),
+    stagedChanges: extractCommitChangeStats(record?.stagedChanges),
+    stagedFiles: asFiniteNumber(record?.stagedFiles),
+    unstagedFiles: asFiniteNumber(record?.unstagedFiles),
+    untrackedFiles: asFiniteNumber(record?.untrackedFiles),
+    hasChanges: record?.hasChanges === true,
+    hasStagedChanges: record?.hasStagedChanges === true,
+    push: {
+      available: pushRecord?.available === true,
+      reason: asNullableString(pushRecord?.reason),
+      upstreamBranch: asNullableString(pushRecord?.upstreamBranch),
+    },
+    createPullRequest: {
+      available: createPullRequestRecord?.available === true,
+      reason: asNullableString(createPullRequestRecord?.reason),
+      repositoryLabel: asNullableString(createPullRequestRecord?.repositoryLabel),
+    },
+  };
+}
+
+function extractIsGitRepository(value: unknown): boolean | null {
+  const record = asRecord(value);
+  if (typeof record?.isGitRepository !== "boolean") {
+    return null;
+  }
+  return record.isGitRepository;
+}
+
+function extractUnifiedDiff(value: unknown, key: string): string {
+  const record = asRecord(value);
+  const diffRecord = asRecord(record?.[key]);
+  return typeof diffRecord?.unifiedDiff === "string" ? diffRecord.unifiedDiff : "";
+}
+
+function splitCommitMessageParts(message: string): { subject: string; body: string } {
+  const normalized = message.trim();
+  const [subject, ...rest] = normalized.split(/\r?\n/);
+  return {
+    subject: subject?.trim() ?? "",
+    body: rest.join("\n").trim(),
+  };
+}
+
 function workspaceLabelFromCwd(cwd: string | null): string | null {
   if (!cwd) {
     return null;
@@ -105,6 +271,21 @@ function workspaceLabelFromCwd(cwd: string | null): string | null {
 
 function modeLabel(mode: CollaborationMode | null): string {
   return mode?.mode === "plan" ? "Plan" : "Code";
+}
+
+function buildCollaborationMode(
+  mode: "default" | "plan",
+  model: string,
+  effort: ReasoningEffort | null,
+): CollaborationMode {
+  return {
+    mode,
+    settings: {
+      model,
+      reasoning_effort: effort,
+      developer_instructions: null,
+    },
+  };
 }
 
 function effortLabel(value: ReasoningEffort | null): string {
@@ -144,23 +325,52 @@ function SessionApp() {
   const hydratedThreadRef = useRef<string | null>(null);
   const [availableModels, setAvailableModels] = useState<Array<{ model: string; displayName: string }>>([]);
   const [commitDialogOpen, setCommitDialogOpen] = useState(false);
-  const [commitMessage, setCommitMessage] = useState("chore: update");
+  const [commitDialogData, setCommitDialogData] = useState<CommitDialogData | null>(null);
+  const [commitDialogLoading, setCommitDialogLoading] = useState(false);
+  const [commitMessage, setCommitMessage] = useState("");
+  const [commitIncludeUnstaged, setCommitIncludeUnstaged] = useState(true);
+  const [commitNextStep, setCommitNextStep] = useState<CommitNextStep>("commit");
+  const [commitRecovery, setCommitRecovery] = useState<CommitRecoveryState | null>(null);
   const [commitError, setCommitError] = useState<string | null>(null);
   const [commitSubmitting, setCommitSubmitting] = useState(false);
+  const [stableGitMetadataState, setStableGitMetadataState] = useState<StableGitMetadataState | null>(null);
+  const [gitChangesState, setGitChangesState] = useState<GitChangesPanelState | null>(null);
+  const [gitChangesLoading, setGitChangesLoading] = useState(false);
+  const [gitChangesError, setGitChangesError] = useState<string | null>(null);
+  const [gitChangesActionBusy, setGitChangesActionBusy] = useState(false);
+  const [gitChangesActionError, setGitChangesActionError] = useState<string | null>(null);
   const [automationDialogOpen, setAutomationDialogOpen] = useState(false);
   const [voiceDialogOpen, setVoiceDialogOpen] = useState(false);
-  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
+  const [systemAppearanceMode, setSystemAppearanceMode] = useState<ResolvedAppearanceMode>(() =>
+    getSystemAppearanceMode(typeof window !== "undefined" ? window : null),
+  );
+  const [browserHostState, setBrowserHostState] = useState<BrowserHostState>({
+    visible: false,
+    controlMode: "assistant",
+    activeTabId: null,
+    tabs: [],
+  });
   const [windowsSandboxFallbackReason, setWindowsSandboxFallbackReason] = useState<string | null>(null);
   const [composerOverlayHeight, setComposerOverlayHeight] = useState(160);
+  const [pinnedThreadIds, setPinnedThreadIds] = useState(() =>
+    readPinnedThreadIds(typeof window !== "undefined" ? window.localStorage : null),
+  );
   const [sidebarLayout, setSidebarLayout] = useState(() =>
     readSessionSidebarLayout(typeof window !== "undefined" ? window.localStorage : null),
   );
   const [sidebarResizing, setSidebarResizing] = useState(false);
+  const [rightPanelWidth, setRightPanelWidth] = useState(() =>
+    readSessionRightPanelWidth(typeof window !== "undefined" ? window.localStorage : null),
+  );
+  const [rightPanelResizing, setRightPanelResizing] = useState(false);
   const composerStackRef = useRef<HTMLDivElement | null>(null);
   const sessionLayoutRef = useRef<HTMLDivElement | null>(null);
+  const sessionSurfaceBodyRef = useRef<HTMLDivElement | null>(null);
   const sidebarResizePointerIdRef = useRef<number | null>(null);
   const sidebarLayoutRef = useRef(sidebarLayout);
+  const rightPanelResizePointerIdRef = useRef<number | null>(null);
+  const rightPanelWidthRef = useRef(rightPanelWidth);
   const selectedThreadId = state.session.selectedThreadId ?? state.session.threadId;
   const sidebarCollapsed = sidebarLayout.collapsed;
 
@@ -169,8 +379,20 @@ function SessionApp() {
   }, [sidebarLayout]);
 
   useEffect(() => {
+    rightPanelWidthRef.current = rightPanelWidth;
+  }, [rightPanelWidth]);
+
+  useEffect(() => {
     persistSessionSidebarLayout(sidebarLayout, typeof window !== "undefined" ? window.localStorage : null);
   }, [sidebarLayout]);
+
+  useEffect(() => {
+    persistSessionRightPanelWidth(rightPanelWidth, typeof window !== "undefined" ? window.localStorage : null);
+  }, [rightPanelWidth]);
+
+  useEffect(() => {
+    persistPinnedThreadIds(pinnedThreadIds, typeof window !== "undefined" ? window.localStorage : null);
+  }, [pinnedThreadIds]);
 
   useEffect(() => {
     if (mountedRef.current) {
@@ -224,6 +446,39 @@ function SessionApp() {
       });
     })();
   }, [dispatch]);
+
+  const loadAppearance = settingsController.loadAppearance;
+  useEffect(() => {
+    if (state.settings.appearance.lastLoadedAt !== null || state.settings.appearance.loading) {
+      return;
+    }
+    void loadAppearance();
+  }, [loadAppearance, state.settings.appearance.lastLoadedAt, state.settings.appearance.loading]);
+
+  useEffect(() => {
+    return watchSystemAppearance(
+      typeof window !== "undefined" ? window : null,
+      setSystemAppearanceMode,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!window.electronBridge?.onBrowserHostStateChange || !window.electronBridge?.invokeBrowserHost) {
+      return;
+    }
+    const unsubscribe = window.electronBridge.onBrowserHostStateChange((nextState) => {
+      setBrowserHostState(nextState);
+    });
+    void window.electronBridge
+      .invokeBrowserHost({ type: "getState" })
+      .then((nextState) => {
+        setBrowserHostState(nextState);
+      })
+      .catch(() => {
+        // Keep the default empty state in browser-only dev mode or if the host is unavailable.
+      });
+    return unsubscribe;
+  }, []);
 
   const loadWorkspaceProjects = controller.loadWorkspaceProjects;
   const loadThreads = controller.loadThreads;
@@ -306,26 +561,252 @@ function SessionApp() {
   const currentCwd = selectedThread?.cwd ?? selectedProject?.primaryRoot ?? null;
   const workspaceLabel = selectedProject?.name ?? workspaceLabelFromCwd(currentCwd);
 
+  const readStableMetadata = controller.readStableMetadata;
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
+    if (!currentCwd) {
+      setStableGitMetadataState(null);
+      return;
+    }
+    let cancelled = false;
+    setStableGitMetadataState((previous) =>
+      previous && sameWorkspacePath(previous.cwd, currentCwd) ? previous : null,
+    );
+    void readStableMetadata(currentCwd)
+      .then((value) => {
+        if (cancelled) {
+          return;
+        }
+        setStableGitMetadataState({ cwd: currentCwd, value });
+      })
+      .catch((error) => {
+        if (cancelled) {
+          return;
+        }
+        const parsed = parseErrorMessage(error);
+        dispatch({ type: "session/error", error: parsed });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentCwd, dispatch, readStableMetadata, ready]);
+
+  const currentStableGitMetadata =
+    currentCwd !== null && stableGitMetadataState && sameWorkspacePath(stableGitMetadataState.cwd, currentCwd)
+      ? stableGitMetadataState.value
+      : null;
+  const gitRepositoryInitialized = extractIsGitRepository(currentStableGitMetadata);
+  const currentGitChangesState =
+    currentCwd !== null && gitChangesState && sameWorkspacePath(gitChangesState.cwd, currentCwd)
+      ? gitChangesState
+      : null;
+
   const refreshSyncedBranchState = controller.refreshSyncedBranchState;
   useEffect(() => {
-    if (!ready || !currentCwd) {
+    if (!ready || !currentCwd || gitRepositoryInitialized !== true) {
       return;
     }
     void refreshSyncedBranchState(currentCwd).catch((error) => {
       dispatch({ type: "session/error", error: parseErrorMessage(error) });
     });
-  }, [currentCwd, dispatch, ready, refreshSyncedBranchState, selectedThreadId]);
+  }, [currentCwd, dispatch, gitRepositoryInitialized, ready, refreshSyncedBranchState]);
 
-  const diffStats = extractDiffStats(state.session.git.lastSyncedBranchState);
-  const gitBusy =
-    Boolean(state.session.git.requestingByMethod["synced-branch-state"]) ||
+  const runGitMethod = controller.runGitMethod;
+  const loadGitChanges = useCallback(async (cwd: string) => {
+    setGitChangesLoading(true);
+    setGitChangesError(null);
+    setGitChangesActionError(null);
+    try {
+      const [trackedChanges, untrackedChanges, branchChanges] = await Promise.all([
+        runGitMethod("staged-and-unstaged-changes", { cwd }),
+        runGitMethod("untracked-changes", { cwd }),
+        runGitMethod("branch-changes", { cwd }),
+      ]);
+      const branchRecord = asRecord(branchChanges);
+      setGitChangesState({
+        cwd,
+        stagedDiff: extractUnifiedDiff(trackedChanges, "stagedChanges"),
+        unstagedDiff: extractUnifiedDiff(trackedChanges, "unstagedChanges"),
+        untrackedDiff: extractUnifiedDiff(untrackedChanges, "untrackedChanges"),
+        branchDiff: extractUnifiedDiff(branchChanges, "branchChanges"),
+        branchBaseLabel: asNullableString(branchRecord?.baseBranch),
+        branchHeadLabel: asNullableString(branchRecord?.branch),
+      });
+    } catch (error) {
+      setGitChangesError(parseErrorMessage(error));
+    } finally {
+      setGitChangesLoading(false);
+    }
+  }, [runGitMethod]);
+
+  const resetGitChangesPanelState = useCallback((cwd: string) => {
+    setGitChangesState(buildEmptyGitChangesPanelState(cwd));
+    setGitChangesError(null);
+    setGitChangesLoading(false);
+  }, []);
+
+  const refreshGitChangesPanel = useCallback(async (cwd: string, metadata?: unknown | null) => {
+    let resolvedMetadata = metadata;
+    if (!resolvedMetadata) {
+      resolvedMetadata = await controller.readStableMetadata(cwd);
+      setStableGitMetadataState({ cwd, value: resolvedMetadata });
+    }
+    if (extractIsGitRepository(resolvedMetadata) !== true) {
+      resetGitChangesPanelState(cwd);
+      return;
+    }
+    await Promise.all([
+      controller.refreshSyncedBranchState(cwd),
+      loadGitChanges(cwd),
+    ]);
+  }, [controller, loadGitChanges, resetGitChangesPanelState]);
+
+  const refreshGitUi = useCallback(async (cwd: string, metadata?: unknown | null) => {
+    if (state.session.gitPanelOpen) {
+      await refreshGitChangesPanel(cwd, metadata);
+      return;
+    }
+    await controller.refreshSyncedBranchState(cwd);
+  }, [controller, refreshGitChangesPanel, state.session.gitPanelOpen]);
+
+  useEffect(() => {
+    if (!currentCwd) {
+      setGitChangesState(null);
+      setGitChangesError(null);
+      setGitChangesLoading(false);
+      setGitChangesActionError(null);
+      setGitChangesActionBusy(false);
+      return;
+    }
+    setGitChangesState((previous) =>
+      previous && sameWorkspacePath(previous.cwd, currentCwd) ? previous : null,
+    );
+    setGitChangesError(null);
+    setGitChangesLoading(false);
+    setGitChangesActionError(null);
+    setGitChangesActionBusy(false);
+  }, [currentCwd]);
+
+  useEffect(() => {
+    if (!state.session.gitPanelOpen || !currentCwd) {
+      return;
+    }
+    void refreshGitChangesPanel(currentCwd, currentStableGitMetadata).catch((error) => {
+      setGitChangesError(parseErrorMessage(error));
+      setGitChangesLoading(false);
+    });
+  }, [currentCwd, currentStableGitMetadata, refreshGitChangesPanel, state.session.gitPanelOpen]);
+
+  const readCommitDialogState = controller.readCommitDialogState;
+  useEffect(() => {
+    if (!commitDialogOpen || !currentCwd) {
+      return;
+    }
+    let cancelled = false;
+    setCommitDialogLoading(true);
+    void readCommitDialogState(currentCwd)
+      .then((value) => {
+        if (cancelled) {
+          return;
+        }
+        setCommitDialogData(parseCommitDialogData(value));
+      })
+      .catch((error) => {
+        if (cancelled) {
+          return;
+        }
+        const parsed = parseErrorMessage(error);
+        setCommitError(parsed);
+        dispatch({ type: "session/error", error: parsed });
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCommitDialogLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [commitDialogOpen, currentCwd, dispatch, readCommitDialogState]);
+
+  const currentSyncedBranchState =
+    currentCwd !== null && sameWorkspacePath(extractGitStateCwd(state.session.git.lastSyncedBranchState), currentCwd)
+      ? state.session.git.lastSyncedBranchState
+      : null;
+  const diffStats = gitRepositoryInitialized === true ? extractDiffStats(currentSyncedBranchState) : { added: 0, removed: 0 };
+  const shouldShowInitRepositoryAction = gitRepositoryInitialized === false;
+  const gitStatusBusy =
+    Boolean(state.session.git.requestingByMethod["stable-metadata"]) ||
+    Boolean(state.session.git.requestingByMethod["synced-branch-state"]);
+  const gitPrimaryActionBusy =
+    Boolean(state.session.git.requestingByMethod["commit-dialog-state"]) ||
+    Boolean(state.session.git.requestingByMethod["git-init-repo"]) ||
     Boolean(state.session.git.requestingByMethod.commit) ||
-    Boolean(state.session.git.requestingByMethod["create-worktree"]);
+    Boolean(state.session.git.requestingByMethod.push) ||
+    Boolean(state.session.git.requestingByMethod["create-pull-request"]);
+  const gitBusy =
+    gitStatusBusy ||
+    gitPrimaryActionBusy ||
+    Boolean(state.session.git.requestingByMethod["create-worktree"]) ||
+    Boolean(state.session.git.requestingByMethod["stage-changes"]) ||
+    Boolean(state.session.git.requestingByMethod["unstage-changes"]) ||
+    Boolean(state.session.git.requestingByMethod["restore-changes"]);
   const gitError =
+    state.session.git.errorByMethod["stable-metadata"] ??
     state.session.git.errorByMethod["synced-branch-state"] ??
+    state.session.git.errorByMethod["commit-dialog-state"] ??
+    state.session.git.errorByMethod["git-init-repo"] ??
     state.session.git.errorByMethod.commit ??
+    state.session.git.errorByMethod.push ??
+    state.session.git.errorByMethod["create-pull-request"] ??
     state.session.git.errorByMethod["create-worktree"] ??
+    state.session.git.errorByMethod["stage-changes"] ??
+    state.session.git.errorByMethod["unstage-changes"] ??
+    state.session.git.errorByMethod["restore-changes"] ??
     null;
+  const commitHasRecovery = commitRecovery !== null;
+  const commitSelectedChanges = commitIncludeUnstaged
+    ? commitDialogData?.allChanges ?? { filesChanged: 0, linesAdded: 0, linesRemoved: 0 }
+    : commitDialogData?.stagedChanges ?? { filesChanged: 0, linesAdded: 0, linesRemoved: 0 };
+  const canCommitForScope = commitIncludeUnstaged
+    ? commitDialogData?.hasChanges === true
+    : commitDialogData?.hasStagedChanges === true;
+  const commitNextStepAvailable =
+    commitNextStep === "commit"
+      ? true
+      : commitNextStep === "commitAndPush"
+        ? commitDialogData?.push.available === true
+        : commitDialogData?.createPullRequest.available === true;
+  const commitContinueLabel = commitHasRecovery
+    ? commitRecovery.action === "push"
+      ? "Retry push"
+      : commitRecovery.action === "createPr"
+        ? "Retry create PR"
+        : "Retry push and create PR"
+    : commitSubmitting
+      ? "Continuing..."
+      : "Continue";
+  const commitScopeHint = commitIncludeUnstaged
+    ? "All tracked and untracked changes will be included."
+    : "Only already staged changes will be committed.";
+  const commitScopeDisabledReason = commitIncludeUnstaged
+    ? null
+    : commitDialogData && !commitDialogData.hasStagedChanges
+      ? "No staged changes are available."
+      : null;
+  const commitBranchLabel = commitDialogData?.branchName ?? "Detached HEAD";
+  const commitChangesLabel = commitDialogLoading
+    ? "Loading..."
+    : commitSelectedChanges.filesChanged > 0
+      ? `${commitSelectedChanges.filesChanged} files, +${commitSelectedChanges.linesAdded} -${commitSelectedChanges.linesRemoved}`
+      : "Clean";
+  const commitContinueDisabled =
+    commitSubmitting ||
+    commitDialogLoading ||
+    !currentCwd ||
+    (commitHasRecovery ? false : !canCommitForScope || !commitNextStepAvailable);
 
   const toolInputApproval = state.session.approvals.find(
     (approval): approval is ToolInputApprovalRequest => approval.kind === "toolInput",
@@ -362,14 +843,144 @@ function SessionApp() {
     });
   };
 
-  const onCommit = () => {
+  const closeCommitDialog = () => {
+    if (commitSubmitting) {
+      return;
+    }
+    setCommitDialogOpen(false);
+    setCommitDialogData(null);
+    setCommitDialogLoading(false);
+    setCommitMessage("");
+    setCommitIncludeUnstaged(true);
+    setCommitNextStep("commit");
+    setCommitRecovery(null);
+    setCommitError(null);
+  };
+
+  const onInitializeRepository = useCallback(async () => {
+    if (!currentCwd) {
+      dispatch({ type: "session/error", error: "No cwd available for repository initialization" });
+      return;
+    }
+    try {
+      await controller.initializeRepository(currentCwd);
+      const metadata = await controller.readStableMetadata(currentCwd);
+      setStableGitMetadataState({ cwd: currentCwd, value: metadata });
+      if (extractIsGitRepository(metadata) === true) {
+        await refreshGitUi(currentCwd, metadata);
+        if (!state.session.gitPanelOpen) {
+          resetGitChangesPanelState(currentCwd);
+        }
+      }
+    } catch (error) {
+      dispatch({ type: "session/error", error: parseErrorMessage(error) });
+    }
+  }, [controller, currentCwd, dispatch, refreshGitUi, resetGitChangesPanelState, state.session.gitPanelOpen]);
+
+  const onOpenChangesPanel = () => {
+    if (state.session.gitPanelOpen) {
+      controller.setGitPanelOpen(false);
+      return;
+    }
+    controller.setGitPanelOpen(true);
+    if (!currentCwd) {
+      setGitChangesState(null);
+      setGitChangesError(null);
+      setGitChangesLoading(false);
+    } else if (gitRepositoryInitialized === false) {
+      resetGitChangesPanelState(currentCwd);
+    } else {
+      setGitChangesLoading(true);
+      setGitChangesError(null);
+    }
+  };
+
+  const runGitChangesMutation = useCallback(async (method: string, paths: string[]) => {
+    if (!currentCwd || gitRepositoryInitialized !== true) {
+      return;
+    }
+    setGitChangesActionBusy(true);
+    setGitChangesActionError(null);
+    try {
+      await runGitMethod(method, { cwd: currentCwd, paths });
+      await refreshGitChangesPanel(currentCwd, currentStableGitMetadata);
+    } catch (error) {
+      const parsed = parseErrorMessage(error);
+      setGitChangesActionError(parsed);
+      dispatch({ type: "session/error", error: parsed });
+    } finally {
+      setGitChangesActionBusy(false);
+    }
+  }, [currentCwd, currentStableGitMetadata, dispatch, gitRepositoryInitialized, refreshGitChangesPanel, runGitMethod]);
+
+  const onCommit = async () => {
     if (!currentCwd) {
       dispatch({ type: "session/error", error: "No cwd available for commit" });
       return;
     }
-    setCommitMessage("chore: update");
+    let repositoryInitialized = gitRepositoryInitialized;
+    if (repositoryInitialized === null) {
+      try {
+        const metadata = await controller.readStableMetadata(currentCwd);
+        setStableGitMetadataState({ cwd: currentCwd, value: metadata });
+        repositoryInitialized = extractIsGitRepository(metadata);
+      } catch (error) {
+        dispatch({ type: "session/error", error: parseErrorMessage(error) });
+        return;
+      }
+    }
+    if (repositoryInitialized === null) {
+      dispatch({ type: "session/error", error: "Unable to determine whether the current directory is a Git repository" });
+      return;
+    }
+    if (repositoryInitialized === false) {
+      await onInitializeRepository();
+      return;
+    }
+    setCommitDialogData(null);
+    setCommitDialogLoading(true);
+    setCommitMessage("");
+    setCommitIncludeUnstaged(true);
+    setCommitNextStep("commit");
+    setCommitRecovery(null);
     setCommitError(null);
     setCommitDialogOpen(true);
+  };
+
+  const runCommitPostAction = async (cwd: string, resolvedMessage: string, action: CommitRecoveryAction) => {
+    const { subject, body } = splitCommitMessageParts(resolvedMessage);
+    if (action === "push") {
+      await controller.pushChanges({ cwd });
+      return;
+    }
+    if (action === "createPr") {
+      const result = await controller.createPullRequest({
+        cwd,
+        title: subject || resolvedMessage,
+        body,
+      });
+      const resultRecord = asRecord(result);
+      const createdUrl = asNullableString(resultRecord?.message);
+      if (createdUrl?.startsWith("http")) {
+        await window.codex.openExternal(createdUrl);
+      }
+      return;
+    }
+    await controller.pushChanges({ cwd });
+    try {
+      const result = await controller.createPullRequest({
+        cwd,
+        title: subject || resolvedMessage,
+        body,
+      });
+      const resultRecord = asRecord(result);
+      const createdUrl = asNullableString(resultRecord?.message);
+      if (createdUrl?.startsWith("http")) {
+        await window.codex.openExternal(createdUrl);
+      }
+    } catch (error) {
+      throw new Error(`create-pr:${parseErrorMessage(error)}`);
+    }
   };
 
   const submitCommit = async () => {
@@ -377,22 +988,78 @@ function SessionApp() {
       setCommitError("No cwd available for commit.");
       return;
     }
-    const message = commitMessage.trim();
-    if (!message) {
-      setCommitError("Commit message is required.");
-      return;
-    }
     setCommitSubmitting(true);
     setCommitError(null);
     try {
-      await controller.commitChanges({
-        cwd: currentCwd,
-        message,
-        includeUnstaged: true,
-      });
-      await controller.refreshSyncedBranchState(currentCwd);
-      setCommitDialogOpen(false);
-      setCommitMessage("chore: update");
+      if (commitRecovery) {
+        try {
+          await runCommitPostAction(currentCwd, commitRecovery.resolvedMessage, commitRecovery.action);
+          await controller.refreshSyncedBranchState(currentCwd);
+          closeCommitDialog();
+        } catch (error) {
+          const parsed = parseErrorMessage(error);
+          const failedAfterPush = parsed.startsWith("create-pr:");
+          const cleanMessage = failedAfterPush ? parsed.slice("create-pr:".length).trim() : parsed;
+          setCommitRecovery({
+            resolvedMessage: commitRecovery.resolvedMessage,
+            action: failedAfterPush ? "createPr" : commitRecovery.action,
+          });
+          setCommitError(cleanMessage);
+        }
+        return;
+      }
+
+      if (!canCommitForScope) {
+        setCommitError(commitScopeDisabledReason ?? "No changes are available for the selected commit scope.");
+        return;
+      }
+      if (!commitNextStepAvailable) {
+        setCommitError(
+          commitNextStep === "commitAndPush"
+            ? commitDialogData?.push.reason ?? "Push is unavailable."
+            : commitDialogData?.createPullRequest.reason ?? "Pull request creation is unavailable.",
+        );
+        return;
+      }
+
+      const submittedMessage = commitMessage.trim();
+      const commitResult = asRecord(
+        await controller.commitChanges({
+          cwd: currentCwd,
+          message: submittedMessage,
+          includeUnstaged: commitIncludeUnstaged,
+        }),
+      );
+      const commitResultMessage = asNullableString(commitResult?.message);
+      const resolvedMessage =
+        submittedMessage ||
+        (commitResultMessage ? commitResultMessage.replace(/^[0-9a-f]{7,}\s+/, "") : "") ||
+        "chore: update workspace changes";
+
+      if (commitNextStep === "commit") {
+        await refreshGitUi(currentCwd, currentStableGitMetadata);
+        closeCommitDialog();
+        return;
+      }
+
+      const recoveryAction: CommitRecoveryAction =
+        commitNextStep === "commitAndPush" ? "push" : "pushAndCreatePr";
+      try {
+        await runCommitPostAction(currentCwd, resolvedMessage, recoveryAction);
+        await refreshGitUi(currentCwd, currentStableGitMetadata);
+        closeCommitDialog();
+      } catch (error) {
+        await refreshGitUi(currentCwd, currentStableGitMetadata);
+        const parsed = parseErrorMessage(error);
+        const failedAfterPush = parsed.startsWith("create-pr:");
+        const cleanMessage = failedAfterPush ? parsed.slice("create-pr:".length).trim() : parsed;
+        setCommitRecovery({
+          resolvedMessage,
+          action: failedAfterPush ? "createPr" : recoveryAction,
+        });
+        setCommitError(`Commit created, but the next step failed. ${cleanMessage}`);
+        dispatch({ type: "session/error", error: `Commit created, but the next step failed. ${cleanMessage}` });
+      }
     } catch (error) {
       const parsed = parseErrorMessage(error);
       setCommitError(parsed);
@@ -407,12 +1074,62 @@ function SessionApp() {
       dispatch({ type: "session/error", error: "No cwd available for worktree create" });
       return;
     }
-    void controller
-      .createWorktree({ cwd: currentCwd })
-      .then(() => controller.refreshSyncedBranchState(currentCwd))
-      .catch((error) => {
-        dispatch({ type: "session/error", error: parseErrorMessage(error) });
+    void onCreateWorktreeForThread(currentCwd);
+  };
+
+  const onCreateWorktreeForThread = async (cwd: string) => {
+    try {
+      await controller.createWorktree({ cwd });
+      await controller.refreshSyncedBranchState(cwd);
+    } catch (error) {
+      dispatch({ type: "session/error", error: parseErrorMessage(error) });
+    }
+  };
+
+  const onArchiveThread = async (threadId: string) => {
+    try {
+      await window.codex.archiveThread({ threadId });
+      dispatch({
+        type: "session/thread/archiveState",
+        threadId,
+        archived: true,
       });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        threadId,
+        error: parseErrorMessage(error),
+      });
+    }
+  };
+
+  const onUnarchiveThread = async (threadId: string) => {
+    try {
+      await window.codex.unarchiveThread({ threadId });
+      dispatch({
+        type: "session/thread/archiveState",
+        threadId,
+        archived: false,
+      });
+    } catch (error) {
+      dispatch({
+        type: "session/error",
+        threadId,
+        error: parseErrorMessage(error),
+      });
+    }
+  };
+
+  const onToggleArchiveThread = (threadId: string) => {
+    const thread = state.session.threads.find((entry) => entry.id === threadId) ?? null;
+    if (!thread) {
+      return;
+    }
+    if (thread.archived) {
+      void onUnarchiveThread(threadId);
+      return;
+    }
+    void onArchiveThread(threadId);
   };
 
   const onAddDirectory = () => {
@@ -432,11 +1149,21 @@ function SessionApp() {
     if (!selectedThreadId) {
       return;
     }
-    if (selectedThread?.archived) {
-      void controller.unarchiveSelectedThread();
-      return;
-    }
-    setArchiveDialogOpen(true);
+    onToggleArchiveThread(selectedThreadId);
+  };
+
+  const onTogglePinnedThread = (threadId: string) => {
+    setPinnedThreadIds((current) => {
+      if (current[threadId]) {
+        const next = { ...current };
+        delete next[threadId];
+        return next;
+      }
+      return {
+        ...current,
+        [threadId]: true,
+      };
+    });
   };
 
   const requestStopTurn = () => {
@@ -447,16 +1174,8 @@ function SessionApp() {
   };
 
   const onSelectMode = (mode: "default" | "plan") => {
-    const model = resolvedModelDraft;
     controller.updateTurnStartDraft({
-      collaborationMode: {
-        mode,
-        settings: {
-          model,
-          reasoning_effort: state.session.startDraft.effort,
-          developer_instructions: null,
-        },
-      },
+      collaborationMode: buildCollaborationMode(mode, resolvedModelDraft, state.session.startDraft.effort),
     });
   };
 
@@ -523,6 +1242,22 @@ function SessionApp() {
     dispatch({ type: "session/prompt", prompt });
   };
 
+  const onApprovePlanExecution = () => {
+    const executionMode = buildCollaborationMode(
+      "default",
+      resolvedModelDraft,
+      state.session.startDraft.effort,
+    );
+    controller.updateTurnStartDraft({ collaborationMode: executionMode });
+    dispatch({ type: "session/mainView/set", mainView: "chat" });
+    void controller.runTurnWithOverrides({
+      prompt: APPROVE_AND_EXECUTE_PLAN_PROMPT,
+      startDraftPatch: {
+        collaborationMode: executionMode,
+      },
+    });
+  };
+
   const onSubmitApproval = (approvalId: string, decision: ApprovalDecisionInput) => {
     void controller.submitApproval(approvalId, decision);
   };
@@ -547,34 +1282,22 @@ function SessionApp() {
     controller.updateTurnStartDraft({ model: nextModel });
   };
 
-  if (state.page === "settings") {
-    return (
-      <div className="window-shell window-shell--settings">
-        <WindowChrome variant="settings" />
-        <div className="window-shell__body">
-          <SettingsScreen
-            ready={ready}
-            settingsDomain={state.settingsDomain}
-            settings={state.settings}
-            controller={settingsController}
-            onDomainChange={(domain) => dispatch({ type: "ui/page", page: "settings", settingsDomain: domain })}
-            onBackToSession={() => dispatch({ type: "ui/page", page: "session" })}
-            onDeveloperInstructionsChange={(value) => dispatch({ type: "settings/draft", value })}
-            onStartMcpChat={() => {
-              dispatch({ type: "session/mainView/set", mainView: "chat" });
-              dispatch({ type: "session/prompt", prompt: MCP_BUILD_VIA_CHAT_PROMPT });
-              dispatch({ type: "ui/page", page: "session" });
-            }}
-          />
-        </div>
-      </div>
-    );
-  }
-
   const mainView = state.session.mainView;
   const showChat = mainView === "chat";
   const showNewThread = mainView === "newThread";
   const showComposerView = mainView === "chat" || mainView === "newThread";
+  const sidePanelOpen = showChat && (state.session.panelOpen || state.session.gitPanelOpen);
+
+  useLayoutEffect(() => {
+    if (typeof document === "undefined") {
+      return;
+    }
+    applyAppearanceToRoot(
+      document.documentElement,
+      state.settings.appearance.data,
+      systemAppearanceMode,
+    );
+  }, [state.settings.appearance.data, systemAppearanceMode]);
 
   useLayoutEffect(() => {
     if (!showComposerView) {
@@ -640,6 +1363,38 @@ function SessionApp() {
     return () => observer.disconnect();
   }, [sidebarCollapsed]);
 
+  useLayoutEffect(() => {
+    if (!sidePanelOpen) {
+      return;
+    }
+
+    const node = sessionSurfaceBodyRef.current;
+    if (!node) {
+      return;
+    }
+
+    const clampToLayout = () => {
+      const layoutWidth = node.getBoundingClientRect().width;
+      const nextWidth = clampSessionRightPanelWidth(rightPanelWidthRef.current, layoutWidth);
+      if (nextWidth !== rightPanelWidthRef.current) {
+        setRightPanelWidth(nextWidth);
+      }
+    };
+
+    clampToLayout();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", clampToLayout);
+      return () => window.removeEventListener("resize", clampToLayout);
+    }
+
+    const observer = new ResizeObserver(() => {
+      clampToLayout();
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [sidePanelOpen]);
+
   useEffect(() => {
     if (!sidebarResizing) {
       return;
@@ -703,6 +1458,59 @@ function SessionApp() {
       window.removeEventListener("pointercancel", onPointerCancel);
     };
   }, [sidebarResizing]);
+
+  useEffect(() => {
+    if (!rightPanelResizing) {
+      return;
+    }
+
+    const finishResize = () => {
+      rightPanelResizePointerIdRef.current = null;
+      setRightPanelResizing(false);
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (rightPanelResizePointerIdRef.current !== event.pointerId) {
+        return;
+      }
+
+      const layoutNode = sessionSurfaceBodyRef.current;
+      if (!layoutNode) {
+        return;
+      }
+
+      const layoutRect = layoutNode.getBoundingClientRect();
+      const rawWidth = layoutRect.right - event.clientX;
+      const nextWidth = clampSessionRightPanelWidth(rawWidth, layoutRect.width);
+      if (nextWidth !== rightPanelWidthRef.current) {
+        setRightPanelWidth(nextWidth);
+      }
+    };
+
+    const onPointerUp = (event: PointerEvent) => {
+      if (rightPanelResizePointerIdRef.current !== event.pointerId) {
+        return;
+      }
+      finishResize();
+    };
+
+    const onPointerCancel = (event: PointerEvent) => {
+      if (rightPanelResizePointerIdRef.current !== event.pointerId) {
+        return;
+      }
+      finishResize();
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+    };
+  }, [rightPanelResizing]);
 
   const onToggleSidebarCollapsed = () => {
     setSidebarLayout((current) => ({
@@ -778,6 +1586,60 @@ function SessionApp() {
     }
   };
 
+  const onRightPanelResizerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !sidePanelOpen) {
+      return;
+    }
+
+    if (!sessionSurfaceBodyRef.current) {
+      return;
+    }
+
+    event.preventDefault();
+    rightPanelResizePointerIdRef.current = event.pointerId;
+    setRightPanelResizing(true);
+  };
+
+  const onRightPanelResizerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!sidePanelOpen) {
+      return;
+    }
+
+    const layoutNode = sessionSurfaceBodyRef.current;
+    const layoutWidth = layoutNode?.getBoundingClientRect().width ?? Number.POSITIVE_INFINITY;
+
+    switch (event.key) {
+      case "ArrowLeft":
+        event.preventDefault();
+        setRightPanelWidth((current) => clampSessionRightPanelWidth(current + 16, layoutWidth));
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        setRightPanelWidth((current) => clampSessionRightPanelWidth(current - 16, layoutWidth));
+        break;
+      case "Home":
+        event.preventDefault();
+        setRightPanelWidth(clampSessionRightPanelWidth(SESSION_RIGHT_PANEL_MIN_WIDTH, layoutWidth));
+        break;
+      case "End":
+        event.preventDefault();
+        setRightPanelWidth(clampSessionRightPanelWidth(SESSION_RIGHT_PANEL_MAX_WIDTH, layoutWidth));
+        break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        setRightPanelWidth((current) =>
+          clampSessionRightPanelWidth(
+            current === SESSION_RIGHT_PANEL_DEFAULT_WIDTH ? SESSION_RIGHT_PANEL_MIN_WIDTH : SESSION_RIGHT_PANEL_DEFAULT_WIDTH,
+            layoutWidth,
+          ),
+        );
+        break;
+      default:
+        break;
+    }
+  };
+
   const sessionMainStyle = {
     "--session-main-bottom-inset": `${showComposerView ? composerOverlayHeight : 0}px`,
   } as CSSProperties;
@@ -785,14 +1647,51 @@ function SessionApp() {
     "--session-current-sidebar-width": sidebarCollapsed
       ? `${SESSION_SIDEBAR_COLLAPSED_WIDTH}px`
       : `${sidebarLayout.width}px`,
+    "--session-current-right-panel-width": `${rightPanelWidth}px`,
   } as CSSProperties;
+
+  const invokeBrowserHost = useCallback(async (command: BrowserHostCommand) => {
+    if (!window.electronBridge?.invokeBrowserHost) {
+      return;
+    }
+    try {
+      const nextState = await window.electronBridge.invokeBrowserHost(command);
+      setBrowserHostState(nextState);
+    } catch (error) {
+      dispatch({ type: "session/error", error: parseErrorMessage(error) });
+    }
+  }, [dispatch]);
+
+  if (state.page === "settings") {
+    return (
+      <div className="window-shell window-shell--settings">
+        <WindowChrome variant="settings" />
+        <div className="window-shell__body">
+          <SettingsScreen
+            ready={ready}
+            settingsDomain={state.settingsDomain}
+            settings={state.settings}
+            controller={settingsController}
+            onDomainChange={(domain) => dispatch({ type: "ui/page", page: "settings", settingsDomain: domain })}
+            onBackToSession={() => dispatch({ type: "ui/page", page: "session" })}
+            onDeveloperInstructionsChange={(value) => dispatch({ type: "settings/draft", value })}
+            onStartMcpChat={() => {
+              dispatch({ type: "session/mainView/set", mainView: "chat" });
+              dispatch({ type: "session/prompt", prompt: MCP_BUILD_VIA_CHAT_PROMPT });
+              dispatch({ type: "ui/page", page: "session" });
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
-      className={`window-shell window-shell--session${sidebarCollapsed ? " is-sidebar-collapsed" : ""}${sidebarResizing ? " is-sidebar-resizing" : ""}`}
+      className={`window-shell window-shell--session${sidebarCollapsed ? " is-sidebar-collapsed" : ""}${sidebarResizing ? " is-sidebar-resizing" : ""}${rightPanelResizing ? " is-right-panel-resizing" : ""}`}
       style={sessionShellStyle}
     >
-      <WindowChrome variant="session" hasRightPanel={showChat && state.session.panelOpen} />
+      <WindowChrome variant="session" hasRightPanel={sidePanelOpen} />
       <div className="window-shell__body">
         <div ref={sessionLayoutRef} className="session-layout">
           <SessionSidebar
@@ -801,6 +1700,7 @@ function SessionApp() {
             projects={state.session.projects}
             selectedProjectId={state.session.selectedProjectId}
             threadProjectIdsByThreadId={state.session.threadProjectIdsByThreadId}
+            pinnedThreadIdsByThreadId={pinnedThreadIds}
             threads={state.session.threads}
             selectedThreadId={selectedThreadId}
             loading={state.session.threadsLoading}
@@ -850,7 +1750,6 @@ function SessionApp() {
                 void controller.selectWorkspaceProject(null);
               }
               dispatch({ type: "session/thread/select", threadId });
-              dispatch({ type: "session/thread", threadId });
             }}
             onRenameSelectedThread={(name) => void controller.renameSelectedThread(name)}
             onResumeSelectedThread={() => void controller.resumeSelectedThread()}
@@ -858,7 +1757,10 @@ function SessionApp() {
             onCompactSelectedThread={() => void controller.compactSelectedThread()}
             onRollbackSelectedThread={() => void controller.rollbackSelectedThread()}
             onToggleArchiveSelected={onToggleArchiveSelected}
+            onToggleArchiveThread={onToggleArchiveThread}
+            onTogglePinnedThread={onTogglePinnedThread}
             onCreateSelectedWorktree={onCreateWorktree}
+            onCreateWorktreeForThread={onCreateWorktreeForThread}
             onAddDirectory={onAddDirectory}
             skillsActive={mainView === "skills"}
             onToggleSkills={() =>
@@ -884,19 +1786,27 @@ function SessionApp() {
           />
 
           <section
-            className={`session-surface${showChat && state.session.panelOpen ? " has-right-panel" : ""}${!showChat ? " session-surface--body-only" : ""}`}
+            className={`session-surface${sidePanelOpen ? " has-right-panel" : ""}${!showChat ? " session-surface--body-only" : ""}`}
           >
             {showChat ? (
               <SessionToolbar
                 title={selectedThread?.name ?? "New thread"}
                 gitBusy={gitBusy}
+                gitPrimaryActionBusy={gitPrimaryActionBusy}
+                gitPrimaryActionLabel={shouldShowInitRepositoryAction ? "Init repo" : "Commit"}
+                gitPrimaryActionIcon={shouldShowInitRepositoryAction ? "git-branch-plus" : "git-commit"}
                 diffAdded={diffStats.added}
                 diffRemoved={diffStats.removed}
-                showWorktree={state.session.transcript.length === 0 && !state.session.running && !hasPendingApprovals}
+                showWorktree={gitRepositoryInitialized === true && state.session.transcript.length === 0 && !state.session.running && !hasPendingApprovals}
                 onOpenWorkspace={onOpenWorkspace}
-                onCommit={onCommit}
+                onGitPrimaryAction={onCommit}
+                onOpenChangesPanel={onOpenChangesPanel}
                 onCreateWorktree={onCreateWorktree}
                 onOpenToolPanel={() => {
+                  if (state.session.panelOpen && state.session.panelTab === "toolEvents") {
+                    controller.setPanelOpen(false);
+                    return;
+                  }
                   controller.setPanelOpen(true);
                   controller.selectPanelTab("toolEvents");
                 }}
@@ -904,7 +1814,10 @@ function SessionApp() {
               />
             ) : null}
 
-            <div className={`session-surface__body${showChat && state.session.panelOpen ? " has-right-panel" : ""}`}>
+            <div
+              ref={sessionSurfaceBodyRef}
+              className={`session-surface__body${sidePanelOpen ? " has-right-panel" : ""}`}
+            >
               <main className="session-main" style={sessionMainStyle}>
                 {showChat ? (
                   <>
@@ -922,6 +1835,10 @@ function SessionApp() {
                       onUsePromptSuggestion={onUsePromptSuggestion}
                       workspaceLabel={workspaceLabel}
                       workspacePath={currentCwd}
+                      turnPlanExplanation={state.session.turnPlanExplanation}
+                      turnPlanDelta={state.session.turnPlanDelta}
+                      planProposalsByTurnId={state.session.planProposalsByTurnId}
+                      onApprovePlanExecution={!state.session.running ? onApprovePlanExecution : undefined}
                     >
                       <SessionRuntimeCards
                         currentThreadId={state.session.threadId}
@@ -1027,34 +1944,74 @@ function SessionApp() {
                 )}
               </main>
 
-              {showChat ? (
+              {showChat && sidePanelOpen ? (
+                <div
+                  className={`session-surface__right-panel-resizer${rightPanelResizing ? " is-active" : ""}`}
+                  role="separator"
+                  aria-label="Resize right panel"
+                  aria-orientation="vertical"
+                  aria-valuemin={SESSION_RIGHT_PANEL_MIN_WIDTH}
+                  aria-valuemax={SESSION_RIGHT_PANEL_MAX_WIDTH}
+                  aria-valuenow={rightPanelWidth}
+                  tabIndex={0}
+                  onPointerDown={onRightPanelResizerPointerDown}
+                  onKeyDown={onRightPanelResizerKeyDown}
+                />
+              ) : null}
+
+              {showChat && !state.session.gitPanelOpen ? (
                 <SessionRightPanel
                   open={state.session.panelOpen}
-                  tab={state.session.panelTab}
-                  toolEvents={state.session.toolEvents}
+                  browserState={browserHostState}
                   planSteps={state.session.turnPlanSteps}
-                  turnDiff={state.session.turnDiff}
-                  onSelectTab={(tab) => controller.selectPanelTab(tab)}
+                  onCreateTab={(url) => void invokeBrowserHost({ type: "createTab", url, activate: true })}
+                  onActivateTab={(tabId) => void invokeBrowserHost({ type: "activateTab", tabId })}
+                  onCloseTab={(tabId) => void invokeBrowserHost({ type: "closeTab", tabId })}
+                  onNavigate={(url) => void invokeBrowserHost({ type: "navigate", url })}
+                  onGoBack={() => void invokeBrowserHost({ type: "goBack" })}
+                  onGoForward={() => void invokeBrowserHost({ type: "goForward" })}
+                  onReload={() => void invokeBrowserHost({ type: "reload" })}
+                  onOpenExternal={() => void invokeBrowserHost({ type: "openExternal" })}
+                  onSetControlMode={(mode) => void invokeBrowserHost({ type: "setControlMode", mode })}
+                />
+              ) : null}
+              {showChat ? (
+      <SessionGitPanel
+        open={state.session.gitPanelOpen}
+        turnDiff={state.session.turnDiff}
+                  changesPanel={{
+                    cwd: currentCwd,
+                    repositoryInitialized: gitRepositoryInitialized,
+                    loading: gitChangesLoading,
+                    error: gitChangesError,
+                    actionBusy: gitChangesActionBusy,
+                    actionError: gitChangesActionError,
+                    stagedDiff: currentGitChangesState?.stagedDiff ?? "",
+                    unstagedDiff: currentGitChangesState?.unstagedDiff ?? "",
+                    untrackedDiff: currentGitChangesState?.untrackedDiff ?? "",
+                    branchDiff: currentGitChangesState?.branchDiff ?? "",
+                    branchBaseLabel: currentGitChangesState?.branchBaseLabel ?? null,
+                    branchHeadLabel: currentGitChangesState?.branchHeadLabel ?? null,
+        }}
+        onRefreshChanges={() => {
+          if (currentCwd) {
+            void refreshGitChangesPanel(currentCwd, currentStableGitMetadata);
+          }
+        }}
+                  onStageChanges={(paths) => {
+                    void runGitChangesMutation("stage-changes", paths);
+                  }}
+                  onUnstageChanges={(paths) => {
+                    void runGitChangesMutation("unstage-changes", paths);
+                  }}
+                  onRestoreChanges={(paths) => {
+                    void runGitChangesMutation("restore-changes", paths);
+                  }}
                 />
               ) : null}
             </div>
           </section>
         </div>
-
-        <ModalDialog
-          open={archiveDialogOpen}
-          title="Archive thread"
-          description={selectedThread?.name ?? selectedThread?.preview ?? "Archive the selected thread?"}
-          onClose={() => setArchiveDialogOpen(false)}
-        >
-          <ConfirmThreadArchiveCard
-            onCancel={() => setArchiveDialogOpen(false)}
-            onConfirm={() => {
-              setArchiveDialogOpen(false);
-              void controller.archiveSelectedThread();
-            }}
-          />
-        </ModalDialog>
 
         <ModalDialog
           open={stopDialogOpen}
@@ -1080,51 +2037,165 @@ function SessionApp() {
         <ModalDialog
           open={commitDialogOpen}
           title="Commit changes"
-          description={currentCwd ? `Repository: ${currentCwd}` : "No repository selected."}
-          onClose={() => {
-            if (!commitSubmitting) {
-              setCommitDialogOpen(false);
-              setCommitError(null);
-            }
-          }}
+          description={commitDialogData?.repositoryRoot ?? (currentCwd ? `Repository: ${currentCwd}` : "No repository selected.")}
+          onClose={closeCommitDialog}
+          width={620}
         >
           <form
-            className="modal-form"
+            className="modal-form commit-dialog"
             onSubmit={(event) => {
               event.preventDefault();
               void submitCommit();
             }}
           >
+            <div className="commit-dialog__meta-grid">
+              <div className="commit-dialog__meta-label">Branch</div>
+              <div className="commit-dialog__meta-value commit-dialog__meta-value--with-icon">
+                <SessionIcon name="git-branch" size={14} />
+                <span>{commitBranchLabel}</span>
+              </div>
+              <div className="commit-dialog__meta-label">Changes</div>
+              <div className="commit-dialog__meta-value commit-dialog__meta-value--changes">
+                <span>{commitChangesLabel}</span>
+              </div>
+            </div>
+
+            <label className="commit-dialog__toggle-row">
+              <span className="commit-dialog__toggle">
+                <input
+                  type="checkbox"
+                  checked={commitIncludeUnstaged}
+                  disabled={commitHasRecovery}
+                  onChange={(event) => setCommitIncludeUnstaged(event.target.checked)}
+                />
+                <span className="commit-dialog__toggle-track">
+                  <span className="commit-dialog__toggle-thumb" />
+                </span>
+              </span>
+              <span className="commit-dialog__toggle-copy">
+                <span className="commit-dialog__toggle-title">Include unstaged changes</span>
+                <span className="commit-dialog__toggle-hint">
+                  {commitHasRecovery
+                    ? "A commit has already been created. Only the remaining post-commit step can be retried now."
+                    : commitScopeHint}
+                </span>
+                {commitScopeDisabledReason && !commitHasRecovery ? (
+                  <span className="commit-dialog__toggle-hint commit-dialog__toggle-hint--error">{commitScopeDisabledReason}</span>
+                ) : null}
+              </span>
+            </label>
+
             <label className="modal-field">
               <span className="modal-field__label">Commit message</span>
-              <input
-                className="modal-input"
+              <textarea
+                className="modal-input commit-dialog__message-input"
                 value={commitMessage}
                 onChange={(event) => setCommitMessage(event.target.value)}
-                placeholder="chore: update"
+                placeholder="Leave blank to auto-generate a commit message."
                 autoFocus
+                rows={3}
+                disabled={commitHasRecovery}
               />
             </label>
-            <div className="modal-field__hint">All unstaged changes will be included in this commit.</div>
+
+            <div className="commit-dialog__steps">
+              <div className="modal-field__label">Next step</div>
+              <label className={`commit-dialog__step${commitNextStep === "commit" ? " is-selected" : ""}${commitHasRecovery ? " is-disabled" : ""}`}>
+                <input
+                  type="radio"
+                  name="commit-next-step"
+                  value="commit"
+                  checked={commitNextStep === "commit"}
+                  disabled={commitHasRecovery}
+                  onChange={() => setCommitNextStep("commit")}
+                />
+                <span className="commit-dialog__step-icon">
+                  <SessionIcon name="git-commit" size={16} />
+                </span>
+                <span className="commit-dialog__step-copy">
+                  <span className="commit-dialog__step-title">Commit</span>
+                </span>
+                <span className="commit-dialog__step-check">
+                  {commitNextStep === "commit" ? <SessionIcon name="check" size={16} /> : null}
+                </span>
+              </label>
+
+              <label className={`commit-dialog__step${commitNextStep === "commitAndPush" ? " is-selected" : ""}${!commitDialogData?.push.available || commitHasRecovery ? " is-disabled" : ""}`}>
+                <input
+                  type="radio"
+                  name="commit-next-step"
+                  value="commitAndPush"
+                  checked={commitNextStep === "commitAndPush"}
+                  disabled={!commitDialogData?.push.available || commitHasRecovery}
+                  onChange={() => setCommitNextStep("commitAndPush")}
+                />
+                <span className="commit-dialog__step-icon">
+                  <SessionIcon name="arrow-up" size={16} />
+                </span>
+                <span className="commit-dialog__step-copy">
+                  <span className="commit-dialog__step-title">Commit and push</span>
+                  {commitDialogData?.push.reason && !commitDialogData.push.available ? (
+                    <span className="commit-dialog__step-hint">{commitDialogData.push.reason}</span>
+                  ) : null}
+                </span>
+                <span className="commit-dialog__step-check">
+                  {commitNextStep === "commitAndPush" ? <SessionIcon name="check" size={16} /> : null}
+                </span>
+              </label>
+
+              <label className={`commit-dialog__step${commitNextStep === "commitAndCreatePr" ? " is-selected" : ""}${!commitDialogData?.createPullRequest.available || commitHasRecovery ? " is-disabled" : ""}`}>
+                <input
+                  type="radio"
+                  name="commit-next-step"
+                  value="commitAndCreatePr"
+                  checked={commitNextStep === "commitAndCreatePr"}
+                  disabled={!commitDialogData?.createPullRequest.available || commitHasRecovery}
+                  onChange={() => setCommitNextStep("commitAndCreatePr")}
+                />
+                <span className="commit-dialog__step-icon">
+                  <SessionIcon name="github" size={16} />
+                </span>
+                <span className="commit-dialog__step-copy">
+                  <span className="commit-dialog__step-title">Commit and create PR</span>
+                  {commitDialogData?.createPullRequest.available ? (
+                    <span className="commit-dialog__step-hint">
+                      {commitDialogData.createPullRequest.repositoryLabel
+                        ? `Using ${commitDialogData.createPullRequest.repositoryLabel}`
+                        : "Create a pull request with GitHub CLI."}
+                    </span>
+                  ) : (
+                    <span className="commit-dialog__step-hint">
+                      {commitDialogData?.createPullRequest.reason ?? "Requires GitHub CLI."}
+                    </span>
+                  )}
+                </span>
+                <span className="commit-dialog__step-check">
+                  {commitNextStep === "commitAndCreatePr" ? <SessionIcon name="check" size={16} /> : null}
+                </span>
+              </label>
+            </div>
+
+            {commitRecovery ? (
+              <p className="commit-dialog__recovery-note">
+                A commit was already created. Continue will retry only the remaining post-commit step.
+              </p>
+            ) : null}
             {commitError ? <p className="error">{commitError}</p> : null}
             <div className="modal-actions">
               <button
                 type="button"
                 className="secondary-btn"
                 disabled={commitSubmitting}
-                onClick={() => {
-                  setCommitDialogOpen(false);
-                  setCommitError(null);
-                }}
+                onClick={closeCommitDialog}
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 className="secondary-btn secondary-btn--primary"
-                disabled={commitSubmitting || !currentCwd}
+                disabled={commitContinueDisabled}
               >
-                {commitSubmitting ? "Committing..." : "Commit"}
+                {commitContinueLabel}
               </button>
             </div>
           </form>

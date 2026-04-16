@@ -1,9 +1,18 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  WebContentsView,
+  dialog,
+  ipcMain,
+  shell,
+  type BrowserWindowConstructorOptions,
+  type IpcMainInvokeEvent,
+} from "electron";
 import { spawn } from "node:child_process";
-import { constants as fsConstants, createWriteStream, existsSync, mkdirSync, statSync, type WriteStream } from "node:fs";
+import { constants as fsConstants, existsSync, mkdirSync, statSync } from "node:fs";
 import { access, lstat, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { createInterface } from "node:readline";
 import { basename, dirname, isAbsolute, join, parse as parsePath, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -34,12 +43,26 @@ import {
   type WorkspaceThreadProjectAssignParams,
   type WorkspacePaths,
 } from "../shared/appserver";
+import {
+  APPEARANCE_GLOBAL_STATE_KEY,
+  normalizeAppearanceSettings,
+  type AppearanceSettings,
+} from "../shared/appearance";
+import type { BrowserHostCommand, BrowserHostState } from "../shared/browserHost";
+import type { BrowserSessionCommand } from "../shared/browserSession";
+import {
+  getBrowserSessionDynamicToolSpecs,
+  invokeBrowserSessionTool,
+  type BrowserSessionToolName,
+} from "../shared/browserSessionTools";
 import type { Thread } from "../protocol/v2/Thread";
 import {
   isTrustedRendererNavigation,
   parseAppServerRequestInvokePayload,
   secureHandle,
 } from "./ipcSecurity";
+import { BrowserHostManager, type BrowserHostPersistedState, type BrowserHostView } from "./browserHost";
+import { DesktopBrowserSessionService } from "./browserSessionService";
 import { buildGatewayModels, DEFAULT_MODEL_CATALOG, startModelGateway, stopModelGateway } from "./modelGateway";
 import type { GatewayModel, ModelGatewayServer } from "./modelGateway/types";
 import {
@@ -50,6 +73,12 @@ import {
 import { resolveCodexBinaryPath } from "./codexBinary";
 import { createInitializeHandler } from "./appServerInitialize";
 import { retryOnServerOverloaded } from "./appServerRequestRetry";
+import {
+  connectWebSocketWithRetry,
+  parseWebSocketMessageData,
+  reserveLoopbackWebSocketUrl,
+  sendWebSocketJson,
+} from "./appServerWebSocket";
 import { resolveOpenPathTarget } from "./openPathTarget";
 import {
   forgetObservedThread,
@@ -103,6 +132,7 @@ const REMOTE_SSH_FILENAME = "remote-ssh-v0.toml";
 const GLOBAL_STATE_FILENAME = ".codex-global-state.json";
 const WORKTREE_KEEP_COUNT_KEY = "worktree-keep-count";
 const THREAD_WORKTREE_OWNERS_KEY = "thread-worktree-owners";
+const BROWSER_HOST_SESSION_KEY = "browser-host-session";
 const ACTIVE_LOCAL_ENVIRONMENT_FILE_KEY = "local-environment-active-file";
 const WORKSPACE_PROJECTS_KEY = "workspace-projects";
 const SELECTED_WORKSPACE_PROJECT_ID_KEY = "selected-workspace-project-id";
@@ -120,6 +150,12 @@ const CHANNEL_GET_BUILD_FLAVOR = "codex_desktop:get-build-flavor";
 const CHANNEL_TRIGGER_SENTRY_TEST = "codex_desktop:trigger-sentry-test";
 const CHANNEL_MESSAGE_FROM_VIEW = "codex_desktop:message-from-view";
 const CHANNEL_MESSAGE_FOR_VIEW = "codex_desktop:message-for-view";
+const CHANNEL_GIT_INVOKE = "codex_desktop:git:invoke";
+const CHANNEL_BROWSER_HOST_INVOKE = "codex_desktop:browser-host:invoke";
+const CHANNEL_BROWSER_HOST_STATE_FOR_VIEW = "codex_desktop:browser-host:state-for-view";
+const CHANNEL_BROWSER_SESSION_INVOKE = "codex_desktop:browser-session:invoke";
+const CHANNEL_BROWSER_SESSION_TOOL_INVOKE = "codex_desktop:browser-session:tool:invoke";
+const CHANNEL_BROWSER_SESSION_TOOL_SPECS = "codex_desktop:browser-session:tool:specs";
 const CHANNEL_GIT_WORKER_FROM_VIEW = "codex_desktop:worker:git:from-view";
 const CHANNEL_GIT_WORKER_FOR_VIEW = "codex_desktop:worker:git:for-view";
 const CHANNEL_WINDOW_MINIMIZE = "codex_desktop:window:minimize";
@@ -143,7 +179,6 @@ const ALLOWED_BYOK_ENV_KEY_PATTERNS = [
 ];
 const ANTHROPIC_COMPATIBLE_VENDORS = new Set(["anthropic", "deepseek", "glm"]);
 
-let appServerStderrStream: WriteStream | null = null;
 let modelGateway: ModelGatewayServer | null = null;
 const activeFetchRequests = new Map<string, AbortController>();
 const activeFetchStreams = new Map<string, AbortController>();
@@ -1733,6 +1768,22 @@ interface GitMethodStatus {
   rollbackErrors?: string[];
 }
 
+interface GitStatusEntry {
+  path: string;
+  staged: boolean;
+  unstaged: boolean;
+  untracked: boolean;
+}
+
+interface GitStatusCounts {
+  filesChanged: number;
+  stagedFiles: number;
+  unstagedFiles: number;
+  untrackedFiles: number;
+  paths: string[];
+  stagedPaths: string[];
+}
+
 function isGitWorkerRequestMessage(value: unknown): value is GitWorkerRequestMessage {
   if (!isObjectRecord(value)) {
     return false;
@@ -1762,27 +1813,30 @@ function isGitWorkerCancelMessage(value: unknown): value is GitWorkerCancelMessa
 }
 
 function sendGitWorkerResponse(
-  sender: IpcMainInvokeEvent["sender"],
+  _sender: IpcMainInvokeEvent["sender"],
   id: string,
   method: string,
   result: { type: "ok"; value: unknown } | { type: "error"; error: { message: string } },
 ) {
-  if (sender.isDestroyed()) {
-    return;
-  }
-  sender.send(CHANNEL_GIT_WORKER_FOR_VIEW, {
-    type: "worker-response",
+  return {
+    type: "worker-response" as const,
     workerId: "git",
     response: {
       id,
       method,
       result,
     },
-  });
+  };
 }
 
 async function ensureGitCwd(cwd: string): Promise<string> {
-  const absolute = resolve(cwd);
+  let normalized = cwd.trim();
+  if (normalized.startsWith("\\\\?\\UNC\\")) {
+    normalized = `\\\\${normalized.slice("\\\\?\\UNC\\".length)}`;
+  } else if (normalized.startsWith("\\\\?\\")) {
+    normalized = normalized.slice("\\\\?\\".length);
+  }
+  const absolute = resolve(normalized);
   await access(absolute, fsConstants.F_OK);
   return absolute;
 }
@@ -1841,6 +1895,69 @@ function parseGitDiffStats(numstatOutput: string): GitDiffStats {
   };
 }
 
+function normalizeStatusPath(raw: string): string {
+  const arrowIndex = raw.lastIndexOf(" -> ");
+  if (arrowIndex >= 0) {
+    return raw.slice(arrowIndex + 4).trim();
+  }
+  return raw.trim();
+}
+
+function parseGitStatusEntries(statusOutput: string): GitStatusEntry[] {
+  const entries: GitStatusEntry[] = [];
+  for (const rawLine of statusOutput.split(/\r?\n/)) {
+    const line = rawLine.trimEnd();
+    if (line.length < 3) {
+      continue;
+    }
+    const statusX = line[0];
+    const statusY = line[1];
+    const rawPath = normalizeStatusPath(line.slice(3));
+    if (!rawPath) {
+      continue;
+    }
+    const untracked = statusX === "?" && statusY === "?";
+    entries.push({
+      path: rawPath,
+      staged: !untracked && statusX !== " ",
+      unstaged: !untracked && statusY !== " ",
+      untracked,
+    });
+  }
+  return entries;
+}
+
+function summarizeGitStatusEntries(entries: GitStatusEntry[]): GitStatusCounts {
+  const paths = new Set<string>();
+  const stagedPaths = new Set<string>();
+  let stagedFiles = 0;
+  let unstagedFiles = 0;
+  let untrackedFiles = 0;
+
+  for (const entry of entries) {
+    paths.add(entry.path);
+    if (entry.staged) {
+      stagedFiles += 1;
+      stagedPaths.add(entry.path);
+    }
+    if (entry.unstaged) {
+      unstagedFiles += 1;
+    }
+    if (entry.untracked) {
+      untrackedFiles += 1;
+    }
+  }
+
+  return {
+    filesChanged: paths.size,
+    stagedFiles,
+    unstagedFiles,
+    untrackedFiles,
+    paths: [...paths],
+    stagedPaths: [...stagedPaths],
+  };
+}
+
 async function runGitCommand(
   cwd: string,
   args: string[],
@@ -1869,15 +1986,19 @@ async function runGitCommand(
     let stderr = "";
     let settled = false;
 
+    const cleanup = () => {
+      clearTimeout(timeout);
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    };
+
     const finalizeReject = (error: Error) => {
       if (settled) {
         return;
       }
       settled = true;
-      clearTimeout(timeout);
-      if (signal) {
-        signal.removeEventListener("abort", onAbort);
-      }
+      cleanup();
       rejectPromise(error);
     };
 
@@ -1885,16 +2006,13 @@ async function runGitCommand(
       if (settled) {
         return;
       }
-      settled = true;
-      clearTimeout(timeout);
-      if (signal) {
-        signal.removeEventListener("abort", onAbort);
-      }
       if (exitCode !== 0 && !allowNonZeroExit) {
         const detail = stderr.trim() || stdout.trim() || `exitCode=${exitCode}`;
         finalizeReject(new Error(`git ${args.join(" ")} failed: ${detail}`));
         return;
       }
+      settled = true;
+      cleanup();
       resolvePromise({
         stdout,
         stderr,
@@ -1956,6 +2074,85 @@ async function runGitTextOrNull(
   } catch {
     return null;
   }
+}
+
+async function runBinaryCommand(
+  command: string,
+  args: string[],
+  options: {
+    cwd: string;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    allowNonZeroExit?: boolean;
+  },
+): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_GIT_TIMEOUT_MS;
+  const allowNonZeroExit = options.allowNonZeroExit ?? false;
+  const signal = options.signal;
+  if (signal?.aborted) {
+    throw makeAbortError(`${command} request aborted before start`);
+  }
+
+  return await new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: process.env,
+      windowsHide: true,
+    });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let timeout: NodeJS.Timeout | null = setTimeout(() => {
+      timeout = null;
+      child.kill();
+      if (!settled) {
+        settled = true;
+        rejectPromise(new Error(`${command} command timed out after ${timeoutMs}ms`));
+      }
+    }, timeoutMs);
+
+    const finalize = (callback: () => void) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timeout) {
+        clearTimeout(timeout);
+        timeout = null;
+      }
+      signal?.removeEventListener("abort", onAbort);
+      callback();
+    };
+
+    const onAbort = () => {
+      child.kill();
+      finalize(() => rejectPromise(makeAbortError(`${command} request aborted`)));
+    };
+
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", (error) => {
+      finalize(() => rejectPromise(error));
+    });
+    child.on("close", (code) => {
+      finalize(() => {
+        const exitCode = typeof code === "number" ? code : 1;
+        if (exitCode !== 0 && !allowNonZeroExit) {
+          rejectPromise(new Error(extractCommandOutput({ stdout, stderr }) || `${command} command failed`));
+          return;
+        }
+        resolvePromise({ stdout, stderr, exitCode });
+      });
+    });
+  });
 }
 
 function parseWorktreesFromPorcelain(output: string): GitWorktreeEntry[] {
@@ -2046,6 +2243,56 @@ async function readWorktreeOwnerState(): Promise<Record<string, WorktreeOwnerEnt
 async function writeWorktreeOwnerState(value: Record<string, WorktreeOwnerEntry>): Promise<void> {
   await mutateGlobalState((state) => {
     state[THREAD_WORKTREE_OWNERS_KEY] = value;
+  });
+}
+
+function parseBrowserHostPersistedState(value: unknown): BrowserHostPersistedState | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const controlMode = record.controlMode === "user" ? "user" : "assistant";
+  const activeTabId = typeof record.activeTabId === "string" && record.activeTabId.length > 0 ? record.activeTabId : null;
+  const tabs = Array.isArray(record.tabs)
+    ? record.tabs
+        .map((entry) => {
+          if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+            return null;
+          }
+          const tabRecord = entry as Record<string, unknown>;
+          const id = typeof tabRecord.id === "string" && tabRecord.id.length > 0 ? tabRecord.id : null;
+          const url = typeof tabRecord.url === "string" && tabRecord.url.length > 0 ? tabRecord.url : null;
+          if (!id || !url) {
+            return null;
+          }
+          return { id, url };
+        })
+        .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+    : [];
+
+  if (tabs.length === 0) {
+    return null;
+  }
+
+  return {
+    controlMode,
+    activeTabId,
+    tabs,
+  };
+}
+
+async function readBrowserHostPersistedState(): Promise<BrowserHostPersistedState | null> {
+  const state = await readGlobalState();
+  return parseBrowserHostPersistedState(state[BROWSER_HOST_SESSION_KEY]);
+}
+
+async function writeBrowserHostPersistedState(value: BrowserHostPersistedState | null): Promise<void> {
+  await mutateGlobalState((state) => {
+    if (!value || value.tabs.length === 0) {
+      delete state[BROWSER_HOST_SESSION_KEY];
+      return;
+    }
+    state[BROWSER_HOST_SESSION_KEY] = value;
   });
 }
 
@@ -2150,7 +2397,10 @@ async function gitStableMetadata(
   cwd: string,
   signal?: AbortSignal,
 ) {
-  const root = (await runGitTextOrNull(cwd, ["rev-parse", "--show-toplevel"], signal)) ?? cwd;
+  const insideWorkTree = await runGitTextOrNull(cwd, ["rev-parse", "--is-inside-work-tree"], signal);
+  const isGitRepository = insideWorkTree === "true";
+  const rootRaw = await runGitTextOrNull(cwd, ["rev-parse", "--show-toplevel"], signal);
+  const root = isGitRepository ? resolve(rootRaw ?? cwd) : resolve(cwd);
   const commonDirRaw =
     (await runGitTextOrNull(cwd, ["rev-parse", "--git-common-dir"], signal)) ?? ".git";
   const commonDir = isAbsolute(commonDirRaw) ? commonDirRaw : resolve(root, commonDirRaw);
@@ -2158,6 +2408,7 @@ async function gitStableMetadata(
   const headCommitSha = await runGitTextOrNull(cwd, ["rev-parse", "HEAD"], signal);
   const originUrl = await runGitTextOrNull(cwd, ["config", "--get", "remote.origin.url"], signal);
   return {
+    isGitRepository,
     root,
     commonDir,
     branch: currentBranch,
@@ -2296,6 +2547,147 @@ async function gitStatusSummary(cwd: string, signal?: AbortSignal) {
   };
 }
 
+function classifyCommitMessagePrefix(paths: string[]): string {
+  const normalized = paths.map((entry) => entry.replace(/\\/g, "/").toLowerCase());
+  if (normalized.length === 0) {
+    return "chore";
+  }
+  if (normalized.every((entry) => entry.endsWith(".md") || entry.startsWith("docs/"))) {
+    return "docs";
+  }
+  if (
+    normalized.every(
+      (entry) =>
+        entry.includes("__tests__/") ||
+        entry.endsWith(".test.ts") ||
+        entry.endsWith(".test.tsx") ||
+        entry.endsWith(".spec.ts") ||
+        entry.endsWith(".spec.tsx"),
+    )
+  ) {
+    return "test";
+  }
+  if (
+    normalized.some(
+      (entry) =>
+        entry.endsWith("package.json") ||
+        entry.endsWith("pnpm-lock.yaml") ||
+        entry.endsWith("package-lock.json") ||
+        entry.endsWith("yarn.lock"),
+    )
+  ) {
+    return "chore";
+  }
+  return "chore";
+}
+
+function buildAutoCommitScope(paths: string[]): string {
+  if (paths.length === 0) {
+    return "workspace";
+  }
+  const normalized = paths.map((entry) => entry.replace(/\\/g, "/"));
+  if (normalized.length === 1) {
+    const [single] = normalized;
+    const segments = single.split("/").filter(Boolean);
+    return segments.at(-1)?.replace(/\.[^.]+$/, "") || "workspace";
+  }
+  const firstSegments = [...new Set(normalized.map((entry) => entry.split("/").filter(Boolean)[0] ?? "workspace"))];
+  if (firstSegments.length === 1) {
+    return firstSegments[0];
+  }
+  return "workspace";
+}
+
+function buildAutoCommitMessage(paths: string[]): string {
+  const prefix = classifyCommitMessagePrefix(paths);
+  const scope = buildAutoCommitScope(paths);
+  if (scope === "workspace") {
+    return `${prefix}: update workspace changes`;
+  }
+  return `${prefix}: update ${scope}`;
+}
+
+async function readCommitDialogState(cwd: string, signal?: AbortSignal) {
+  const [metadata, upstream, allStatusRaw, stagedNumstat, unstagedNumstat] = await Promise.all([
+    gitStableMetadata(cwd, signal),
+    gitUpstreamBranch(cwd, signal),
+    runGitText(cwd, ["status", "--porcelain"], { signal, allowNonZeroExit: true }),
+    runGitText(cwd, ["diff", "--cached", "--numstat"], { signal, allowNonZeroExit: true }),
+    runGitText(cwd, ["diff", "--numstat"], { signal, allowNonZeroExit: true }),
+  ]);
+
+  const statusEntries = parseGitStatusEntries(allStatusRaw);
+  const statusCounts = summarizeGitStatusEntries(statusEntries);
+  const stagedStats = parseGitDiffStats(stagedNumstat);
+  const unstagedStats = parseGitDiffStats(unstagedNumstat);
+  const allStats: GitDiffStats = {
+    filesChanged: statusCounts.filesChanged,
+    linesAdded: stagedStats.linesAdded + unstagedStats.linesAdded,
+    linesRemoved: stagedStats.linesRemoved + unstagedStats.linesRemoved,
+  };
+
+  const hasBranch = typeof metadata.branch === "string" && metadata.branch.length > 0;
+  const hasRemote = typeof metadata.originUrl === "string" && metadata.originUrl.length > 0;
+  const canPush = metadata.isGitRepository && hasBranch && (hasRemote || upstream.upstream !== null);
+  const pushReason = !metadata.isGitRepository
+    ? "Initialize a Git repository first."
+    : !hasBranch
+    ? "Detached HEAD cannot be pushed."
+    : !hasRemote && upstream.upstream === null
+      ? "No remote configured."
+      : null;
+
+  let canCreatePr = false;
+  let createPrReason: string | null = null;
+  let repositoryLabel: string | null = null;
+  if (!canPush) {
+    createPrReason = pushReason;
+  } else {
+    try {
+      const repoView = await runBinaryCommand(
+        "gh",
+        ["repo", "view", "--json", "nameWithOwner,url"],
+        { cwd, signal, allowNonZeroExit: true, timeoutMs: 30_000 },
+      );
+      if (repoView.exitCode !== 0) {
+        createPrReason = extractCommandOutput(repoView) || "GitHub CLI is unavailable for this repository.";
+      } else {
+        const parsed = JSON.parse(repoView.stdout) as { nameWithOwner?: unknown };
+        repositoryLabel =
+          typeof parsed.nameWithOwner === "string" && parsed.nameWithOwner.length > 0
+            ? parsed.nameWithOwner
+            : null;
+        canCreatePr = true;
+      }
+    } catch (error) {
+      createPrReason = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  return {
+    repositoryInitialized: metadata.isGitRepository,
+    repositoryRoot: metadata.root,
+    branchName: metadata.branch,
+    allChanges: allStats,
+    stagedChanges: stagedStats,
+    stagedFiles: statusCounts.stagedFiles,
+    unstagedFiles: statusCounts.unstagedFiles,
+    untrackedFiles: statusCounts.untrackedFiles,
+    hasChanges: statusCounts.filesChanged > 0,
+    hasStagedChanges: statusCounts.stagedFiles > 0 || stagedStats.filesChanged > 0,
+    push: {
+      available: canPush,
+      reason: pushReason,
+      upstreamBranch: upstream.upstream?.branch ?? null,
+    },
+    createPullRequest: {
+      available: canCreatePr,
+      reason: createPrReason,
+      repositoryLabel,
+    },
+  };
+}
+
 async function gitTrackedChanges(cwd: string, signal?: AbortSignal) {
   const unifiedDiff = await runGitText(cwd, ["diff", "--"], { signal, allowNonZeroExit: true });
   return {
@@ -2363,6 +2755,8 @@ async function gitSyncedBranchState(cwd: string, signal?: AbortSignal) {
   };
   const ahead = await gitAheadCount(cwd, signal);
   return {
+    cwd: resolve(cwd),
+    repositoryInitialized: metadata.isGitRepository,
     worktreeSnapshot: {
       root: metadata.root,
       headCommitSha,
@@ -2878,12 +3272,20 @@ async function gitCommit(params: unknown, cwd: string, signal?: AbortSignal): Pr
   if (!isObjectRecord(params)) {
     return { status: "error", error: "commit params must be an object" };
   }
-  const message = asOptionalString(params.message);
+  const includeUnstaged = asOptionalBoolean(params.includeUnstaged) ?? false;
+  let message = asOptionalString(params.message);
+  if (!message) {
+    const nameOnlyArgs = includeUnstaged ? ["status", "--porcelain"] : ["diff", "--cached", "--name-only"];
+    const rawPaths = await runGitText(cwd, nameOnlyArgs, { signal, allowNonZeroExit: true });
+    const paths = includeUnstaged
+      ? summarizeGitStatusEntries(parseGitStatusEntries(rawPaths)).paths
+      : rawPaths.split(/\r?\n/).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+    message = buildAutoCommitMessage(paths);
+  }
   if (!message) {
     return { status: "error", error: "commit message is required" };
   }
 
-  const includeUnstaged = asOptionalBoolean(params.includeUnstaged) ?? false;
   if (includeUnstaged) {
     const addResult = await runGitCommand(cwd, ["add", "-A"], { signal, allowNonZeroExit: true });
     if (addResult.exitCode !== 0) {
@@ -2913,7 +3315,195 @@ async function gitCommit(params: unknown, cwd: string, signal?: AbortSignal): Pr
       execOutput: detail,
     };
   }
-  return { status: "success" };
+  const commitSha = await runGitTextOrNull(cwd, ["rev-parse", "--short", "HEAD"], signal);
+  return { status: "success", message: commitSha ? `${commitSha} ${message}` : message };
+}
+
+function uniqueGitPaths(paths: string[]): string[] {
+  return [...new Set(paths)];
+}
+
+async function gitStageChanges(params: unknown, cwd: string, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "stage-changes params must be an object" };
+  }
+  const paths = uniqueGitPaths(normalizeGitPaths(params.paths));
+  const args = paths.length > 0 ? ["add", "-A", "--", ...paths] : ["add", "-A"];
+  const result = await runGitCommand(cwd, args, { signal, allowNonZeroExit: true });
+  if (result.exitCode !== 0) {
+    const detail = extractCommandOutput(result);
+    return {
+      status: "error",
+      error: detail || "git add failed",
+      execOutput: detail,
+    };
+  }
+  return {
+    status: "success",
+    message: paths.length > 0 ? `Staged ${paths.length} paths` : "Staged all changes",
+  };
+}
+
+async function gitUnstageChanges(params: unknown, cwd: string, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "unstage-changes params must be an object" };
+  }
+  const paths = uniqueGitPaths(normalizeGitPaths(params.paths));
+  const targetArgs = ["--", ...(paths.length > 0 ? paths : ["."])];
+  let result = await runGitCommand(cwd, ["restore", "--staged", ...targetArgs], {
+    signal,
+    allowNonZeroExit: true,
+  });
+  if (result.exitCode !== 0) {
+    result = await runGitCommand(cwd, ["reset", "HEAD", ...targetArgs], {
+      signal,
+      allowNonZeroExit: true,
+    });
+  }
+  if (result.exitCode !== 0) {
+    const detail = extractCommandOutput(result);
+    return {
+      status: "error",
+      error: detail || "Unable to unstage changes",
+      execOutput: detail,
+    };
+  }
+  return {
+    status: "success",
+    message: paths.length > 0 ? `Unstaged ${paths.length} paths` : "Unstaged all changes",
+  };
+}
+
+async function gitRestoreChanges(params: unknown, cwd: string, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "restore-changes params must be an object" };
+  }
+  const requestedPaths = uniqueGitPaths(normalizeGitPaths(params.paths));
+  const statusArgs = ["status", "--porcelain", "--", ...(requestedPaths.length > 0 ? requestedPaths : ["."])];
+  const statusOutput = await runGitText(cwd, statusArgs, { signal, allowNonZeroExit: true });
+  const entries = parseGitStatusEntries(statusOutput);
+  const trackedPaths = uniqueGitPaths(entries.filter((entry) => entry.unstaged && !entry.untracked).map((entry) => entry.path));
+  const untrackedPaths = uniqueGitPaths(entries.filter((entry) => entry.untracked).map((entry) => entry.path));
+
+  if (trackedPaths.length === 0 && untrackedPaths.length === 0) {
+    return { status: "success", message: "No unstaged changes to restore" };
+  }
+
+  if (trackedPaths.length > 0) {
+    let restoreResult = await runGitCommand(cwd, ["restore", "--worktree", "--", ...trackedPaths], {
+      signal,
+      allowNonZeroExit: true,
+    });
+    if (restoreResult.exitCode !== 0) {
+      restoreResult = await runGitCommand(cwd, ["checkout", "--", ...trackedPaths], {
+        signal,
+        allowNonZeroExit: true,
+      });
+    }
+    if (restoreResult.exitCode !== 0) {
+      const detail = extractCommandOutput(restoreResult);
+      return {
+        status: "error",
+        error: detail || "Unable to restore tracked changes",
+        execOutput: detail,
+      };
+    }
+  }
+
+  if (untrackedPaths.length > 0) {
+    const cleanResult = await runGitCommand(cwd, ["clean", "-fd", "--", ...untrackedPaths], {
+      signal,
+      allowNonZeroExit: true,
+    });
+    if (cleanResult.exitCode !== 0) {
+      const detail = extractCommandOutput(cleanResult);
+      return {
+        status: "error",
+        error: detail || "Unable to remove untracked files",
+        execOutput: detail,
+      };
+    }
+  }
+
+  return {
+    status: "success",
+    message: "Restored all unstaged changes",
+  };
+}
+
+async function gitPush(params: unknown, cwd: string, signal?: AbortSignal): Promise<GitMethodStatus> {
+  const metadata = await gitStableMetadata(cwd, signal);
+  const branchName = metadata.branch;
+  if (!branchName) {
+    return { status: "error", error: "Cannot push from detached HEAD." };
+  }
+  const upstream = await gitUpstreamBranch(cwd, signal);
+  const requestedRemote =
+    isObjectRecord(params) && asOptionalString(params.remoteName)
+      ? asOptionalString(params.remoteName)
+      : "origin";
+  const pushArgs = upstream.upstream
+    ? ["push"]
+    : ["push", "--set-upstream", requestedRemote ?? "origin", branchName];
+  const pushResult = await runGitCommand(cwd, pushArgs, {
+    signal,
+    allowNonZeroExit: true,
+    timeoutMs: 120_000,
+  });
+  if (pushResult.exitCode !== 0) {
+    const detail = extractCommandOutput(pushResult);
+    return {
+      status: "error",
+      error: detail || "git push failed",
+      execOutput: detail,
+    };
+  }
+  return {
+    status: "success",
+    message: upstream.upstream ? `Pushed ${branchName}` : `Pushed ${branchName} to ${requestedRemote ?? "origin"}`,
+  };
+}
+
+async function gitCreatePullRequest(params: unknown, cwd: string, signal?: AbortSignal): Promise<GitMethodStatus> {
+  if (!isObjectRecord(params)) {
+    return { status: "error", error: "create-pull-request params must be an object" };
+  }
+  const title = asOptionalString(params.title);
+  if (!title) {
+    return { status: "error", error: "pull request title is required" };
+  }
+  const body = asOptionalString(params.body) ?? "";
+  const baseBranch = asOptionalString(params.baseBranch);
+  const metadata = await gitStableMetadata(cwd, signal);
+  if (!metadata.branch) {
+    return { status: "error", error: "Cannot create a pull request from detached HEAD." };
+  }
+
+  const createArgs = ["pr", "create", "--head", metadata.branch, "--title", title, "--body", body];
+  if (baseBranch) {
+    createArgs.push("--base", baseBranch);
+  }
+
+  const createResult = await runBinaryCommand("gh", createArgs, {
+    cwd,
+    signal,
+    allowNonZeroExit: true,
+    timeoutMs: 120_000,
+  });
+  if (createResult.exitCode !== 0) {
+    const detail = extractCommandOutput(createResult);
+    return {
+      status: "error",
+      error: detail || "gh pr create failed",
+      execOutput: detail,
+    };
+  }
+
+  const urlMatch = createResult.stdout.match(/https?:\/\/\S+/);
+  return {
+    status: "success",
+    message: urlMatch?.[0] ?? "Pull request created",
+  };
 }
 
 async function gitRestoreWorktree(params: unknown, signal?: AbortSignal): Promise<GitMethodStatus> {
@@ -3023,6 +3613,8 @@ async function dispatchGitWorkerMethod(
       return await gitRecentBranches(cwd, signal);
     case "status-summary":
       return await gitStatusSummary(cwd, signal);
+    case "commit-dialog-state":
+      return await readCommitDialogState(cwd, signal);
     case "tracked-uncommitted-changes":
       return await gitTrackedChanges(cwd, signal);
     case "index-info":
@@ -3057,6 +3649,16 @@ async function dispatchGitWorkerMethod(
       return await gitInitRepo(cwd, signal);
     case "commit":
       return await gitCommit(params, cwd, signal);
+    case "stage-changes":
+      return await gitStageChanges(params, cwd, signal);
+    case "unstage-changes":
+      return await gitUnstageChanges(params, cwd, signal);
+    case "restore-changes":
+      return await gitRestoreChanges(params, cwd, signal);
+    case "push":
+      return await gitPush(params, cwd, signal);
+    case "create-pull-request":
+      return await gitCreatePullRequest(params, cwd, signal);
     case "restore-worktree":
       return await gitRestoreWorktree(params, signal);
     case "set-config-value":
@@ -3069,25 +3671,24 @@ async function dispatchGitWorkerMethod(
 async function handleGitWorkerMessage(event: IpcMainInvokeEvent, payload: unknown) {
   if (isGitWorkerCancelMessage(payload)) {
     if (payload.workerId !== "git") {
-      return;
+      return null;
     }
     const controller = pendingGitWorkerRequests.get(payload.id);
     if (controller) {
       controller.abort(makeAbortError("Git worker request cancelled by renderer"));
       pendingGitWorkerRequests.delete(payload.id);
     }
-    return;
+    return null;
   }
 
   if (!isGitWorkerRequestMessage(payload)) {
-    return;
+    return null;
   }
   if (payload.workerId !== "git") {
-    sendGitWorkerResponse(event.sender, payload.request.id, payload.request.method, {
+    return sendGitWorkerResponse(event.sender, payload.request.id, payload.request.method, {
       type: "error",
       error: { message: `Unsupported workerId: ${payload.workerId}` },
     });
-    return;
   }
 
   const abortController = new AbortController();
@@ -3098,12 +3699,12 @@ async function handleGitWorkerMessage(event: IpcMainInvokeEvent, payload: unknow
       payload.request.params,
       abortController.signal,
     );
-    sendGitWorkerResponse(event.sender, payload.request.id, payload.request.method, {
+    return sendGitWorkerResponse(event.sender, payload.request.id, payload.request.method, {
       type: "ok",
       value,
     });
   } catch (error) {
-    sendGitWorkerResponse(event.sender, payload.request.id, payload.request.method, {
+    return sendGitWorkerResponse(event.sender, payload.request.id, payload.request.method, {
       type: "error",
       error: {
         message: error instanceof Error ? error.message : String(error),
@@ -3131,10 +3732,6 @@ function configureElectronStoragePaths() {
   app.setAppLogsPath(logsDir);
   app.commandLine.appendSwitch("disk-cache-dir", cacheDir);
 
-  appServerStderrStream = createWriteStream(join(logsDir, "app-server-stderr.log"), {
-    flags: "a",
-  });
-
   // Best-effort pid record for dev tooling to prevent orphan Electron instances.
   void writePidRecord();
 }
@@ -3153,6 +3750,7 @@ function resolveCodexBinary(): string {
 
 class AppServerClient {
   private child: ReturnType<typeof spawn> | null = null;
+  private socket: WebSocket | null = null;
   private pending = new Map<JsonRpcId, PendingRequest>();
   private readonly pendingServerRequests = new PendingServerRequestRegistry();
   private listeners = new Set<(n: AppServerNotification) => void>();
@@ -3171,121 +3769,66 @@ class AppServerClient {
   }
 
   async start() {
-    if (this.started) return;
+    if (this.started && this.child && this.socket) return;
     const codex = resolveCodexBinary();
     if (!modelGateway) {
       modelGateway = await startModelGateway();
     }
     const gatewayBaseUrl = `${modelGateway.url}/v1`;
+    const listenUrl = await reserveLoopbackWebSocketUrl();
     const childEnv: NodeJS.ProcessEnv = {
       ...process.env,
       CODEX_OSS_BASE_URL: gatewayBaseUrl,
     };
 
     // Force the OSS provider (Responses-over-HTTP) so the core routes `/v1/models` + `/v1/responses`
-    // through our local gateway, without requiring OpenAI auth and without websockets.
-    this.child = spawn(codex, ["app-server", "-c", "model_provider=ollama"], {
-      stdio: ["pipe", "pipe", "pipe"],
+    // through our local gateway without requiring OpenAI auth.
+    this.child = spawn(codex, ["app-server", "--listen", listenUrl, "-c", "model_provider=ollama"], {
+      stdio: ["ignore", "ignore", "ignore"],
       env: childEnv,
     });
-    this.started = true;
 
     this.child.on("error", (error) => {
-      this.started = false;
-      this.child = null;
-      this.rejectAllPending(new Error(`app-server process failed: ${error.message}`));
-    });
-
-    const rl = createInterface({ input: this.child.stdout! });
-    rl.on("line", (line) => {
-      if (!line.trim()) return;
-      let msg: any;
-      try {
-        msg = JSON.parse(line);
-      } catch {
-        return;
-      }
-      if (typeof msg?.id !== "undefined" && typeof msg?.method === "string") {
-        const requestId = msg.id;
-        if (!isJsonRpcId(requestId)) {
-          return;
-        }
-        const request = msg as AppServerRequest;
-        try {
-          this.pendingServerRequests.register(request);
-        } catch (error) {
-          void this.rejectServerRequest(request.id, {
-            code: SERVER_REQUEST_UNAVAILABLE_ERROR_CODE,
-            message: error instanceof Error ? error.message : String(error),
-          }).catch(() => {});
-          return;
-        }
-
-        let delivered = false;
-        let lastDeliveryError: string | null = null;
-        for (const fn of this.serverRequestListeners) {
-          try {
-            fn(request);
-            delivered = true;
-          } catch (error) {
-            lastDeliveryError = error instanceof Error ? error.message : String(error);
-          }
-        }
-
-        if (!delivered) {
-          const message = lastDeliveryError
-            ? `renderer failed to process server request: ${lastDeliveryError}`
-            : "No server request handler is registered";
-          void this.rejectServerRequest(request.id, {
-            code: SERVER_REQUEST_UNAVAILABLE_ERROR_CODE,
-            message,
-          }).catch(() => {});
-        }
-        return;
-      }
-      if (typeof msg?.id !== "undefined") {
-        const responseId = msg.id;
-        if (!isJsonRpcId(responseId)) {
-          return;
-        }
-        const pending = this.pending.get(responseId);
-        if (!pending) return;
-        this.pending.delete(responseId);
-        clearTimeout(pending.timeout);
-        const r = msg as JsonRpcResponse;
-        if (r.error) {
-          pending.reject(
-            new Error(`app-server error response for id=${responseId}: ${JSON.stringify(r.error)}`),
-          );
-        } else {
-          pending.resolve(r.result);
-        }
-        return;
-      }
-      if (msg?.method) {
-        const n = msg as AppServerNotification;
-        for (const fn of this.listeners) {
-          fn(n);
-        }
-      }
-    });
-
-    this.child.stderr?.on("data", (chunk: Buffer) => {
-      appServerStderrStream?.write(chunk);
+      this.failTransport(new Error(`app-server process failed: ${error.message}`), {
+        closeSocket: false,
+        killChild: false,
+      });
     });
 
     this.child.on("exit", (code, signal) => {
-      this.rejectAllPending(
+      this.failTransport(
         new Error(
           `app-server exited${typeof code === "number" ? ` (code=${code})` : ""}${
             signal ? ` (signal=${signal})` : ""
           }`,
         ),
+        { closeSocket: false, killChild: false },
       );
-      this.pendingServerRequests.clear();
-      this.started = false;
-      this.child = null;
     });
+
+    try {
+      const socket = await connectWebSocketWithRetry(listenUrl, {
+        shouldAbort: () => {
+          if (!this.child) {
+            return "app-server process became unavailable before websocket connected";
+          }
+          if (this.child.exitCode !== null) {
+            return `app-server exited before websocket connected (code=${this.child.exitCode})`;
+          }
+          if (this.child.killed) {
+            return "app-server exited before websocket connected";
+          }
+          return null;
+        },
+      });
+      this.socket = socket as WebSocket;
+      this.started = true;
+      this.attachSocket(this.socket);
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error(String(error));
+      this.failTransport(failure);
+      throw failure;
+    }
   }
 
   private rejectAllPending(error: Error) {
@@ -3296,12 +3839,135 @@ class AppServerClient {
     this.pending.clear();
   }
 
+  private attachSocket(socket: WebSocket) {
+    socket.addEventListener("message", (event) => {
+      const raw = parseWebSocketMessageData(event.data);
+      if (!raw || !raw.trim()) {
+        return;
+      }
+      this.handleIncomingMessage(raw);
+    });
+    socket.addEventListener("error", () => {
+      this.failTransport(new Error("app-server websocket errored"), {
+        closeSocket: false,
+      });
+    });
+    socket.addEventListener("close", () => {
+      this.failTransport(new Error("app-server websocket closed"), {
+        closeSocket: false,
+      });
+    });
+  }
+
+  private handleIncomingMessage(raw: string) {
+    let msg: unknown;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+
+    if (typeof (msg as { id?: unknown })?.id !== "undefined" && typeof (msg as { method?: unknown })?.method === "string") {
+      const requestId = (msg as { id: unknown }).id;
+      if (!isJsonRpcId(requestId)) {
+        return;
+      }
+      const request = msg as AppServerRequest;
+      try {
+        this.pendingServerRequests.register(request);
+      } catch (error) {
+        void this.rejectServerRequest(request.id, {
+          code: SERVER_REQUEST_UNAVAILABLE_ERROR_CODE,
+          message: error instanceof Error ? error.message : String(error),
+        }).catch(() => {});
+        return;
+      }
+
+      let delivered = false;
+      let lastDeliveryError: string | null = null;
+      for (const fn of this.serverRequestListeners) {
+        try {
+          fn(request);
+          delivered = true;
+        } catch (error) {
+          lastDeliveryError = error instanceof Error ? error.message : String(error);
+        }
+      }
+
+      if (!delivered) {
+        const message = lastDeliveryError
+          ? `renderer failed to process server request: ${lastDeliveryError}`
+          : "No server request handler is registered";
+        void this.rejectServerRequest(request.id, {
+          code: SERVER_REQUEST_UNAVAILABLE_ERROR_CODE,
+          message,
+        }).catch(() => {});
+      }
+      return;
+    }
+
+    if (typeof (msg as { id?: unknown })?.id !== "undefined") {
+      const responseId = (msg as { id: unknown }).id;
+      if (!isJsonRpcId(responseId)) {
+        return;
+      }
+      const pending = this.pending.get(responseId);
+      if (!pending) return;
+      this.pending.delete(responseId);
+      clearTimeout(pending.timeout);
+      const response = msg as JsonRpcResponse;
+      if (response.error) {
+        pending.reject(
+          new Error(`app-server error response for id=${responseId}: ${JSON.stringify(response.error)}`),
+        );
+      } else {
+        pending.resolve(response.result);
+      }
+      return;
+    }
+
+    if (typeof (msg as { method?: unknown })?.method === "string") {
+      const notification = msg as AppServerNotification;
+      for (const fn of this.listeners) {
+        fn(notification);
+      }
+    }
+  }
+
+  private failTransport(
+    error: Error,
+    options?: {
+      closeSocket?: boolean;
+      killChild?: boolean;
+    },
+  ) {
+    const socket = this.socket;
+    const child = this.child;
+    this.started = false;
+    this.socket = null;
+    this.child = null;
+    if (options?.closeSocket !== false) {
+      try {
+        socket?.close();
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+    if (options?.killChild !== false) {
+      try {
+        child?.kill();
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+    this.rejectAllPending(error);
+    this.pendingServerRequests.clear();
+  }
+
   request<M extends AppServerMethod>(method: M, params: RequestParams<M>) {
-    if (!this.child?.stdin) throw new Error("app-server not started");
+    if (!this.socket) throw new Error("app-server websocket is not connected");
     const id = this.nextId++;
     const req: JsonRpcRequest = { id, method, params };
-    const payload = JSON.stringify(req);
-    this.child.stdin.write(payload + "\n");
     return new Promise<RequestResult<M>>((resolve, reject) => {
       const timeoutMs = REQUEST_TIMEOUT_MS[method] ?? DEFAULT_REQUEST_TIMEOUT_MS;
       const timeout = setTimeout(() => {
@@ -3313,13 +3979,19 @@ class AppServerClient {
         reject,
         timeout,
       });
+      try {
+        sendWebSocketJson(this.socket as WebSocket, req);
+      } catch (error) {
+        this.pending.delete(id);
+        clearTimeout(timeout);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
     });
   }
 
   notify(method: JsonRpcNotification["method"], params?: unknown) {
-    if (!this.child?.stdin) throw new Error("app-server not started");
-    const payload = JSON.stringify({ method, params });
-    this.child.stdin.write(payload + "\n");
+    if (!this.socket) throw new Error("app-server websocket is not connected");
+    sendWebSocketJson(this.socket, { method, params });
   }
 
   markServerRequestResolved(requestId: JsonRpcId) {
@@ -3347,18 +4019,35 @@ class AppServerClient {
     payload: { result?: unknown; error?: ServerRequestError },
     context?: ServerRequestResponseContext | null,
   ) {
-    if (!this.child?.stdin) throw new Error("app-server not started");
+    if (!this.socket) throw new Error("app-server websocket is not connected");
     this.pendingServerRequests.consume(requestId, context);
-    this.child.stdin.write(`${JSON.stringify({ id: requestId, ...payload })}\n`);
+    sendWebSocketJson(this.socket, { id: requestId, ...payload });
   }
 
   stop() {
-    if (!this.child) return;
-    this.child.kill();
+    const socket = this.socket;
+    const child = this.child;
+    this.started = false;
+    this.socket = null;
+    this.child = null;
+    try {
+      socket?.close();
+    } catch {
+      // ignore cleanup errors
+    }
+    try {
+      child?.kill();
+    } catch {
+      // ignore cleanup errors
+    }
+    this.pendingServerRequests.clear();
   }
 }
 
 let mainWindow: BrowserWindow | null = null;
+let browserHostManager: BrowserHostManager | null = null;
+let browserSessionService: DesktopBrowserSessionService | null = null;
+let pendingBrowserHostPersistTimeout: ReturnType<typeof setTimeout> | null = null;
 const UI_ENABLED = true;
 const client = new AppServerClient();
 const IS_VITEST = process.env.VITEST === "true";
@@ -3376,6 +4065,26 @@ function sendWindowStateForView() {
   mainWindow.webContents.send(CHANNEL_WINDOW_STATE_FOR_VIEW, readWindowState());
 }
 
+function sendBrowserHostStateForView(state: BrowserHostState) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return;
+  }
+  mainWindow.webContents.send(CHANNEL_BROWSER_HOST_STATE_FOR_VIEW, state);
+}
+
+function scheduleBrowserHostSessionPersist() {
+  if (!browserHostManager) {
+    return;
+  }
+  if (pendingBrowserHostPersistTimeout) {
+    clearTimeout(pendingBrowserHostPersistTimeout);
+  }
+  pendingBrowserHostPersistTimeout = setTimeout(() => {
+    pendingBrowserHostPersistTimeout = null;
+    void writeBrowserHostPersistedState(browserHostManager?.getPersistedState() ?? null);
+  }, 200);
+}
+
 if (!IS_VITEST) {
   enforceSingleInstanceOrExit();
   configureElectronStoragePaths();
@@ -3388,8 +4097,9 @@ if (!IS_VITEST) {
 async function createWindow() {
   const trustedRendererUrl =
     process.env.ELECTRON_RENDERER_URL?.trim() || pathToFileURL(resolveReplicaRendererIndexPath()).toString();
+  const persistedBrowserHostState = await readBrowserHostPersistedState();
   Menu.setApplicationMenu(null);
-  mainWindow = new BrowserWindow({
+  const windowOptions: BrowserWindowConstructorOptions = {
     width: 1180,
     height: 760,
     frame: false,
@@ -3403,8 +4113,56 @@ async function createWindow() {
       webviewTag: false,
       allowRunningInsecureContent: false,
     },
-  });
+  };
+  if (process.platform === "win32") {
+    windowOptions.backgroundMaterial = "acrylic";
+  }
+  mainWindow = new BrowserWindow(windowOptions);
+  browserHostManager = new BrowserHostManager(
+    {
+      createView: () =>
+        new WebContentsView({
+          webPreferences: {
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            webSecurity: true,
+          },
+        }) as unknown as BrowserHostView,
+      attachView: (view) => {
+        if (!mainWindow || mainWindow.isDestroyed()) {
+          return;
+        }
+        mainWindow.contentView.addChildView(view as unknown as Parameters<typeof mainWindow.contentView.addChildView>[0]);
+      },
+      detachView: (view) => {
+        if (!mainWindow || mainWindow.isDestroyed()) {
+          return;
+        }
+        mainWindow.contentView.removeChildView(view as unknown as Parameters<typeof mainWindow.contentView.removeChildView>[0]);
+      },
+      openExternal: (url) => {
+        openExternalUrlSafely(url);
+      },
+    },
+    (state) => {
+      sendBrowserHostStateForView(state);
+      scheduleBrowserHostSessionPersist();
+    },
+  );
+  browserSessionService = new DesktopBrowserSessionService(browserHostManager);
+  browserHostManager.restoreSession(persistedBrowserHostState);
   mainWindow.removeMenu();
+  mainWindow.on("closed", () => {
+    if (pendingBrowserHostPersistTimeout) {
+      clearTimeout(pendingBrowserHostPersistTimeout);
+      pendingBrowserHostPersistTimeout = null;
+    }
+    browserHostManager?.dispose();
+    browserHostManager = null;
+    browserSessionService = null;
+    mainWindow = null;
+  });
   mainWindow.on("maximize", sendWindowStateForView);
   mainWindow.on("unmaximize", sendWindowStateForView);
   mainWindow.on("enter-full-screen", sendWindowStateForView);
@@ -3528,9 +4286,92 @@ if (!IS_VITEST) {
     await handleMessageFromView(payload);
   });
 
+  registerSecureHandle(CHANNEL_GIT_INVOKE, async (_event, method: unknown, params: unknown) => {
+    if (typeof method !== "string" || method.trim().length === 0) {
+      throw new Error("Git method is required");
+    }
+    return await dispatchGitWorkerMethod(method, params);
+  });
+
+  registerSecureHandle(CHANNEL_BROWSER_HOST_INVOKE, async (_event, command: unknown) => {
+    if (!browserHostManager) {
+      throw new Error("Browser host is unavailable");
+    }
+    const typedCommand = command as BrowserHostCommand;
+    if (!typedCommand || typeof typedCommand !== "object" || !("type" in typedCommand)) {
+      throw new Error("Browser host command is required");
+    }
+    switch (typedCommand.type) {
+      case "getState":
+        return browserHostManager.getState();
+      case "setViewport":
+        browserHostManager.setViewport(typedCommand.bounds, typedCommand.visible);
+        return browserHostManager.getState();
+      case "createTab":
+        browserHostManager.createTab(typedCommand.url, typedCommand.activate !== false);
+        return browserHostManager.getState();
+      case "activateTab":
+        browserHostManager.activateTab(typedCommand.tabId);
+        return browserHostManager.getState();
+      case "closeTab":
+        browserHostManager.closeTab(typedCommand.tabId);
+        return browserHostManager.getState();
+      case "navigate":
+        browserHostManager.navigate(typedCommand.url);
+        return browserHostManager.getState();
+      case "goBack":
+        browserHostManager.goBack();
+        return browserHostManager.getState();
+      case "goForward":
+        browserHostManager.goForward();
+        return browserHostManager.getState();
+      case "reload":
+        browserHostManager.reload();
+        return browserHostManager.getState();
+      case "openExternal":
+        browserHostManager.openExternal();
+        return browserHostManager.getState();
+      case "setControlMode":
+        browserHostManager.setControlMode(typedCommand.mode);
+        return browserHostManager.getState();
+      default:
+        throw new Error(`Unknown browser host command: ${String((typedCommand as { type?: unknown }).type)}`);
+    }
+  });
+
+  registerSecureHandle(CHANNEL_BROWSER_SESSION_INVOKE, async (_event, command: unknown) => {
+    if (!browserSessionService) {
+      throw new Error("Browser session is unavailable");
+    }
+    const typedCommand = command as BrowserSessionCommand;
+    if (!typedCommand || typeof typedCommand !== "object" || !("type" in typedCommand)) {
+      throw new Error("Browser session command is required");
+    }
+    return await browserSessionService.run(typedCommand);
+  });
+
+  registerSecureHandle(CHANNEL_BROWSER_SESSION_TOOL_SPECS, async () => {
+    return getBrowserSessionDynamicToolSpecs();
+  });
+
+  registerSecureHandle(CHANNEL_BROWSER_SESSION_TOOL_INVOKE, async (_event, tool: unknown, args: unknown) => {
+    if (!browserSessionService) {
+      throw new Error("Browser session is unavailable");
+    }
+    if (typeof tool !== "string" || tool.trim().length === 0) {
+      throw new Error("Browser session tool name is required");
+    }
+    return await invokeBrowserSessionTool(
+      {
+        tool: tool as BrowserSessionToolName,
+        arguments: (args ?? {}) as Record<string, unknown>,
+      },
+      async (typedCommand) => await browserSessionService.run(typedCommand),
+    );
+  });
+
   registerSecureHandle(CHANNEL_GIT_WORKER_FROM_VIEW, async (event, payload: unknown) => {
-    void handleGitWorkerMessage(event, payload);
-    return null;
+    return await handleGitWorkerMessage(event, payload);
   });
 
   const handleAppServerInitialize = createInitializeHandler(
@@ -4065,6 +4906,22 @@ if (!IS_VITEST) {
     },
   );
 
+  registerSecureHandle("settings:appearance:read", async (): Promise<AppearanceSettings> => {
+    const state = await readGlobalState();
+    return normalizeAppearanceSettings(state[APPEARANCE_GLOBAL_STATE_KEY]);
+  });
+
+  registerSecureHandle(
+    "settings:appearance:write",
+    async (_evt, settings: unknown): Promise<AppearanceSettings> => {
+      const appearance = normalizeAppearanceSettings(settings);
+      await mutateGlobalState((state) => {
+        state[APPEARANCE_GLOBAL_STATE_KEY] = appearance;
+      });
+      return appearance;
+    },
+  );
+
   registerSecureHandle("desktop:openExternal", async (_evt, url: string) => {
     const safeUrl = validateExternalUrl(url);
     await shell.openExternal(safeUrl.toString());
@@ -4132,7 +4989,6 @@ if (!IS_VITEST) {
       void stopModelGateway(modelGateway).catch(() => {});
       modelGateway = null;
     }
-    appServerStderrStream?.end();
   });
 
   app.on("window-all-closed", () => {

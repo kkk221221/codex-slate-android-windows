@@ -142,7 +142,7 @@ UI 区域
 Pencil 映射
 - 已有页面：`P8dIt`
 - 已有 sidebar：`hkET9`（作为壳保留）
-- Pencil TODO：
+- Pencil design follow-up：
 - 明确补齐 loading/error/running 的页面变体
 - 增加“Approval Drawer”变体（即使默认折叠）
 
@@ -189,7 +189,7 @@ Pencil 映射
 
 Pencil 映射
 - 已有页面：`BK5vn`
-- Pencil TODO：
+- Pencil design follow-up：
 - Settings Nav 扩展为真实 section 列表（上述 domains）
 - 每个 domain 的 body 增加 empty/loading/error 变体
 

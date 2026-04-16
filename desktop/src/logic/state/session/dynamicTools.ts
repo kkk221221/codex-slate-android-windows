@@ -1,4 +1,8 @@
 import type { DynamicToolSpec } from "../../../protocol/v2/DynamicToolSpec";
+import {
+  EMBEDDED_BROWSER_DYNAMIC_TOOL_SPEC,
+  isEmbeddedBrowserToolEnabled,
+} from "../../../shared/embeddedBrowserTool";
 
 export const DEFAULT_DYNAMIC_TOOLS: DynamicToolSpec[] = [
   {
@@ -40,3 +44,10 @@ export const DEFAULT_DYNAMIC_TOOLS: DynamicToolSpec[] = [
     },
   },
 ];
+
+export function getDynamicToolsForConfig(config: unknown): DynamicToolSpec[] {
+  if (!isEmbeddedBrowserToolEnabled(config)) {
+    return DEFAULT_DYNAMIC_TOOLS;
+  }
+  return [...DEFAULT_DYNAMIC_TOOLS, EMBEDDED_BROWSER_DYNAMIC_TOOL_SPEC];
+}

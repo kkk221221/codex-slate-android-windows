@@ -55,6 +55,8 @@ describe("eventFlow session notification mapping", () => {
     expect(setThread?.threadId).toBe("thread-1");
     expect(upsertThread?.thread.id).toBe("thread-1");
     expect(upsertThread?.thread.modelProvider).toBe("openai");
+    expect(upsertThread?.thread.createdAt).toBe(1_000);
+    expect(upsertThread?.thread.updatedAt).toBe(2_000);
   });
 
   it("maps plan delta notifications into plan and tool-event actions", () => {

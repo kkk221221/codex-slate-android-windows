@@ -3,12 +3,14 @@ import path from "node:path";
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { _electron as electron } from "playwright";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = path.resolve(THIS_DIR, "..", "..");
 const DIST_MAIN_ENTRY = path.resolve(DESKTOP_ROOT, "dist", "main", "index.js");
+const DIST_RENDERER_ENTRY = path.resolve(DESKTOP_ROOT, "dist", "renderer", "index.html");
+const DIST_RENDERER_URL = pathToFileURL(DIST_RENDERER_ENTRY).toString();
 const CODEX_BINARY_PATH = path.resolve(
   DESKTOP_ROOT,
   "..",
@@ -59,7 +61,7 @@ async function launchElectronDesktop({
     env: scrubLaunchEnv(env),
   });
 
-  const page = await electronApp.firstWindow();
+  const page = await waitForDesktopRendererPage(electronApp);
   if (viewport) {
     await page.setViewportSize({
       width: viewport.width,
@@ -68,6 +70,35 @@ async function launchElectronDesktop({
   }
 
   return { electronApp, page };
+}
+
+async function waitForDesktopRendererPage(electronApp, timeoutMs = 20_000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    for (const page of electronApp.windows()) {
+      try {
+        if (page.url() === DIST_RENDERER_URL) {
+          await page.waitForLoadState("domcontentloaded").catch(() => {});
+          return page;
+        }
+      } catch {
+        // Ignore pages that are still initializing or already closed.
+      }
+    }
+    await delay(50);
+  }
+
+  const discoveredPages = [];
+  for (const page of electronApp.windows()) {
+    try {
+      discoveredPages.push(page.url());
+    } catch {
+      discoveredPages.push("<unavailable>");
+    }
+  }
+  throw new Error(
+    `Timed out waiting for desktop renderer page ${DIST_RENDERER_URL}. Saw: ${discoveredPages.join(", ") || "<none>"}`,
+  );
 }
 
 function makeSseEvent(type, payload) {
@@ -330,7 +361,9 @@ async function startFakeOpenAiResponsesServer(options = {}) {
 
 function createMockAppServerSource() {
   return `
-const { createInterface } = require("node:readline");
+const { createHash } = require("node:crypto");
+const { createServer } = require("node:http");
+const { URL } = require("node:url");
 
 const INIT_DELAY_MS = Number.parseInt(process.env.CODEX_MOCK_INIT_DELAY_MS ?? "0", 10) || 0;
 const APPROVAL_DELAY_MS = Number.parseInt(process.env.CODEX_MOCK_APPROVAL_DELAY_MS ?? "140", 10) || 140;
@@ -341,6 +374,10 @@ const REQUIRE_APPROVAL = process.env.CODEX_MOCK_REQUIRE_APPROVAL !== "0";
 let threadCounter = 1;
 let turnCounter = 1;
 let requestCounter = 1;
+let clientSocket = null;
+let receiveBuffer = Buffer.alloc(0);
+let fragmentedOpcode = null;
+let fragmentedPayloads = [];
 
 const threads = new Map();
 const pendingServerRequests = new Map();
@@ -383,8 +420,44 @@ function cloneThread(thread, includeTurns = true) {
   };
 }
 
+function encodeFrame(opcode, payload = Buffer.alloc(0)) {
+  const length = payload.length;
+  let headerLength = 2;
+  if (length >= 126 && length < 65536) {
+    headerLength += 2;
+  } else if (length >= 65536) {
+    headerLength += 8;
+  }
+
+  const frame = Buffer.alloc(headerLength + length);
+  frame[0] = 0x80 | opcode;
+
+  let offset = 2;
+  if (length < 126) {
+    frame[1] = length;
+  } else if (length < 65536) {
+    frame[1] = 126;
+    frame.writeUInt16BE(length, offset);
+    offset += 2;
+  } else {
+    frame[1] = 127;
+    frame.writeBigUInt64BE(BigInt(length), offset);
+    offset += 8;
+  }
+
+  payload.copy(frame, offset);
+  return frame;
+}
+
+function sendFrame(opcode, payload) {
+  if (!clientSocket || clientSocket.destroyed || !clientSocket.writable) {
+    return;
+  }
+  clientSocket.write(encodeFrame(opcode, payload));
+}
+
 function writeJson(payload) {
-  process.stdout.write(JSON.stringify(payload) + "\\n");
+  sendFrame(0x1, Buffer.from(JSON.stringify(payload), "utf8"));
 }
 
 function notify(method, params) {
@@ -847,9 +920,7 @@ async function handleServerResponse(message) {
   }, COMPLETION_DELAY_MS);
 }
 
-const rl = createInterface({ input: process.stdin });
-rl.on("line", (line) => {
-  const message = parseJsonSafe(line);
+function handleClientMessage(message) {
   if (!message || typeof message !== "object") {
     return;
   }
@@ -859,12 +930,203 @@ rl.on("line", (line) => {
     return;
   }
 
+  if (Object.prototype.hasOwnProperty.call(message, "method") && !Object.prototype.hasOwnProperty.call(message, "id")) {
+    return;
+  }
+
   if (!Object.prototype.hasOwnProperty.call(message, "id") || typeof message.method !== "string") {
     return;
   }
 
   void handleRequest(message);
-});
+}
+
+function dispatchTextMessage(buffer) {
+  const message = parseJsonSafe(buffer.toString("utf8"));
+  handleClientMessage(message);
+}
+
+function handleMessageFrame(opcode, payload) {
+  if (opcode === 0x8) {
+    sendFrame(0x8, payload);
+    clientSocket?.end();
+    return;
+  }
+
+  if (opcode === 0x9) {
+    sendFrame(0xA, payload);
+    return;
+  }
+
+  if (opcode === 0xA) {
+    return;
+  }
+
+  if (opcode === 0x1) {
+    dispatchTextMessage(payload);
+  }
+}
+
+function consumeFrames(chunk) {
+  receiveBuffer = Buffer.concat([receiveBuffer, chunk]);
+
+  while (receiveBuffer.length >= 2) {
+    const source = receiveBuffer;
+    const firstByte = source[0];
+    const secondByte = source[1];
+    const fin = (firstByte & 0x80) !== 0;
+    const opcode = firstByte & 0x0F;
+    const masked = (secondByte & 0x80) !== 0;
+
+    let offset = 2;
+    let payloadLength = secondByte & 0x7F;
+    if (payloadLength === 126) {
+      if (source.length < offset + 2) {
+        return;
+      }
+      payloadLength = source.readUInt16BE(offset);
+      offset += 2;
+    } else if (payloadLength === 127) {
+      if (source.length < offset + 8) {
+        return;
+      }
+      const length64 = source.readBigUInt64BE(offset);
+      if (length64 > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new Error("Mock app-server received websocket payload that is too large");
+      }
+      payloadLength = Number(length64);
+      offset += 8;
+    }
+
+    let maskingKey = null;
+    if (masked) {
+      if (source.length < offset + 4) {
+        return;
+      }
+      maskingKey = source.subarray(offset, offset + 4);
+      offset += 4;
+    }
+
+    if (source.length < offset + payloadLength) {
+      return;
+    }
+
+    const payload = Buffer.from(source.subarray(offset, offset + payloadLength));
+    receiveBuffer = source.subarray(offset + payloadLength);
+
+    if (maskingKey) {
+      for (let index = 0; index < payload.length; index += 1) {
+        payload[index] ^= maskingKey[index % 4];
+      }
+    }
+
+    if (!fin) {
+      if (opcode !== 0x0) {
+        fragmentedOpcode = opcode;
+      }
+      fragmentedPayloads.push(payload);
+      continue;
+    }
+
+    if (opcode === 0x0) {
+      if (fragmentedOpcode === null) {
+        continue;
+      }
+      fragmentedPayloads.push(payload);
+      const combined = Buffer.concat(fragmentedPayloads);
+      const completeOpcode = fragmentedOpcode;
+      fragmentedOpcode = null;
+      fragmentedPayloads = [];
+      handleMessageFrame(completeOpcode, combined);
+      continue;
+    }
+
+    if (fragmentedOpcode !== null) {
+      fragmentedPayloads.push(payload);
+      const combined = Buffer.concat(fragmentedPayloads);
+      const completeOpcode = fragmentedOpcode;
+      fragmentedOpcode = null;
+      fragmentedPayloads = [];
+      handleMessageFrame(completeOpcode, combined);
+      continue;
+    }
+
+    handleMessageFrame(opcode, payload);
+  }
+}
+
+function startWebSocketServer() {
+  const listenIndex = process.argv.indexOf("--listen");
+  if (listenIndex < 0 || listenIndex + 1 >= process.argv.length) {
+    throw new Error("Mock app-server requires --listen ws://127.0.0.1:PORT");
+  }
+
+  const listenUrl = new URL(process.argv[listenIndex + 1]);
+  if (listenUrl.protocol !== "ws:") {
+    throw new Error(\`Unsupported mock app-server listen URL: \${listenUrl.toString()}\`);
+  }
+
+  const server = createServer();
+  server.on("upgrade", (request, socket) => {
+    const key = request.headers["sec-websocket-key"];
+    if (typeof key !== "string") {
+      socket.destroy();
+      return;
+    }
+
+    const accept = createHash("sha1")
+      .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", "utf8")
+      .digest("base64");
+
+    socket.write(
+      [
+        "HTTP/1.1 101 Switching Protocols",
+        "Upgrade: websocket",
+        "Connection: Upgrade",
+        \`Sec-WebSocket-Accept: \${accept}\`,
+        "",
+        "",
+      ].join("\\r\\n"),
+    );
+
+    if (clientSocket && clientSocket !== socket) {
+      clientSocket.destroy();
+    }
+
+    clientSocket = socket;
+    receiveBuffer = Buffer.alloc(0);
+    fragmentedOpcode = null;
+    fragmentedPayloads = [];
+
+    socket.on("data", (chunk) => {
+      try {
+        consumeFrames(chunk);
+      } catch (error) {
+        console.error(error instanceof Error ? error.stack ?? error.message : String(error));
+        socket.destroy();
+      }
+    });
+
+    socket.on("close", () => {
+      if (clientSocket === socket) {
+        clientSocket = null;
+      }
+      receiveBuffer = Buffer.alloc(0);
+      fragmentedOpcode = null;
+      fragmentedPayloads = [];
+    });
+
+    socket.on("error", () => {
+      if (clientSocket === socket) {
+        clientSocket = null;
+      }
+    });
+  });
+
+  server.listen(Number.parseInt(listenUrl.port, 10), listenUrl.hostname);
+}
+
+startWebSocketServer();
 `;
 }
 
@@ -881,6 +1143,8 @@ export async function launchMockDesktop(options = {}) {
 
   const { tempRoot, workspaceRoot, runtimeRoot, codexHomeRoot } = await createTempDesktopRuntime();
   await ensureMockAppServer(workspaceRoot);
+  const appServerCodexHome = options.env?.CODEX_HOME ?? codexHomeRoot;
+  const desktopStateHome = options.env?.CODEX_DESKTOP_HOME ?? appServerCodexHome;
 
   const env = {
     ...process.env,
@@ -888,7 +1152,8 @@ export async function launchMockDesktop(options = {}) {
     CODEX_DESKTOP_SINGLE_INSTANCE: "0",
     CODEX_CLI_PATH: process.execPath,
     CODEX_FULL_RUNTIME_DIR: runtimeRoot,
-    CODEX_HOME: codexHomeRoot,
+    CODEX_HOME: appServerCodexHome,
+    CODEX_DESKTOP_HOME: desktopStateHome,
     CODEX_MOCK_INIT_DELAY_MS: String(options.initDelayMs ?? 0),
     CODEX_MOCK_APPROVAL_DELAY_MS: String(options.approvalDelayMs ?? 140),
     CODEX_MOCK_COMPLETION_DELAY_MS: String(options.completionDelayMs ?? 120),
@@ -932,6 +1197,8 @@ export async function launchRealBackendDesktop(options = {}) {
 
   const { tempRoot, workspaceRoot, runtimeRoot, codexHomeRoot } = await createTempDesktopRuntime();
   const upstream = await startFakeOpenAiResponsesServer(options.upstream ?? {});
+  const appServerCodexHome = options.env?.CODEX_HOME ?? codexHomeRoot;
+  const desktopStateHome = options.env?.CODEX_DESKTOP_HOME ?? appServerCodexHome;
 
   const env = {
     ...process.env,
@@ -939,7 +1206,8 @@ export async function launchRealBackendDesktop(options = {}) {
     CODEX_DESKTOP_SINGLE_INSTANCE: "0",
     CODEX_CLI_PATH: CODEX_BINARY_PATH,
     CODEX_FULL_RUNTIME_DIR: runtimeRoot,
-    CODEX_HOME: codexHomeRoot,
+    CODEX_HOME: appServerCodexHome,
+    CODEX_DESKTOP_HOME: desktopStateHome,
     OPENAI_API_KEY: "test-openai-key",
     OPENAI_BASE_URL: `${upstream.url}/v1`,
     ...(options.env ?? {}),

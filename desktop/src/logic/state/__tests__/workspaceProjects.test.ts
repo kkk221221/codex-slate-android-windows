@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadListEntry } from "../appTypes";
-import { resolveThreadProjectId } from "../session/workspaceProjects";
+import { normalizeWorkspacePath, resolveThreadProjectId } from "../session/workspaceProjects";
 
 function makeThread(
   partial: Partial<ThreadListEntry> & Pick<ThreadListEntry, "id" | "preview" | "cwd">,
@@ -94,5 +94,10 @@ describe("workspaceProjects", () => {
     ];
 
     expect(resolveThreadProjectId(thread, projects, {})).toBe("project-11");
+  });
+
+  it("normalizes Windows extended paths into comparable workspace paths", () => {
+    expect(normalizeWorkspacePath("\\\\?\\C:\\Users\\kkk\\Desktop\\11")).toBe("c:/users/kkk/desktop/11");
+    expect(normalizeWorkspacePath("C:/Users/kkk/Desktop/11/")).toBe("c:/users/kkk/desktop/11");
   });
 });

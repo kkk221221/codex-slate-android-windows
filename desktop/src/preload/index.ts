@@ -1,4 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import type { BrowserHostCommand, BrowserHostState } from "../shared/browserHost";
+import type { BrowserSessionCommand, BrowserSessionCommandResult } from "../shared/browserSession";
+import type { BrowserSessionToolDefinition } from "../shared/browserSessionTools";
 import type {
   AppServerRequest,
   AppServerMethod,
@@ -21,6 +24,12 @@ const CHANNEL_GET_BUILD_FLAVOR = "codex_desktop:get-build-flavor";
 const CHANNEL_TRIGGER_SENTRY_TEST = "codex_desktop:trigger-sentry-test";
 const CHANNEL_MESSAGE_FROM_VIEW = "codex_desktop:message-from-view";
 const CHANNEL_MESSAGE_FOR_VIEW = "codex_desktop:message-for-view";
+const CHANNEL_GIT_INVOKE = "codex_desktop:git:invoke";
+const CHANNEL_BROWSER_HOST_INVOKE = "codex_desktop:browser-host:invoke";
+const CHANNEL_BROWSER_HOST_STATE_FOR_VIEW = "codex_desktop:browser-host:state-for-view";
+const CHANNEL_BROWSER_SESSION_INVOKE = "codex_desktop:browser-session:invoke";
+const CHANNEL_BROWSER_SESSION_TOOL_INVOKE = "codex_desktop:browser-session:tool:invoke";
+const CHANNEL_BROWSER_SESSION_TOOL_SPECS = "codex_desktop:browser-session:tool:specs";
 const CHANNEL_WINDOW_MINIMIZE = "codex_desktop:window:minimize";
 const CHANNEL_WINDOW_TOGGLE_MAXIMIZE = "codex_desktop:window:toggle-maximize";
 const CHANNEL_WINDOW_CLOSE = "codex_desktop:window:close";
@@ -41,6 +50,8 @@ const workerSubscribers = new Map<string, Set<WorkerListener>>();
 const workerBridges = new Map<string, ((event: unknown, payload: unknown) => void)>();
 type WindowStateListener = (state: DesktopWindowState) => void;
 const windowStateSubscribers = new Set<WindowStateListener>();
+type BrowserHostStateListener = (state: BrowserHostState) => void;
+const browserHostStateSubscribers = new Set<BrowserHostStateListener>();
 
 const sentryInitOptions = ipcRenderer.sendSync(CHANNEL_GET_SENTRY_INIT_OPTIONS) ?? {};
 const buildFlavor = ipcRenderer.sendSync(CHANNEL_GET_BUILD_FLAVOR) ?? "dev";
@@ -67,12 +78,27 @@ const electronBridge = {
   sendMessageFromView: async (payload: unknown) => {
     await ipcRenderer.invoke(CHANNEL_MESSAGE_FROM_VIEW, payload);
   },
+  invokeGitMethod: async (method: string, params?: unknown) => {
+    return await ipcRenderer.invoke(CHANNEL_GIT_INVOKE, method, params);
+  },
+  invokeBrowserHost: async (command: BrowserHostCommand) => {
+    return await ipcRenderer.invoke(CHANNEL_BROWSER_HOST_INVOKE, command) as BrowserHostState;
+  },
+  invokeBrowserSession: async (command: BrowserSessionCommand) => {
+    return await ipcRenderer.invoke(CHANNEL_BROWSER_SESSION_INVOKE, command) as BrowserSessionCommandResult;
+  },
+  getBrowserSessionToolSpecs: async () => {
+    return await ipcRenderer.invoke(CHANNEL_BROWSER_SESSION_TOOL_SPECS) as BrowserSessionToolDefinition[];
+  },
+  invokeBrowserSessionTool: async (tool: string, args?: unknown) => {
+    return await ipcRenderer.invoke(CHANNEL_BROWSER_SESSION_TOOL_INVOKE, tool, args);
+  },
   getPathForFile: (file: unknown) => {
     const path = webUtils.getPathForFile(file as Parameters<typeof webUtils.getPathForFile>[0]);
     return path || null;
   },
   sendWorkerMessageFromView: async (workerId: string, payload: unknown) => {
-    await ipcRenderer.invoke(workerFromViewChannel(workerId), payload);
+    return await ipcRenderer.invoke(workerFromViewChannel(workerId), payload);
   },
   subscribeToWorkerMessages: (workerId: string, listener: WorkerListener) => {
     let subscribers = workerSubscribers.get(workerId);
@@ -133,6 +159,12 @@ const electronBridge = {
       windowStateSubscribers.delete(listener);
     };
   },
+  onBrowserHostStateChange: (listener: BrowserHostStateListener) => {
+    browserHostStateSubscribers.add(listener);
+    return () => {
+      browserHostStateSubscribers.delete(listener);
+    };
+  },
 };
 
 ipcRenderer.on(CHANNEL_MESSAGE_FOR_VIEW, (_event, payload) => {
@@ -142,6 +174,13 @@ ipcRenderer.on(CHANNEL_MESSAGE_FOR_VIEW, (_event, payload) => {
 ipcRenderer.on(CHANNEL_WINDOW_STATE_FOR_VIEW, (_event, payload) => {
   const state = payload as DesktopWindowState;
   for (const listener of windowStateSubscribers) {
+    listener(state);
+  }
+});
+
+ipcRenderer.on(CHANNEL_BROWSER_HOST_STATE_FOR_VIEW, (_event, payload) => {
+  const state = payload as BrowserHostState;
+  for (const listener of browserHostStateSubscribers) {
     listener(state);
   }
 });
@@ -194,6 +233,8 @@ const api: CodexDesktopApi = {
   verifyModelsByokProvider: (params) => ipcRenderer.invoke("settings:modelsByok:verify", params),
   readWorktreeKeepCount: () => ipcRenderer.invoke("settings:worktreeKeepCount:read"),
   writeWorktreeKeepCount: (params) => ipcRenderer.invoke("settings:worktreeKeepCount:write", params),
+  readAppearanceSettings: () => ipcRenderer.invoke("settings:appearance:read"),
+  writeAppearanceSettings: (settings) => ipcRenderer.invoke("settings:appearance:write", settings),
   readWorkspacePaths: () => ipcRenderer.invoke("settings:paths:read"),
   listWorkspaceProjects: () => ipcRenderer.invoke("workspaceProjects:list"),
   createWorkspaceProject: (params) => ipcRenderer.invoke("workspaceProjects:create", params),

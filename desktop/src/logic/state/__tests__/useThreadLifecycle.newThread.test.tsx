@@ -7,6 +7,13 @@ import { useThreadLifecycle } from "../session/useThreadLifecycle";
 describe("useThreadLifecycle startNewThreadNow", () => {
   it("creates a new thread immediately and resets active session view", async () => {
     const state = createInitialState();
+    state.settings.config = {
+      desktop: {
+        embedded_browser: {
+          enabled: true,
+        },
+      },
+    } as typeof state.settings.config;
     const dispatch = vi.fn<(action: AppAction) => void>();
 
     const startThread = vi.fn(async () => ({
@@ -78,6 +85,14 @@ describe("useThreadLifecycle startNewThreadNow", () => {
     });
 
     expect(startThread).toHaveBeenCalledTimes(1);
+    expect(startThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dynamicTools: expect.arrayContaining([
+          expect.objectContaining({ name: "desktop.execCommand" }),
+          expect.objectContaining({ name: "embedded_browser" }),
+        ]),
+      }),
+    );
     expect(createWorkspaceProject).toHaveBeenCalledWith({
       rootPath: "D:/github/codex",
       name: null,

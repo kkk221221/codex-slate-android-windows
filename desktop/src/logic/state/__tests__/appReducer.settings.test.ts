@@ -1,6 +1,7 @@
 ﻿import { describe, expect, it } from "vitest";
 import { appReducer, createInitialState } from "../appReducer";
 import type { AppState } from "../appTypes";
+import { DEFAULT_APPEARANCE_SETTINGS } from "../../../shared/appearance";
 
 describe("appReducer settings", () => {
   it("tracks settings domain on ui/page actions", () => {
@@ -82,6 +83,47 @@ describe("appReducer settings", () => {
 
     expect(next.settings.saving).toBe(false);
     expect(next.settings.error).toBe("write failed");
+  });
+
+  it("tracks appearance load/update/save lifecycle", () => {
+    let state = createInitialState();
+
+    state = appReducer(state, { type: "settings/appearance/load/start" });
+    expect(state.settings.appearance.loading).toBe(true);
+    expect(state.settings.appearance.error).toBeNull();
+
+    state = appReducer(state, {
+      type: "settings/appearance/load/success",
+      appearance: DEFAULT_APPEARANCE_SETTINGS,
+    });
+    expect(state.settings.appearance.loading).toBe(false);
+    expect(state.settings.appearance.data.mode).toBe("system");
+    expect(state.settings.appearance.lastLoadedAt).not.toBeNull();
+
+    state = appReducer(state, {
+      type: "settings/appearance/update",
+      patch: {
+        mode: "dark",
+        contrast: 60,
+        translucentSidebar: false,
+      },
+    });
+    expect(state.settings.appearance.data.mode).toBe("dark");
+    expect(state.settings.appearance.data.contrast).toBe(60);
+    expect(state.settings.appearance.data.translucentSidebar).toBe(false);
+    expect(state.settings.appearance.saveNote).toBeNull();
+
+    state = appReducer(state, { type: "settings/appearance/save/start" });
+    expect(state.settings.appearance.saving).toBe(true);
+
+    state = appReducer(state, {
+      type: "settings/appearance/save/success",
+      appearance: state.settings.appearance.data,
+      note: "Saved appearance settings",
+    });
+    expect(state.settings.appearance.saving).toBe(false);
+    expect(state.settings.appearance.lastSavedAt).not.toBeNull();
+    expect(state.settings.appearance.saveNote).toBe("Saved appearance settings");
   });
 
   it("tracks mcp oauth pending/completion state", () => {

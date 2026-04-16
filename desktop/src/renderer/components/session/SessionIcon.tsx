@@ -257,7 +257,18 @@ export function SessionIcon({ name, size = 14, className }: SessionIconProps) {
     return null;
   }
 
-  const strokeWidth = size <= 12 ? 1.5 : size <= 14 ? 1.6 : 1.75;
+  const strokeWidth =
+    name === "pin"
+      ? size <= 12
+        ? 1.9
+        : size <= 14
+          ? 2
+          : 2.1
+      : size <= 12
+        ? 1.5
+        : size <= 14
+          ? 1.6
+          : 1.75;
 
   return <Icon className={`session-icon${className ? ` ${className}` : ""}`} size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
 }

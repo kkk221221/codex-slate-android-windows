@@ -66,6 +66,7 @@ import type { CommandExecParams } from "../protocol/v2/CommandExecParams";
 import type { CommandExecResponse } from "../protocol/v2/CommandExecResponse";
 import type { DynamicToolSpec } from "../protocol/v2/DynamicToolSpec";
 import type { GetAuthStatusResponse } from "../protocol/GetAuthStatusResponse";
+import type { AppearanceSettings } from "./appearance";
 
 export type AppServerMethod = ClientRequest["method"];
 export type RequestParams<M extends AppServerMethod> = Extract<
@@ -326,6 +327,8 @@ export interface CodexDesktopApi {
   verifyModelsByokProvider: (params: ModelByokProviderVerifyParams) => Promise<ModelByokProviderVerifyResult>;
   readWorktreeKeepCount: () => Promise<number | null>;
   writeWorktreeKeepCount: (params: WorktreeKeepCountWriteParams) => Promise<number | null>;
+  readAppearanceSettings: () => Promise<AppearanceSettings>;
+  writeAppearanceSettings: (settings: AppearanceSettings) => Promise<AppearanceSettings>;
   readWorkspacePaths: () => Promise<WorkspacePaths>;
   listWorkspaceProjects: () => Promise<WorkspaceProjectsSnapshot>;
   createWorkspaceProject: (params: WorkspaceProjectCreateParams) => Promise<WorkspaceProjectsSnapshot>;

@@ -4,6 +4,7 @@ import type {
   RequestParams,
   RequestResult,
 } from "../shared/appserver";
+import { createDefaultAppearanceSettings, normalizeAppearanceSettings } from "../shared/appearance";
 
 type NotificationListener = Parameters<CodexDesktopApi["onNotification"]>[0];
 type ServerRequestListener = Parameters<CodexDesktopApi["onServerRequest"]>[0];
@@ -36,6 +37,7 @@ interface StubState {
   selectedProjectId: string | null;
   threadProjectIdsByThreadId: Record<string, string>;
   config: Record<string, unknown>;
+  appearance: ReturnType<typeof createDefaultAppearanceSettings>;
   localEnvironments: Record<string, string>;
   activeLocalEnvironment: string;
   notificationListeners: Set<NotificationListener>;
@@ -134,11 +136,17 @@ function createInitialStubState(): StubState {
     },
     config: {
       developer_instructions: "Keep the UI compact and faithful to the design source.",
+      desktop: {
+        embedded_browser: {
+          enabled: false,
+        },
+      },
       mcp_servers: {
         github: { enabled: true },
         figma: { enabled: false },
       },
     },
+    appearance: createDefaultAppearanceSettings(),
     localEnvironments: {
       "default.toml": [
         'ANTHROPIC_API_KEY = ""',
@@ -598,6 +606,11 @@ function createDevStub(): CodexDesktopApi {
       }) as unknown,
     readWorktreeKeepCount: async () => 3,
     writeWorktreeKeepCount: async ({ value }: ApiParams<"writeWorktreeKeepCount">) => value ?? 3,
+    readAppearanceSettings: async () => state.appearance,
+    writeAppearanceSettings: async (settings) => {
+      state.appearance = normalizeAppearanceSettings(settings);
+      return state.appearance;
+    },
     readWorkspacePaths: async () =>
       ({
         cwd: WORKSPACE_CWD,

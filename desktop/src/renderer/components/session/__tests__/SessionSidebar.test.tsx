@@ -36,6 +36,7 @@ function renderSidebar(
     }>;
     selectedProjectId?: string | null;
     threadProjectIdsByThreadId?: Record<string, string>;
+    pinnedThreadIdsByThreadId?: Record<string, boolean>;
   },
 ) {
   const callbacks = {
@@ -56,7 +57,10 @@ function renderSidebar(
     onCompactSelectedThread: vi.fn(),
     onRollbackSelectedThread: vi.fn(),
     onToggleArchiveSelected: vi.fn(),
+    onToggleArchiveThread: vi.fn(),
+    onTogglePinnedThread: vi.fn(),
     onCreateSelectedWorktree: vi.fn(),
+    onCreateWorktreeForThread: vi.fn(),
     onAddDirectory: vi.fn(),
     onToggleSkills: vi.fn(),
     onOpenSettings: vi.fn(),
@@ -79,6 +83,7 @@ function renderSidebar(
       }
       selectedProjectId={options?.selectedProjectId ?? "project-1"}
       threadProjectIdsByThreadId={options?.threadProjectIdsByThreadId ?? { "thread-1": "project-1" }}
+      pinnedThreadIdsByThreadId={options?.pinnedThreadIdsByThreadId ?? {}}
       threads={threads}
       selectedThreadId={selectedThreadId}
       loading={false}
@@ -104,7 +109,10 @@ function renderSidebar(
       onCompactSelectedThread={callbacks.onCompactSelectedThread}
       onRollbackSelectedThread={callbacks.onRollbackSelectedThread}
       onToggleArchiveSelected={callbacks.onToggleArchiveSelected}
+      onToggleArchiveThread={callbacks.onToggleArchiveThread}
+      onTogglePinnedThread={callbacks.onTogglePinnedThread}
       onCreateSelectedWorktree={callbacks.onCreateSelectedWorktree}
+      onCreateWorktreeForThread={callbacks.onCreateWorktreeForThread}
       onAddDirectory={callbacks.onAddDirectory}
       onToggleSkills={callbacks.onToggleSkills}
       onOpenSettings={callbacks.onOpenSettings}
@@ -147,7 +155,10 @@ describe("SessionSidebar", () => {
       onCompactSelectedThread: vi.fn(),
       onRollbackSelectedThread: vi.fn(),
       onToggleArchiveSelected: vi.fn(),
+      onToggleArchiveThread: vi.fn(),
+      onTogglePinnedThread: vi.fn(),
       onCreateSelectedWorktree: vi.fn(),
+      onCreateWorktreeForThread: vi.fn(),
       onAddDirectory: vi.fn(),
       onToggleSkills: vi.fn(),
       onOpenSettings: vi.fn(),
@@ -169,6 +180,7 @@ describe("SessionSidebar", () => {
         ]}
         selectedProjectId="project-1"
         threadProjectIdsByThreadId={{}}
+        pinnedThreadIdsByThreadId={{}}
         threads={[]}
         selectedThreadId={null}
         loading={false}
@@ -194,7 +206,10 @@ describe("SessionSidebar", () => {
         onCompactSelectedThread={callbacks.onCompactSelectedThread}
         onRollbackSelectedThread={callbacks.onRollbackSelectedThread}
         onToggleArchiveSelected={callbacks.onToggleArchiveSelected}
+        onToggleArchiveThread={callbacks.onToggleArchiveThread}
+        onTogglePinnedThread={callbacks.onTogglePinnedThread}
         onCreateSelectedWorktree={callbacks.onCreateSelectedWorktree}
+        onCreateWorktreeForThread={callbacks.onCreateWorktreeForThread}
         onAddDirectory={callbacks.onAddDirectory}
         onToggleSkills={callbacks.onToggleSkills}
         onOpenSettings={callbacks.onOpenSettings}
@@ -218,7 +233,55 @@ describe("SessionSidebar", () => {
 
     await user.click(screen.getByRole("button", { name: "Archive thread" }));
 
-    expect(callbacks.onToggleArchiveSelected).toHaveBeenCalledTimes(1);
+    expect(callbacks.onToggleArchiveThread).toHaveBeenCalledWith("thread-1");
+  });
+
+  it("routes the hover action buttons to the hovered thread instead of the selected one", async () => {
+    const user = userEvent.setup();
+    const callbacks = renderSidebar(
+      [
+        makeThread({ id: "thread-1", preview: "Selected thread", cwd: "D:/github/codex", updatedAt: 2 }),
+        makeThread({ id: "thread-2", preview: "Hovered thread", cwd: "D:/github/Win-Codex", updatedAt: 1 }),
+      ],
+      "thread-1",
+      { threadProjectIdsByThreadId: { "thread-1": "project-1", "thread-2": "project-1" } },
+    );
+
+    await user.click(screen.getAllByRole("button", { name: "Archive thread" })[1]);
+
+    expect(callbacks.onToggleArchiveThread).toHaveBeenCalledWith("thread-2");
+    expect(callbacks.onToggleArchiveSelected).not.toHaveBeenCalled();
+  });
+
+  it("shows pinned threads above newer unpinned threads in the same directory", () => {
+    renderSidebar(
+      [
+        makeThread({ id: "thread-1", preview: "Newer thread", cwd: "D:/github/codex", updatedAt: 20 }),
+        makeThread({ id: "thread-2", preview: "Pinned older thread", cwd: "D:/github/codex", updatedAt: 10 }),
+      ],
+      "thread-1",
+      {
+        threadProjectIdsByThreadId: { "thread-1": "project-1", "thread-2": "project-1" },
+        pinnedThreadIdsByThreadId: { "thread-2": true },
+      },
+    );
+
+    const pinnedNode = screen.getByText("Pinned older thread");
+    const newerNode = screen.getByText("Newer thread");
+
+    expect(pinnedNode.compareDocumentPosition(newerNode) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it("toggles pin state from the leading pin control", async () => {
+    const user = userEvent.setup();
+    const callbacks = renderSidebar(
+      [makeThread({ id: "thread-1", preview: "Investigate renderer debt", cwd: "D:/github/codex", updatedAt: 2 })],
+      "thread-1",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Pin thread" }));
+
+    expect(callbacks.onTogglePinnedThread).toHaveBeenCalledWith("thread-1");
   });
 
   it("routes the selected thread archive action through the real row menu", async () => {
@@ -296,6 +359,47 @@ describe("SessionSidebar", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(callbacks.onRenameProject).toHaveBeenCalledWith("project-2", "Win-Codex custom");
+  });
+
+  it("collapses and expands a directory from the leading directory toggle", async () => {
+    const user = userEvent.setup();
+    renderSidebar(
+      [
+        makeThread({ id: "thread-1", preview: "Investigate renderer debt", cwd: "D:/github/codex", updatedAt: 2 }),
+        makeThread({ id: "thread-2", preview: "Second repo task", cwd: "D:/github/Win-Codex", updatedAt: 1 }),
+      ],
+      "thread-1",
+      {
+        projects: [
+          {
+            id: "project-1",
+            name: "榛樿 kkk",
+            roots: ["D:/github/codex"],
+            primaryRoot: "D:/github/codex",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          {
+            id: "project-2",
+            name: "Win-Codex",
+            roots: ["D:/github/Win-Codex"],
+            primaryRoot: "D:/github/Win-Codex",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+        selectedProjectId: "project-1",
+        threadProjectIdsByThreadId: { "thread-1": "project-1", "thread-2": "project-2" },
+      },
+    );
+
+    expect(screen.getByText("Second repo task")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Collapse directory Win-Codex" }));
+    expect(screen.getByText("Second repo task").closest(".directory-section__threads")).toHaveAttribute("hidden");
+
+    await user.click(screen.getByRole("button", { name: "Expand directory Win-Codex" }));
+    expect(screen.getByText("Second repo task").closest(".directory-section__threads")).not.toHaveAttribute("hidden");
   });
 
   it("shows empty directory groups but does not synthesize fallback directory groups", () => {

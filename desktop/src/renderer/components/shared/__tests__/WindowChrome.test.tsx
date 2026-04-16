@@ -1,10 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WindowChrome } from "../WindowChrome";
+import type { BrowserHostState } from "../../../../shared/browserHost";
 import type { ElectronBridgeApi } from "../../../../shared/window";
 import type { DesktopWindowState } from "../../../../shared/windowControls";
 
 function buildBridge(overrides?: Partial<ElectronBridgeApi>): ElectronBridgeApi {
+  const emptyBrowserState: BrowserHostState = {
+    visible: false,
+    controlMode: "assistant",
+    activeTabId: null,
+    tabs: [],
+  };
   return {
     windowType: "electron",
     sendMessageFromView: vi.fn(async () => {}),
@@ -21,6 +28,8 @@ function buildBridge(overrides?: Partial<ElectronBridgeApi>): ElectronBridgeApi 
     closeWindow: vi.fn(async () => {}),
     getWindowState: vi.fn(async () => ({ isMaximized: false })),
     onWindowStateChange: vi.fn(() => () => {}),
+    invokeBrowserHost: vi.fn(async () => emptyBrowserState),
+    onBrowserHostStateChange: vi.fn(() => () => {}),
     ...overrides,
   };
 }

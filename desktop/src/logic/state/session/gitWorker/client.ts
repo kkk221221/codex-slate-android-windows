@@ -6,7 +6,8 @@
 import { isGitWorkerResponseMessage } from "./types";
 
 interface ElectronBridgeLike {
-  sendWorkerMessageFromView: (workerId: string, payload: unknown) => Promise<void>;
+  invokeGitMethod?: (method: string, params?: unknown) => Promise<unknown>;
+  sendWorkerMessageFromView: (workerId: string, payload: unknown) => Promise<unknown>;
   subscribeToWorkerMessages: (workerId: string, listener: (payload: unknown) => void) => () => void;
 }
 
@@ -15,14 +16,17 @@ interface PendingResolver {
   reject: (error: Error) => void;
 }
 
+const GIT_WORKER_REQUEST_TIMEOUT_MS = 15_000;
+
 function resolveElectronBridge(): ElectronBridgeLike {
   const candidate = (window as unknown as { electronBridge?: ElectronBridgeLike }).electronBridge;
   if (!candidate) {
     throw new Error("electronBridge is unavailable in this renderer context");
   }
   if (
-    typeof candidate.sendWorkerMessageFromView !== "function" ||
-    typeof candidate.subscribeToWorkerMessages !== "function"
+    typeof candidate.invokeGitMethod !== "function" &&
+    (typeof candidate.sendWorkerMessageFromView !== "function" ||
+      typeof candidate.subscribeToWorkerMessages !== "function")
   ) {
     throw new Error("electronBridge git worker APIs are unavailable");
   }
@@ -38,9 +42,12 @@ export class GitWorkerClient {
 
   constructor() {
     this.bridge = resolveElectronBridge();
-    this.unsubscribe = this.bridge.subscribeToWorkerMessages("git", (payload) => {
-      this.handleMessage(payload);
-    });
+    this.unsubscribe =
+      typeof this.bridge.subscribeToWorkerMessages === "function"
+        ? this.bridge.subscribeToWorkerMessages("git", (payload) => {
+            this.handleMessage(payload);
+          })
+        : () => {};
   }
 
   async request(id: string, method: string, params?: unknown): Promise<unknown> {
@@ -58,12 +65,43 @@ export class GitWorkerClient {
       },
     };
 
+    if (typeof this.bridge.invokeGitMethod === "function") {
+      return await this.requestViaDirectInvoke(id, method, params);
+    }
+
     const resultPromise = new Promise<unknown>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      let settled = false;
+      let timeout: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+        timeout = null;
+        if (settled) {
+          return;
+        }
+        settled = true;
+        this.pending.delete(id);
+        reject(new Error(`Git worker request timed out after ${GIT_WORKER_REQUEST_TIMEOUT_MS}ms: ${method}`));
+      }, GIT_WORKER_REQUEST_TIMEOUT_MS);
+      const finalize = (callback: () => void) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (timeout) {
+          clearTimeout(timeout);
+          timeout = null;
+        }
+        callback();
+      };
+      this.pending.set(id, {
+        resolve: (value) => finalize(() => resolve(value)),
+        reject: (error) => finalize(() => reject(error)),
+      });
     });
 
     try {
-      await this.bridge.sendWorkerMessageFromView("git", request);
+      const directResponse = await this.bridge.sendWorkerMessageFromView("git", request);
+      if (isGitWorkerResponseMessage(directResponse)) {
+        this.handleMessage(directResponse);
+      }
     } catch (error) {
       const pending = this.pending.get(id);
       if (pending) {
@@ -116,5 +154,37 @@ export class GitWorkerClient {
       return;
     }
     pending.reject(new Error(message.response.result.error.message));
+  }
+
+  private async requestViaDirectInvoke(id: string, method: string, params?: unknown): Promise<unknown> {
+    return await new Promise<unknown>((resolve, reject) => {
+      let settled = false;
+      const timeout = setTimeout(() => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        reject(new Error(`Git worker request timed out after ${GIT_WORKER_REQUEST_TIMEOUT_MS}ms: ${method}`));
+      }, GIT_WORKER_REQUEST_TIMEOUT_MS);
+
+      void this.bridge
+        .invokeGitMethod?.(method, params)
+        .then((value) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          clearTimeout(timeout);
+          resolve(value);
+        })
+        .catch((error) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          clearTimeout(timeout);
+          reject(new Error(error instanceof Error ? error.message : String(error)));
+        });
+    });
   }
 }

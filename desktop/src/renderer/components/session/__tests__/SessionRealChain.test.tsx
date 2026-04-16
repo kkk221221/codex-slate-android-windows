@@ -77,6 +77,30 @@ function makeFileChangeItem(partial: Partial<Extract<ThreadItem, { type: "fileCh
   };
 }
 
+function makeDynamicToolItem(
+  partial: Partial<Extract<ThreadItem, { type: "dynamicToolCall" }>> = {},
+): Extract<ThreadItem, { type: "dynamicToolCall" }> {
+  return {
+    type: "dynamicToolCall",
+    id: partial.id ?? "dynamic-tool-1",
+    tool: partial.tool ?? "embedded_browser",
+    arguments: partial.arguments ?? { action: "snapshot", includeScreenshot: true },
+    status: partial.status ?? "completed",
+    contentItems: partial.contentItems ?? [
+      {
+        type: "inputText",
+        text: '{\n  "url": "https://example.com",\n  "screenshotIncluded": true\n}',
+      },
+      {
+        type: "inputImage",
+        imageUrl: "data:image/png;base64,ZmFrZQ==",
+      },
+    ],
+    success: partial.success ?? true,
+    durationMs: partial.durationMs ?? 42,
+  };
+}
+
 function makeAgent(partial: Partial<AgentRegistryEntry> = {}): AgentRegistryEntry {
   return {
     threadId: partial.threadId ?? "worker-1",
@@ -134,6 +158,7 @@ describe("real-chain session components", () => {
         ]}
         selectedProjectId="project-1"
         threadProjectIdsByThreadId={{ "thread-1": "project-1", "thread-2": "project-1" }}
+        pinnedThreadIdsByThreadId={{}}
         threads={[
           makeThread({ id: "thread-1", preview: "Investigate build errors", cwd: "D:/github/codex", updatedAt: 2 }),
           makeThread({ id: "thread-2", preview: "Archived thread", cwd: "D:/github/codex", archived: true, updatedAt: 1 }),
@@ -161,7 +186,10 @@ describe("real-chain session components", () => {
         onCompactSelectedThread={vi.fn()}
         onRollbackSelectedThread={vi.fn()}
         onToggleArchiveSelected={vi.fn()}
+        onToggleArchiveThread={vi.fn()}
+        onTogglePinnedThread={vi.fn()}
         onCreateSelectedWorktree={vi.fn()}
+        onCreateWorktreeForThread={vi.fn()}
         onAddDirectory={vi.fn()}
         onToggleSkills={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -271,6 +299,49 @@ describe("real-chain session components", () => {
     expect(screen.getByText(/powershell\.exe/i)).toBeInTheDocument();
   });
 
+  it("keeps a previous turn proposed plan attached to that response after a new turn starts", () => {
+    render(
+      <SessionTranscript
+        transcript={[
+          {
+            id: "assistant-1",
+            timestamp: 1,
+            role: "assistant",
+            markdown: "Here is the proposed plan.",
+            turnId: "turn-1",
+          },
+          {
+            id: "user-2",
+            timestamp: 2,
+            role: "user",
+            markdown: "Approve and execute the proposed plan.",
+            turnId: "turn-2",
+          },
+        ]}
+        liveAssistantMarkdown=""
+        error={null}
+        gitError={null}
+        activeTurnId="turn-2"
+        running
+        toolEvents={[]}
+        agentsRegistry={{}}
+        planProposalsByTurnId={{
+          "turn-1": {
+            turnId: "turn-1",
+            explanation: "We should execute this in phases.",
+            markdown: "1. Inspect\n2. Modify\n3. Verify",
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Here is the proposed plan.")).toBeInTheDocument();
+    expect(screen.getByText("Proposed plan")).toBeInTheDocument();
+    expect(screen.getByText("We should execute this in phases.")).toBeInTheDocument();
+    expect(screen.getByText("Inspect")).toBeInTheDocument();
+    expect(screen.getByText("Approve and execute the proposed plan.")).toBeInTheDocument();
+  });
+
   it("renders failed tool traces as Failed instead of Done", async () => {
     const user = userEvent.setup();
     render(
@@ -301,7 +372,7 @@ describe("real-chain session components", () => {
   });
 
   it("does not render fake running placeholders when only assistant text is present", () => {
-    const { container } = render(
+    render(
       <SessionTranscript
         transcript={[makeTranscriptEntry("Working on it...")]}
         liveAssistantMarkdown=""
@@ -442,6 +513,46 @@ describe("real-chain session components", () => {
     expect(screen.getByText("Collaboration Hub")).toBeInTheDocument();
     expect(screen.getByText("worker-1")).toBeInTheDocument();
     expect(screen.getByText("Installing dependencies...")).toBeInTheDocument();
+  });
+
+  it("renders embedded_browser action details and images inside transcript tool activity", async () => {
+    const user = userEvent.setup();
+    render(
+      <SessionTranscript
+        transcript={[makeTranscriptEntry("Browser step done.", "turn-1")]}
+        liveAssistantMarkdown=""
+        error={null}
+        gitError={null}
+        toolEvents={[
+          makeToolEvent({
+            id: "event-browser-1",
+            itemId: "browser-item-1",
+            kind: "itemStarted",
+            title: "tool: embedded_browser",
+            detail: "running",
+          }),
+          makeToolEvent({
+            id: "event-browser-2",
+            itemId: "browser-item-1",
+            kind: "itemCompleted",
+            title: "tool: embedded_browser",
+            detail: "done",
+          }),
+        ]}
+        toolItems={[makeDynamicToolItem({ id: "browser-item-1" })]}
+        agentsRegistry={{}}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /show tool activity for this response/i }));
+    await user.click(screen.getByRole("button", { name: /embedded_browser/i }));
+
+    expect(screen.getByText("Action")).toBeInTheDocument();
+    expect(screen.getByText("Snapshot")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Images 1" })).toHaveAttribute(
+      "src",
+      "data:image/png;base64,ZmFrZQ==",
+    );
   });
 
   it("expands collaboration hub details with real agent metadata", async () => {
@@ -618,5 +729,121 @@ describe("real-chain session components", () => {
     expect(screen.getByText("File change")).toBeInTheDocument();
     expect(screen.getByLabelText("Done")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /show tool activity for this response/i })).not.toBeInTheDocument();
+  });
+
+  it("renders the proposed plan as a large card under the active assistant response", () => {
+    const onApprovePlanExecution = vi.fn();
+
+    render(
+      <SessionTranscript
+        transcript={[
+          {
+            id: "user-plan-1",
+            timestamp: 1,
+            role: "user",
+            markdown: "Plan the work",
+            turnId: "turn-plan-1",
+          },
+        ]}
+        liveAssistantMarkdown="I will inspect the workspace first."
+        error={null}
+        gitError={null}
+        activeTurnId="turn-plan-1"
+        running
+        toolEvents={[]}
+        agentsRegistry={{}}
+        turnPlanExplanation="I will break this into a few safe steps."
+        turnPlanDelta={"## Phase 1\n\n- Inspect the files\n- Draft the implementation plan"}
+        onApprovePlanExecution={onApprovePlanExecution}
+      />,
+    );
+
+    expect(screen.getByLabelText("Proposed plan")).toBeInTheDocument();
+    expect(screen.getByText("I will inspect the workspace first.")).toBeInTheDocument();
+    expect(screen.getByText("I will break this into a few safe steps.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Phase 1" })).toBeInTheDocument();
+    expect(screen.getByText("Inspect the files")).toBeInTheDocument();
+    expect(screen.getByText("Draft the implementation plan")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve and execute" })).toBeInTheDocument();
+  });
+
+  it("keeps the proposed plan attached to the completed assistant turn that produced it", () => {
+    const { container } = render(
+      <SessionTranscript
+        transcript={[
+          {
+            id: "user-old",
+            timestamp: 1,
+            role: "user",
+            markdown: "Old request",
+            turnId: "turn-old",
+          },
+          {
+            id: "assistant-old",
+            timestamp: 2,
+            role: "assistant",
+            markdown: "Old answer",
+            turnId: "turn-old",
+          },
+          {
+            id: "user-plan-2",
+            timestamp: 3,
+            role: "user",
+            markdown: "Plan the migration",
+            turnId: "turn-plan-2",
+          },
+          {
+            id: "assistant-plan-2",
+            timestamp: 4,
+            role: "assistant",
+            markdown: "Here is the proposed migration plan.",
+            turnId: "turn-plan-2",
+          },
+        ]}
+        liveAssistantMarkdown=""
+        error={null}
+        gitError={null}
+        toolEvents={[]}
+        agentsRegistry={{}}
+        turnPlanExplanation="This plan keeps the rollout low-risk."
+        turnPlanDelta={"## Rollout\n\n- Migrate the API surface\n- Verify compatibility"}
+      />,
+    );
+
+    const planCard = screen.getByLabelText("Proposed plan");
+    expect(planCard.closest(".transcript-turn")?.textContent).toContain("Here is the proposed migration plan.");
+    expect(planCard.closest(".transcript-turn")?.textContent).not.toContain("Old answer");
+    expect(container.querySelectorAll(".plan-proposal-card")).toHaveLength(1);
+  });
+
+  it("fires the approve-and-execute action from the proposed plan card", async () => {
+    const user = userEvent.setup();
+    const onApprovePlanExecution = vi.fn();
+
+    render(
+      <SessionTranscript
+        transcript={[
+          {
+            id: "assistant-plan-action",
+            timestamp: 1,
+            role: "assistant",
+            markdown: "Here is the plan.",
+            turnId: "turn-plan-action",
+          },
+        ]}
+        liveAssistantMarkdown=""
+        error={null}
+        gitError={null}
+        toolEvents={[]}
+        agentsRegistry={{}}
+        turnPlanExplanation="This is safe to execute."
+        turnPlanDelta={"## Rollout\n\n- Do the thing"}
+        onApprovePlanExecution={onApprovePlanExecution}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Approve and execute" }));
+
+    expect(onApprovePlanExecution).toHaveBeenCalledTimes(1);
   });
 });

@@ -22,6 +22,7 @@ export interface SessionUiStateApi {
   updateTurnStartDraft: (patch: Partial<SessionTurnStartDraft>) => void;
   resetTurnStartDraft: () => void;
   setPanelOpen: (open: boolean) => void;
+  setGitPanelOpen: (open: boolean) => void;
   selectPanelTab: (tab: SessionPanelTab) => void;
 }
 
@@ -51,6 +52,10 @@ export function useSessionController({
 
   const setPanelOpen = useCallback((open: boolean) => {
     dispatch({ type: "session/panel/open", open });
+  }, [dispatch]);
+
+  const setGitPanelOpen = useCallback((open: boolean) => {
+    dispatch({ type: "session/gitPanel/open", open });
   }, [dispatch]);
 
   const selectPanelTab = useCallback((tab: SessionPanelTab) => {
@@ -149,6 +154,7 @@ export function useSessionController({
       updateTurnStartDraft,
       resetTurnStartDraft,
       setPanelOpen,
+      setGitPanelOpen,
       selectPanelTab,
     }),
     [
@@ -156,6 +162,7 @@ export function useSessionController({
       gitWorkerLifecycle,
       resetTurnStartDraft,
       selectPanelTab,
+      setGitPanelOpen,
       setPanelOpen,
       threadLifecycle,
       turnLifecycle,

@@ -5,8 +5,15 @@ import type { Account } from "../../../protocol/v2/Account";
 import type { McpAuthStatus } from "../../../protocol/v2/McpAuthStatus";
 import type { RateLimitSnapshot } from "../../../protocol/v2/RateLimitSnapshot";
 import type { RateLimitWindow } from "../../../protocol/v2/RateLimitWindow";
+import {
+  EMBEDDED_BROWSER_DISPLAY_NAME,
+  EMBEDDED_BROWSER_DYNAMIC_TOOL_SPEC,
+  EMBEDDED_BROWSER_TOOL_NAME,
+  isEmbeddedBrowserToolEnabled,
+} from "../../../shared/embeddedBrowserTool";
 import { SessionIcon } from "../session/SessionIcon";
 import { ModalDialog } from "../shared/ModalDialog";
+import { AppearanceSettings } from "./AppearanceSettings";
 import {
   ConfigWarningCard,
   DeprecationNoticeCard,
@@ -22,7 +29,7 @@ import ollamaLogoUrl from "../../../../design/images/ollama.svg?url";
 import openaiLogoUrl from "../../../../design/images/openai.svg?url";
 import qwenLogoUrl from "../../../../design/images/qwen-color.svg?url";
 
-type SettingsDomain = "general" | "models" | "mcp" | "skills" | "account";
+type SettingsDomain = "appearance" | "general" | "models" | "mcp" | "skills" | "account";
 
 interface SettingsScreenProps {
   ready: boolean;
@@ -77,6 +84,7 @@ interface ProviderStatusPresentation {
 }
 
 const NAV_ITEMS: SettingsNavItem[] = [
+  { key: "appearance", label: "Appearance", icon: "sparkles" },
   { key: "general", label: "General", icon: "settings" },
   { key: "models", label: "Models", icon: "cpu" },
   { key: "mcp", label: "MCP Servers", icon: "plug" },
@@ -87,7 +95,7 @@ const NAV_ITEMS: SettingsNavItem[] = [
 const MCP_PLUGIN_HUB_URL = "https://github.com/modelcontextprotocol/servers";
 
 function normalizeDomain(domain: string | null): SettingsDomain {
-  if (domain === "models" || domain === "mcp" || domain === "skills" || domain === "account") {
+  if (domain === "appearance" || domain === "models" || domain === "mcp" || domain === "skills" || domain === "account") {
     return domain;
   }
   return "general";
@@ -276,11 +284,45 @@ function vendorLogoSrc(vendor: string): string | null {
 }
 
 function readMcpEnabled(settings: AppState["settings"], name: string): boolean {
+  if (name === EMBEDDED_BROWSER_TOOL_NAME) {
+    return isEmbeddedBrowserToolEnabled(settings.config);
+  }
   const configRecord = settings.config as Record<string, unknown> | null;
   const mcpServers = (configRecord?.mcp_servers ?? null) as Record<string, unknown> | null;
   const server = (mcpServers?.[name] ?? null) as Record<string, unknown> | null;
   const enabled = server?.enabled;
   return typeof enabled === "boolean" ? enabled : true;
+}
+
+function buildDisplayedMcpServers(settings: AppState["settings"]) {
+  const existing = settings.mcp.servers;
+  if (existing.some((server) => server.name === EMBEDDED_BROWSER_TOOL_NAME)) {
+    return existing;
+  }
+  return [
+    {
+      name: EMBEDDED_BROWSER_TOOL_NAME,
+      authStatus: "unsupported" as const,
+      tools: {
+        [EMBEDDED_BROWSER_TOOL_NAME]: EMBEDDED_BROWSER_DYNAMIC_TOOL_SPEC,
+      },
+      resources: [],
+      resourceTemplates: [],
+    },
+    ...existing,
+  ];
+}
+
+function describeDisplayedMcpServer(server: AppState["settings"]["mcp"]["servers"][number]): McpAuthPresentation {
+  if (server.name === EMBEDDED_BROWSER_TOOL_NAME) {
+    return {
+      label: "Built-in desktop tool",
+      tone: "is-ok",
+      detail: "Exposes the embedded browser to the agent as a single high-capability tool.",
+      actionLabel: null,
+    };
+  }
+  return describeMcpAuthStatus(server.authStatus);
 }
 
 function escapeTomlString(value: string): string {
@@ -560,7 +602,7 @@ function McpSettingsBody({
   controller: SettingsControllerApi;
   onStartMcpChat: () => void;
 }) {
-  const servers = settings.mcp.servers;
+  const servers = useMemo(() => buildDisplayedMcpServers(settings), [settings]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -615,7 +657,8 @@ function McpSettingsBody({
       <div className="mcp-list">
         {servers.map((server) => {
           const enabled = readMcpEnabled(settings, server.name);
-          const auth = describeMcpAuthStatus(server.authStatus);
+          const auth = describeDisplayedMcpServer(server);
+          const title = server.name === EMBEDDED_BROWSER_TOOL_NAME ? EMBEDDED_BROWSER_DISPLAY_NAME : server.name;
           return (
             <section key={server.name} className="mcp-card">
               <div className="mcp-card__left">
@@ -624,7 +667,7 @@ function McpSettingsBody({
                 </div>
                 <div className="mcp-card__meta">
                   <div className="mcp-card__title-row">
-                    <div className="mcp-card__title">{server.name}</div>
+                    <div className="mcp-card__title">{title}</div>
                     <div className={`mcp-card__status ${auth.tone}`}>
                       <span className={`mcp-card__status-dot ${auth.tone}`} aria-hidden="true" />
                       <span>{auth.label}</span>
@@ -641,7 +684,11 @@ function McpSettingsBody({
                   type="button"
                   className={`toggle36${enabled ? " is-on" : ""}`}
                   aria-pressed={enabled ? "true" : "false"}
-                  onClick={() => void controller.setMcpServerEnabled(server.name, !enabled)}
+                  onClick={() =>
+                    void (server.name === EMBEDDED_BROWSER_TOOL_NAME
+                      ? controller.setEmbeddedBrowserToolEnabled(!enabled)
+                      : controller.setMcpServerEnabled(server.name, !enabled))
+                  }
                 >
                   <span className="toggle36__knob" />
                 </button>
@@ -1426,25 +1473,42 @@ export function SettingsScreen({
   const loadAccount = controller.loadAccount;
   const loadAccountRateLimits = controller.loadAccountRateLimits;
   const loadSkills = controller.loadSkills;
+  const loadAppearance = controller.loadAppearance;
   const title = capFirst(activeDomain === "mcp" ? "MCP Servers" : activeDomain);
   const note = useMemo(() => {
+    if (activeDomain === "appearance") {
+      return settings.appearance.saveNote;
+    }
     if (activeDomain === "mcp") {
       return settings.mcp.saveNote;
     }
     return settings.saveNote;
-  }, [activeDomain, settings.mcp.saveNote, settings.saveNote]);
+  }, [activeDomain, settings.appearance.saveNote, settings.mcp.saveNote, settings.saveNote]);
 
   useEffect(() => {
-    if (!ready) {
-      return;
-    }
     if (activeDomain === "general" && settings.config === null && !settings.loading && !settings.error) {
+      if (!ready) {
+        return;
+      }
       void loadSettingsConfig();
     }
+    if (
+      activeDomain === "appearance" &&
+      settings.appearance.lastLoadedAt === null &&
+      !settings.appearance.loading
+    ) {
+      void loadAppearance();
+    }
     if (activeDomain === "mcp" && settings.mcp.lastLoadedAt === null && !settings.mcp.loading && !settings.mcp.error) {
+      if (!ready) {
+        return;
+      }
       void loadMcpServers();
     }
     if (activeDomain === "models" && settings.modelsByok.supportedProviders.length === 0 && !settings.modelsByok.loading) {
+      if (!ready) {
+        return;
+      }
       void loadModelsByok();
     }
     if (
@@ -1452,6 +1516,9 @@ export function SettingsScreen({
       settings.account.lastLoadedAt === null &&
       !settings.account.loading
     ) {
+      if (!ready) {
+        return;
+      }
       void loadAccount();
     }
     if (
@@ -1459,13 +1526,20 @@ export function SettingsScreen({
       !settings.accountRateLimits.loading &&
       !settings.accountRateLimits.rateLimits
     ) {
+      if (!ready) {
+        return;
+      }
       void loadAccountRateLimits();
     }
     if (activeDomain === "skills" && settings.skills.lastLoadedAt === null && !settings.skills.loading && !settings.skills.error) {
+      if (!ready) {
+        return;
+      }
       void loadSkills();
     }
   }, [
     activeDomain,
+    loadAppearance,
     loadAccount,
     loadAccountRateLimits,
     loadMcpServers,
@@ -1473,6 +1547,8 @@ export function SettingsScreen({
     loadSettingsConfig,
     loadSkills,
     ready,
+    settings.appearance.lastLoadedAt,
+    settings.appearance.loading,
     settings.account.lastLoadedAt,
     settings.account.loading,
     settings.accountRateLimits.loading,
@@ -1498,7 +1574,9 @@ export function SettingsScreen({
 
       <section className="settings-surface">
         <main className="settings-main">
-          {activeDomain === "skills" ? (
+          {activeDomain === "appearance" ? (
+            <AppearanceSettings settings={settings} controller={controller} />
+          ) : activeDomain === "skills" ? (
             <SkillsSettingsHeader
               onForceRescan={() => void controller.loadSkills({ forceReload: true })}
               forceRescanDisabled={!ready || settings.skills.loading}

@@ -12,6 +12,7 @@ interface SessionSidebarProps {
   projects: WorkspaceProject[];
   selectedProjectId: string | null;
   threadProjectIdsByThreadId: Record<string, string>;
+  pinnedThreadIdsByThreadId: Record<string, boolean>;
   threads: ThreadListEntry[];
   selectedThreadId: string | null;
   loading: boolean;
@@ -38,7 +39,10 @@ interface SessionSidebarProps {
   onCompactSelectedThread: () => void;
   onRollbackSelectedThread: () => void;
   onToggleArchiveSelected: () => void;
+  onToggleArchiveThread: (threadId: string) => void;
+  onTogglePinnedThread: (threadId: string) => void;
   onCreateSelectedWorktree: () => void;
+  onCreateWorktreeForThread: (cwd: string) => void;
   onAddDirectory: () => void;
   onToggleSkills: () => void;
   skillsActive?: boolean;
@@ -52,6 +56,8 @@ interface DisplayThreadRow {
   meta: string | null;
   stats: string | null;
   archived: boolean;
+  cwd: string;
+  pinned: boolean;
   fromThreadId: string | null;
 }
 
@@ -127,17 +133,29 @@ function formatThreadMeta(thread: ThreadListEntry): string {
   return `${weeks}w`;
 }
 
-function sortThreadsByUpdatedAt(threads: ThreadListEntry[]): ThreadListEntry[] {
-  return [...threads].sort((left, right) => right.updatedAt - left.updatedAt);
+function sortThreadsByPinnedAndUpdatedAt(
+  threads: ThreadListEntry[],
+  pinnedThreadIdsByThreadId: Record<string, boolean>,
+): ThreadListEntry[] {
+  return [...threads].sort((left, right) => {
+    const leftPinned = pinnedThreadIdsByThreadId[left.id] === true;
+    const rightPinned = pinnedThreadIdsByThreadId[right.id] === true;
+    if (leftPinned !== rightPinned) {
+      return leftPinned ? -1 : 1;
+    }
+    return right.updatedAt - left.updatedAt;
+  });
 }
 
-function toDisplayThreadRow(thread: ThreadListEntry): DisplayThreadRow {
+function toDisplayThreadRow(thread: ThreadListEntry, pinned: boolean): DisplayThreadRow {
   return {
     id: `thread-${thread.id}`,
     title: thread.name?.trim() || thread.preview.trim() || "Untitled thread",
     meta: null,
     stats: formatThreadMeta(thread),
     archived: thread.archived,
+    cwd: thread.cwd,
+    pinned,
     fromThreadId: thread.id,
   };
 }
@@ -146,6 +164,7 @@ function buildDirectorySections(
   projects: WorkspaceProject[],
   threads: ThreadListEntry[],
   threadProjectIdsByThreadId: Record<string, string>,
+  pinnedThreadIdsByThreadId: Record<string, boolean>,
   showArchivedThreads: boolean,
 ): DirectorySection[] {
   const sections = new Map<string, DirectorySection>();
@@ -164,13 +183,13 @@ function buildDirectorySections(
     orderedIds.push(project.id);
   }
 
-  for (const thread of sortThreadsByUpdatedAt(threads)) {
+  for (const thread of sortThreadsByPinnedAndUpdatedAt(threads, pinnedThreadIdsByThreadId)) {
     if (thread.archived && !showArchivedThreads) {
       continue;
     }
     const projectId = resolveThreadProjectId(thread, projects, threadProjectIdsByThreadId);
     if (projectId && sections.has(projectId)) {
-      sections.get(projectId)?.rows.push(toDisplayThreadRow(thread));
+      sections.get(projectId)?.rows.push(toDisplayThreadRow(thread, pinnedThreadIdsByThreadId[thread.id] === true));
     }
   }
 
@@ -294,68 +313,70 @@ function RowActionMenu({
   );
 
   return (
-    <AnchoredMenu open={open} anchorRect={state?.anchorRect ?? null} onClose={onClose} width={248} align="end">
-      {state?.mode === "rename" ? (
-        <form
-          className="anchor-menu__form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const nextName = state.renameDraft.trim();
-            if (!nextName) {
-              return;
-            }
-            onRenameSelectedThread(nextName);
-            onClose();
-          }}
-        >
-          <div className="anchor-menu__title">Rename thread</div>
-          <input
-            className="modal-input"
-            value={state.renameDraft}
-            autoFocus
-            onChange={(event) => setState({ ...state, renameDraft: event.target.value })}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                setState({ ...state, mode: "menu" });
+    <AnchoredMenu open={open} anchorRect={state?.anchorRect ?? null} onClose={onClose} width={216} align="end">
+      <div className="session-sidebar__thread-menu">
+        {state?.mode === "rename" ? (
+          <form
+            className="anchor-menu__form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const nextName = state.renameDraft.trim();
+              if (!nextName) {
+                return;
               }
+              onRenameSelectedThread(nextName);
+              onClose();
             }}
-            placeholder={state.title}
-          />
-          <div className="anchor-menu__form-actions">
-            <button type="button" className="secondary-btn" onClick={() => setState({ ...state, mode: "menu" })}>Back</button>
-            <button type="submit" className="secondary-btn secondary-btn--primary" disabled={state.renameDraft.trim().length === 0}>Save</button>
-          </div>
-        </form>
-      ) : null}
+          >
+            <div className="anchor-menu__title">Rename thread</div>
+            <input
+              className="modal-input"
+              value={state.renameDraft}
+              autoFocus
+              onChange={(event) => setState({ ...state, renameDraft: event.target.value })}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setState({ ...state, mode: "menu" });
+                }
+              }}
+              placeholder={state.title}
+            />
+            <div className="anchor-menu__form-actions">
+              <button type="button" className="secondary-btn" onClick={() => setState({ ...state, mode: "menu" })}>Back</button>
+              <button type="submit" className="secondary-btn secondary-btn--primary" disabled={state.renameDraft.trim().length === 0}>Save</button>
+            </div>
+          </form>
+        ) : null}
 
-      {state?.mode === "rollback" ? (
-        <div className="anchor-menu__form">
-          <div className="anchor-menu__title">Roll back thread</div>
-          <input
-            className="modal-input"
-            value={rollbackDraft}
-            autoFocus
-            inputMode="numeric"
-            onChange={(event) => onRollbackDraftChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                setState({ ...state, mode: "menu" });
-              }
-            }}
-            placeholder="1"
-          />
-          <div className="anchor-menu__form-actions">
-            <button type="button" className="secondary-btn" onClick={() => setState({ ...state, mode: "menu" })}>Back</button>
-            <button type="button" className="secondary-btn secondary-btn--primary" disabled={!canRollback} onClick={() => { onRollbackSelectedThread(); onClose(); }}>Apply</button>
+        {state?.mode === "rollback" ? (
+          <div className="anchor-menu__form">
+            <div className="anchor-menu__title">Roll back thread</div>
+            <input
+              className="modal-input"
+              value={rollbackDraft}
+              autoFocus
+              inputMode="numeric"
+              onChange={(event) => onRollbackDraftChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setState({ ...state, mode: "menu" });
+                }
+              }}
+              placeholder="1"
+            />
+            <div className="anchor-menu__form-actions">
+              <button type="button" className="secondary-btn" onClick={() => setState({ ...state, mode: "menu" })}>Back</button>
+              <button type="button" className="secondary-btn secondary-btn--primary" disabled={!canRollback} onClick={() => { onRollbackSelectedThread(); onClose(); }}>Apply</button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {state?.mode === "menu" ? <RovingMenuItems actions={actions} menuLabel="Thread actions" onRequestClose={onClose} /> : null}
+        {state?.mode === "menu" ? <RovingMenuItems actions={actions} menuLabel="Thread actions" onRequestClose={onClose} /> : null}
+      </div>
     </AnchoredMenu>
   );
 }
@@ -437,6 +458,7 @@ export function SessionSidebar({
   projects,
   selectedProjectId,
   threadProjectIdsByThreadId,
+  pinnedThreadIdsByThreadId,
   threads,
   selectedThreadId,
   loading,
@@ -462,7 +484,10 @@ export function SessionSidebar({
   onCompactSelectedThread,
   onRollbackSelectedThread,
   onToggleArchiveSelected,
+  onToggleArchiveThread,
+  onTogglePinnedThread,
   onCreateSelectedWorktree,
+  onCreateWorktreeForThread,
   onAddDirectory,
   onToggleSkills,
   skillsActive = false,
@@ -471,22 +496,31 @@ export function SessionSidebar({
 }: SessionSidebarProps) {
   const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
   const [directoryMenu, setDirectoryMenu] = useState<DirectoryMenuState | null>(null);
-  const sections = useMemo(() => buildDirectorySections(projects, threads, threadProjectIdsByThreadId, showArchivedThreads), [projects, threads, threadProjectIdsByThreadId, showArchivedThreads]);
-  const fallbackSelectedRowId = useMemo(() => {
-    for (const section of sections) {
-      const interactiveRow = section.rows.find((row) => row.fromThreadId !== null);
-      if (interactiveRow) {
-        return interactiveRow.id;
-      }
-    }
-    return null;
-  }, [sections]);
-  const effectiveSelectedRowId = selectedThreadId !== null ? `thread-${selectedThreadId}` : fallbackSelectedRowId;
+  const [collapsedDirectoryIds, setCollapsedDirectoryIds] = useState<Record<string, boolean>>({});
+  const sections = useMemo(
+    () =>
+      buildDirectorySections(
+        projects,
+        threads,
+        threadProjectIdsByThreadId,
+        pinnedThreadIdsByThreadId,
+        showArchivedThreads,
+      ),
+    [projects, threads, threadProjectIdsByThreadId, pinnedThreadIdsByThreadId, showArchivedThreads],
+  );
+  const effectiveSelectedRowId = selectedThreadId !== null ? `thread-${selectedThreadId}` : null;
   const selectedThread = useMemo(() => threads.find((thread) => thread.id === selectedThreadId) ?? null, [selectedThreadId, threads]);
 
   const closeMenus = () => {
     setRowMenu(null);
     setDirectoryMenu(null);
+  };
+
+  const toggleDirectoryCollapsed = (sectionId: string) => {
+    setCollapsedDirectoryIds((current) => ({
+      ...current,
+      [sectionId]: !current[sectionId],
+    }));
   };
 
   const openRowMenu = (event: MouseEvent<HTMLElement>, threadId: string, title: string) => {
@@ -645,9 +679,37 @@ export function SessionSidebar({
         {!projectsLoading && !projectsError && !loading && !error && sections.length === 0 ? <p className="muted">No directories yet.</p> : null}
         {sections.map((section) => {
           const directorySelected = section.projectId !== null && section.projectId === selectedProjectId;
+          const directoryCollapsed = collapsedDirectoryIds[section.id] === true;
           return (
-            <section key={section.id} className={`directory-section${directorySelected ? " is-selected" : ""}`} aria-current={directorySelected ? "true" : undefined}>
+            <section
+              key={section.id}
+              className={`directory-section${directorySelected ? " is-selected" : ""}`}
+              aria-current={directorySelected ? "true" : undefined}
+              data-collapsed={directoryCollapsed ? "true" : "false"}
+            >
               <div className="directory-section__header">
+                <button
+                  type="button"
+                  className="directory-section__toggle"
+                  aria-label={`${directoryCollapsed ? "Expand" : "Collapse"} directory ${section.title}`}
+                  aria-pressed={directoryCollapsed ? "true" : "false"}
+                  aria-expanded={directoryCollapsed ? "false" : "true"}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    toggleDirectoryCollapsed(section.id);
+                  }}
+                >
+                  <span className="directory-section__toggle-icon directory-section__toggle-icon--folder">
+                    <SessionIcon name="folder" size={14} />
+                  </span>
+                  <span className="directory-section__toggle-icon directory-section__toggle-icon--expand">
+                    <SessionIcon name="chevron-right" size={14} />
+                  </span>
+                  <span className="directory-section__toggle-icon directory-section__toggle-icon--collapse">
+                    <SessionIcon name="chevron-down" size={14} />
+                  </span>
+                </button>
                 <button
                   type="button"
                   className="directory-section__select"
@@ -659,9 +721,6 @@ export function SessionSidebar({
                   }}
                   aria-pressed={directorySelected ? "true" : "false"}
                 >
-                  <span className="directory-section__icon">
-                    <SessionIcon name="folder" size={14} />
-                  </span>
                   <span className="directory-section__copy">
                     <span className="directory-section__title-row" title={section.rootPath}>
                       <span className="directory-section__title">{section.title}</span>
@@ -698,7 +757,11 @@ export function SessionSidebar({
                 </span>
               </div>
 
-              <div className="directory-section__threads">
+              <div
+                className="directory-section__threads"
+                hidden={directoryCollapsed}
+                aria-hidden={directoryCollapsed ? "true" : "false"}
+              >
                 {section.rows.length === 0 ? <p className="directory-section__empty muted">No threads</p> : null}
                 {section.rows.map((thread) => {
                   const active = thread.id === effectiveSelectedRowId;
@@ -738,24 +801,68 @@ export function SessionSidebar({
                         }
                       }}
                     >
-                      <span className="thread-row__lead">{active ? <SessionIcon name="pin" size={12} /> : null}</span>
+                      <span className="thread-row__lead">
+                        {interactive ? (
+                          <button
+                            type="button"
+                            className={`thread-row__lead-btn${thread.pinned ? " is-pinned" : ""}`}
+                            aria-label={thread.pinned ? "Unpin thread" : "Pin thread"}
+                            aria-pressed={thread.pinned ? "true" : "false"}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              if (thread.fromThreadId) {
+                                onTogglePinnedThread(thread.fromThreadId);
+                              }
+                            }}
+                          >
+                            <SessionIcon name="pin" size={14} />
+                          </button>
+                        ) : null}
+                      </span>
                       <span className="thread-row__title">{thread.title}</span>
                       <span className="thread-row__meta">
                         {thread.meta ? <span className="thread-row__meta-primary">{thread.meta}</span> : null}
                         {thread.stats ? <span className="thread-row__meta-secondary">{thread.stats}</span> : null}
                       </span>
-                      <span className="thread-row__actions" aria-hidden={!(active && interactive)}>
-                        {active && interactive && selectedRowActions === "running" ? (
-                          <button type="button" className="thread-row__action-btn thread-row__action-btn--muted" aria-label="Create worktree" onClick={(event) => { event.preventDefault(); event.stopPropagation(); onCreateSelectedWorktree(); }}>
+                      <span className="thread-row__actions" aria-hidden={!interactive}>
+                        {interactive && selectedRowActions === "running" ? (
+                          <button
+                            type="button"
+                            className="thread-row__action-btn thread-row__action-btn--muted"
+                            aria-label="Create worktree"
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              if (thread.cwd) {
+                                onCreateWorktreeForThread(thread.cwd);
+                              } else {
+                                onCreateSelectedWorktree();
+                              }
+                            }}
+                          >
                             <SessionIcon name="git-branch-plus" size={14} />
                           </button>
                         ) : null}
-                        {active && interactive && selectedRowActions === "archive" ? (
-                          <button type="button" className="thread-row__action-btn thread-row__action-btn--muted" aria-label={thread.archived ? "Unarchive thread" : "Archive thread"} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onToggleArchiveSelected(); }}>
+                        {interactive && selectedRowActions === "archive" ? (
+                          <button
+                            type="button"
+                            className="thread-row__action-btn thread-row__action-btn--muted"
+                            aria-label={thread.archived ? "Unarchive thread" : "Archive thread"}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              if (thread.fromThreadId) {
+                                onToggleArchiveThread(thread.fromThreadId);
+                              } else {
+                                onToggleArchiveSelected();
+                              }
+                            }}
+                          >
                             <SessionIcon name="archive" size={14} />
                           </button>
                         ) : null}
-                        {active && interactive ? (
+                        {interactive ? (
                           <button
                             type="button"
                             className="thread-row__action-btn thread-row__action-btn--muted"

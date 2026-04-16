@@ -16,10 +16,12 @@ function makeDynamicToolActivity(
     threadId: partial.threadId ?? "thread-1",
     turnId: partial.turnId ?? "turn-1",
     tool: partial.tool ?? "desktop.execCommand",
+    action: partial.action ?? null,
     callId: partial.callId ?? "call-1",
     status: partial.status ?? "completed",
     argumentsText: partial.argumentsText ?? '{"command":"echo hi"}',
     outputText: partial.outputText ?? "exitCode: 0",
+    outputImages: partial.outputImages ?? [],
     success: partial.success ?? true,
     url: partial.url ?? null,
   };
@@ -116,7 +118,7 @@ describe("SessionRuntimeCards", () => {
 
     expect(screen.getByText("Open external link (auto)")).toBeInTheDocument();
     expect(screen.getByText("Refreshing ChatGPT auth tokens")).toBeInTheDocument();
-    expect(screen.getByText("Tool call completed")).toBeInTheDocument();
+    expect(screen.getByText("Dynamic tool: desktop.execCommand")).toBeInTheDocument();
     expect(screen.queryByText("hello from tool")).not.toBeInTheDocument();
 
     const doneButtons = screen.getAllByRole("button", { name: "Done" });
@@ -150,8 +152,72 @@ describe("SessionRuntimeCards", () => {
       />,
     );
 
-    expect(screen.getByText("Dynamic tool call")).toBeInTheDocument();
-    expect(screen.getByText("status: inProgress")).toBeInTheDocument();
+    expect(screen.getByText("Dynamic tool: desktop.execCommand")).toBeInTheDocument();
+    expect(screen.getByText(/status: inProgress/)).toBeInTheDocument();
     expect(screen.getByText("Waiting for client response...")).toBeInTheDocument();
+  });
+
+  it("renders embedded_browser actions with specific labels and screenshots", () => {
+    render(
+      <SessionRuntimeCards
+        currentThreadId="thread-1"
+        currentTurnId="turn-1"
+        modelReroutes={[]}
+        activityCards={[
+          makeDynamicToolActivity({
+            id: "activity-browser-snapshot",
+            tool: "embedded_browser",
+            action: "snapshot",
+            outputText: '{\n  "url": "https://example.com",\n  "title": "Example"\n}',
+            outputImages: ["data:image/png;base64,ZmFrZQ=="],
+          }),
+          makeDynamicToolActivity({
+            id: "activity-browser-progress",
+            status: "inProgress",
+            tool: "embedded_browser",
+            action: "navigate",
+            argumentsText: '{"action":"navigate","url":"https://example.com"}',
+            outputText: null,
+            outputImages: [],
+            success: null,
+          }),
+        ]}
+        onDismissActivity={vi.fn()}
+        onDismissModelReroute={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Embedded browser: Snapshot")).toBeInTheDocument();
+    expect(screen.getByText("Embedded browser: Navigate")).toBeInTheDocument();
+    expect(screen.getByText("action: navigate", { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Tool output 1" })).toHaveAttribute(
+      "src",
+      "data:image/png;base64,ZmFrZQ==",
+    );
+  });
+
+  it("renders embedded_browser open_external with the auto-open card", () => {
+    render(
+      <SessionRuntimeCards
+        currentThreadId="thread-1"
+        currentTurnId="turn-1"
+        modelReroutes={[]}
+        activityCards={[
+          makeDynamicToolActivity({
+            id: "activity-browser-open",
+            tool: "embedded_browser",
+            action: "open_external",
+            outputText: "Opened external URL: https://example.com",
+            url: "https://example.com",
+          }),
+        ]}
+        onDismissActivity={vi.fn()}
+        onDismissModelReroute={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Open external link (auto)")).toBeInTheDocument();
+    expect(screen.getByText(/embedded_browser\.open_external/)).toBeInTheDocument();
+    expect(screen.getByText("url: https://example.com")).toBeInTheDocument();
   });
 });

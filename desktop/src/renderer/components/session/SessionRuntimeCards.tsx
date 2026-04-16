@@ -1,12 +1,23 @@
 import type { SessionActivityCard } from "../../../logic";
 import type { ModelReroutedNotification } from "../../../protocol/v2/ModelReroutedNotification";
 import {
+  EMBEDDED_BROWSER_TOOL_NAME,
+  formatEmbeddedBrowserAction,
+} from "../../../shared/embeddedBrowserTool";
+import {
   DangerousOpenExternalAutoCard,
   ChatGptAuthRefreshAutoCard,
   DynamicToolCallCompletedCard,
   DynamicToolCallInProgressCard,
 } from "./ToolCallCards";
 import { ModelReroutedCard } from "./SystemCards";
+
+function toolActivityBaseLabel(activity: Extract<SessionActivityCard, { kind: "dynamicTool" }>): string {
+  if (activity.tool === EMBEDDED_BROWSER_TOOL_NAME && activity.action) {
+    return `Embedded browser: ${formatEmbeddedBrowserAction(activity.action)}`;
+  }
+  return `Dynamic tool: ${activity.tool}`;
+}
 
 interface SessionRuntimeCardsProps {
   currentThreadId: string | null;
@@ -23,20 +34,30 @@ function toolActivityTitle(activity: Extract<SessionActivityCard, { kind: "dynam
     return "Unsupported dynamic tool";
   }
   if (activity.outputText?.includes("cancelled by user")) {
-    return "Tool call cancelled";
+    return `${toolActivityBaseLabel(activity)} cancelled`;
   }
   if (activity.outputText?.includes("declined by user")) {
-    return "Tool call declined";
+    return `${toolActivityBaseLabel(activity)} declined`;
   }
-  return activity.success === false ? "Tool call failed" : "Tool call completed";
+  if (activity.success === false) {
+    return `${toolActivityBaseLabel(activity)} failed`;
+  }
+  return toolActivityBaseLabel(activity);
 }
 
 function toolActivitySubtitle(activity: Extract<SessionActivityCard, { kind: "dynamicTool" }>): string {
+  const detailParts = [`tool: ${activity.tool}`];
+  if (activity.action) {
+    detailParts.push(`action: ${activity.action}`);
+  }
+  detailParts.push(`callId: ${activity.callId}`);
   if (activity.status === "inProgress") {
-    return `tool: ${activity.tool} | callId: ${activity.callId} | status: inProgress`;
+    detailParts.push("status: inProgress");
+    return detailParts.join(" | ");
   }
   const successLabel = activity.success === null ? "unknown" : activity.success ? "true" : "false";
-  return `tool: ${activity.tool} | callId: ${activity.callId} | success: ${successLabel}`;
+  detailParts.push(`success: ${successLabel}`);
+  return detailParts.join(" | ");
 }
 
 export function SessionRuntimeCards({
@@ -104,18 +125,28 @@ export function SessionRuntimeCards({
           return (
             <DynamicToolCallInProgressCard
               key={activity.id}
-              tool={activity.tool}
-              callId={activity.callId}
+              title={toolActivityBaseLabel(activity)}
+              subtitle={toolActivitySubtitle(activity)}
               args={activity.argumentsText}
             />
           );
         }
 
-        if (activity.tool === "desktop.openExternal" && activity.success !== false && activity.url) {
+        if (
+          (activity.tool === "desktop.openExternal" ||
+            (activity.tool === EMBEDDED_BROWSER_TOOL_NAME && activity.action === "open_external")) &&
+          activity.success !== false &&
+          activity.url
+        ) {
           return (
             <DangerousOpenExternalAutoCard
               key={activity.id}
               url={activity.url}
+              source={
+                activity.tool === EMBEDDED_BROWSER_TOOL_NAME
+                  ? "embedded_browser.open_external"
+                  : "desktop.openExternal"
+              }
               onDone={() => onDismissActivity(activity.id)}
             />
           );
@@ -127,6 +158,7 @@ export function SessionRuntimeCards({
             title={toolActivityTitle(activity)}
             subtitle={toolActivitySubtitle(activity)}
             output={activity.outputText ?? "No output."}
+            images={activity.outputImages}
             onDone={() => onDismissActivity(activity.id)}
           />
         );

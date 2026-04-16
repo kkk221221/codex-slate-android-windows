@@ -10,26 +10,20 @@ function CodeBlock({ children, rounded = false }: { children: ReactNode; rounded
 }
 
 export function DynamicToolCallInProgressCard({
-  tool,
-  callId,
+  title,
+  subtitle,
   args,
 }: {
-  tool: string;
-  callId: string;
+  title: string;
+  subtitle: string;
   args: string;
 }) {
   return (
     <article className="app-card">
       <div className="approval-body approval-body--padded">
         <div className="toolcall-card__heading">
-          <div className="toolcall-card__title">Dynamic tool call</div>
-          <div className="toolcall-card__sub">status: inProgress</div>
-        </div>
-        <div className="approval-meta-row">
-          <span className="approval-meta-row__label">tool:</span>
-          <span className="approval-meta-row__value approval-meta-row__value--mono">{tool}</span>
-          <span className="approval-meta-row__label">callId:</span>
-          <span className="approval-meta-row__value approval-meta-row__value--mono">{callId}</span>
+          <div className="toolcall-card__title">{title}</div>
+          <div className="toolcall-card__sub">{subtitle}</div>
         </div>
         <CodeBlock>{args}</CodeBlock>
       </div>
@@ -44,13 +38,16 @@ export function DynamicToolCallCompletedCard({
   title,
   subtitle,
   output,
+  images = [],
   onDone,
 }: {
   title: string;
   subtitle: string;
   output: string;
+  images?: string[];
   onDone?: () => void;
 }) {
+  const trimmedOutput = output.trim();
   return (
     <article className="app-card">
       <div className="approval-body approval-body--padded">
@@ -58,7 +55,20 @@ export function DynamicToolCallCompletedCard({
           <div className="toolcall-card__title">{title}</div>
           <div className="toolcall-card__sub">{subtitle}</div>
         </div>
-        <CodeBlock>{output}</CodeBlock>
+        {trimmedOutput ? <CodeBlock>{trimmedOutput}</CodeBlock> : null}
+        {images.length > 0 ? (
+          <div className="toolcall-card__images">
+            {images.map((imageUrl, index) => (
+              <img
+                key={`${imageUrl}-${index}`}
+                src={imageUrl}
+                alt={`Tool output ${index + 1}`}
+                className="toolcall-card__image"
+              />
+            ))}
+          </div>
+        ) : null}
+        {!trimmedOutput && images.length === 0 ? <CodeBlock>No output.</CodeBlock> : null}
       </div>
       {onDone ? (
         <footer className="app-footer app-footer--tight">
@@ -74,9 +84,11 @@ export function DynamicToolCallCompletedCard({
 
 export function DangerousOpenExternalAutoCard({
   url,
+  source = "desktop.openExternal",
   onDone,
 }: {
   url: string;
+  source?: string;
   onDone?: () => void;
 }) {
   return (
@@ -84,7 +96,7 @@ export function DangerousOpenExternalAutoCard({
       <div className="approval-body approval-body--padded">
         <div className="toolcall-card__heading">
           <div className="toolcall-card__title">Open external link (auto)</div>
-          <div className="toolcall-card__sub">This client opens the URL automatically (desktop.openExternal).</div>
+          <div className="toolcall-card__sub">This client opens the URL automatically ({source}).</div>
         </div>
         <CodeBlock>{`url: ${url}`}</CodeBlock>
       </div>

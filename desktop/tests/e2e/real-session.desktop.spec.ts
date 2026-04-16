@@ -58,15 +58,13 @@ describe("real-e2e desktop session flows", () => {
 
       await page.getByRole("button", { name: "Approve once" }).click();
 
-      await page.getByText("Approval request cleared").waitFor({
-        timeout: ACTIVE_TIMEOUT_MS,
-      });
       await page.getByText("Completed mock desktop flow after approval.").waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
       await page.locator(".session-toolbar__title", { hasText: "Mock desktop thread" }).waitFor({
         timeout: ACTIVE_TIMEOUT_MS,
       });
+      expect(await page.getByRole("button", { name: "Approve once" }).count()).toBe(0);
       expect(await page.locator(".send-btn").count()).toBeGreaterThan(0);
     },
     90_000,

@@ -1,6 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
-import type { AgentRegistryEntry, ToolEventEntry, TranscriptEntry } from "../../../logic";
+import type { AgentRegistryEntry, PlanProposalEntry, ToolEventEntry, TranscriptEntry } from "../../../logic";
 import type { ThreadItem } from "../../../protocol/v2/ThreadItem";
+import {
+  EMBEDDED_BROWSER_TOOL_NAME,
+  formatEmbeddedBrowserAction,
+  readEmbeddedBrowserAction,
+} from "../../../shared/embeddedBrowserTool";
 import { MarkdownRenderer } from "../shared/MarkdownRenderer";
 import { SessionIcon } from "./SessionIcon";
 import { toolEventLifecycleIcon, toolEventLifecycleLabel, toolEventLifecycleTone, toolEventUpdatedAt } from "./toolEventPresentation";
@@ -20,6 +25,10 @@ interface SessionTranscriptProps {
   onUsePromptSuggestion?: (prompt: string) => void;
   workspaceLabel?: string | null;
   workspacePath?: string | null;
+  turnPlanExplanation?: string | null;
+  turnPlanDelta?: string;
+  planProposalsByTurnId?: Record<string, PlanProposalEntry>;
+  onApprovePlanExecution?: () => void;
   children?: ReactNode;
 }
 
@@ -278,7 +287,8 @@ function buildTranscriptSegments(entries: TranscriptEntry[], traces: ToolTraceGr
 
 type ToolDetailSection = {
   label: string;
-  value: string;
+  value?: string;
+  images?: string[];
   mono?: boolean;
 };
 
@@ -312,6 +322,14 @@ function pushDetailSection(
     return;
   }
   sections.push({ label, value: text, mono });
+}
+
+function pushImageDetailSection(sections: ToolDetailSection[], label: string, images: string[]) {
+  const filtered = images.filter((image) => image.trim().length > 0);
+  if (filtered.length === 0) {
+    return;
+  }
+  sections.push({ label, images: filtered });
 }
 
 function formatPatchChangeLabel(
@@ -354,16 +372,29 @@ function formatWebSearchAction(action: Extract<ThreadItem, { type: "webSearch" }
   }
 }
 
-function formatDynamicToolContent(
+function formatDynamicToolTextContent(
   contentItems: Extract<ThreadItem, { type: "dynamicToolCall" }>["contentItems"],
 ): string {
   if (!contentItems || contentItems.length === 0) {
     return "";
   }
   return contentItems
-    .map((item) => (item.type === "inputText" ? item.text : item.imageUrl))
+    .filter((item): item is Extract<NonNullable<typeof contentItems>[number], { type: "inputText" }> => item.type === "inputText")
+    .map((item) => item.text)
     .filter((value) => value.trim().length > 0)
     .join("\n\n");
+}
+
+function collectDynamicToolImages(
+  contentItems: Extract<ThreadItem, { type: "dynamicToolCall" }>["contentItems"],
+): string[] {
+  if (!contentItems || contentItems.length === 0) {
+    return [];
+  }
+  return contentItems
+    .filter((item): item is Extract<NonNullable<typeof contentItems>[number], { type: "inputImage" }> => item.type === "inputImage")
+    .map((item) => item.imageUrl)
+    .filter((value) => value.trim().length > 0);
 }
 
 function formatCollabAgents(
@@ -477,8 +508,18 @@ function buildStructuredToolDetailSections(trace: ToolTraceGroup, item: ThreadIt
       ];
     case "dynamicToolCall":
       pushDetailSection(sections, "Tool", item.tool);
+      if (item.tool === EMBEDDED_BROWSER_TOOL_NAME) {
+        const args = item.arguments && typeof item.arguments === "object" && !Array.isArray(item.arguments)
+          ? (item.arguments as Record<string, unknown>)
+          : null;
+        const action = readEmbeddedBrowserAction(args?.action ?? null);
+        if (action) {
+          pushDetailSection(sections, "Action", formatEmbeddedBrowserAction(action));
+        }
+      }
       pushDetailSection(sections, "Arguments", formatJsonDetail(item.arguments), true);
-      pushDetailSection(sections, "Output", formatDynamicToolContent(item.contentItems));
+      pushDetailSection(sections, "Output", formatDynamicToolTextContent(item.contentItems));
+      pushImageDetailSection(sections, "Images", collectDynamicToolImages(item.contentItems));
       if (item.success != null) {
         pushDetailSection(sections, "Success", item.success ? "true" : "false");
       }
@@ -637,7 +678,20 @@ function ToolTraceRow({
               {detailSections.map((section, index) => (
                 <div key={`${trace.id}-detail-${index}`} className="turn-activity__details-item">
                   <div className="tool-trace__update-label">{section.label}</div>
-                  <div className={`tool-trace__update-detail${section.mono ? " is-mono" : ""}`}>{section.value}</div>
+                  {section.images?.length ? (
+                    <div className="tool-trace__image-list">
+                      {section.images.map((imageUrl, imageIndex) => (
+                        <img
+                          key={`${trace.id}-detail-${index}-image-${imageIndex}`}
+                          src={imageUrl}
+                          alt={`${section.label} ${imageIndex + 1}`}
+                          className="tool-trace__image"
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className={`tool-trace__update-detail${section.mono ? " is-mono" : ""}`}>{section.value}</div>
+                  )}
                 </div>
               ))}
             </div>
@@ -658,6 +712,9 @@ function AssistantSegment({
   onToggleSegment,
   onToggleTrace,
   linkBasePath,
+  planProposalMarkdown,
+  planProposalExplanation,
+  onApprovePlanExecution,
 }: {
   segment: TranscriptSegment;
   toolItemsById: Map<string, ThreadItem>;
@@ -668,6 +725,9 @@ function AssistantSegment({
   onToggleSegment: () => void;
   onToggleTrace: (traceId: string) => void;
   linkBasePath: string | null;
+  planProposalMarkdown: string;
+  planProposalExplanation: string | null;
+  onApprovePlanExecution?: () => void;
 }) {
   const inlineTraces = segment.traces.filter((trace) => shouldKeepTraceInline(trace));
   const collapsibleTraces = segment.traces.filter((trace) => !shouldKeepTraceInline(trace));
@@ -726,7 +786,46 @@ function AssistantSegment({
           ))}
         </div>
       ) : null}
+      {planProposalMarkdown ? (
+        <PlanProposalCard
+          markdown={planProposalMarkdown}
+          explanation={planProposalExplanation}
+          linkBasePath={linkBasePath}
+          onApprovePlanExecution={onApprovePlanExecution}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function PlanProposalCard({
+  markdown,
+  explanation,
+  linkBasePath,
+  onApprovePlanExecution,
+}: {
+  markdown: string;
+  explanation: string | null;
+  linkBasePath: string | null;
+  onApprovePlanExecution?: () => void;
+}) {
+  return (
+    <section className="plan-proposal-card" aria-label="Proposed plan">
+      <div className="plan-proposal-card__eyebrow">Proposed plan</div>
+      {explanation ? <p className="plan-proposal-card__explanation">{explanation}</p> : null}
+      <MarkdownRenderer markdown={markdown} className="plan-proposal-card__body" linkBasePath={linkBasePath} />
+      {onApprovePlanExecution ? (
+        <div className="plan-proposal-card__actions">
+          <button
+            type="button"
+            className="secondary-btn secondary-btn--primary"
+            onClick={onApprovePlanExecution}
+          >
+            Approve and execute
+          </button>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -737,6 +836,8 @@ function TranscriptTurnBlock({
   running,
   agentsRegistry,
   linkBasePath,
+  planProposal,
+  onApprovePlanExecution,
 }: {
   block: TranscriptBlock;
   toolEvents: ToolEventEntry[];
@@ -744,6 +845,8 @@ function TranscriptTurnBlock({
   running: boolean;
   agentsRegistry: Record<string, AgentRegistryEntry>;
   linkBasePath: string | null;
+  planProposal: PlanProposalEntry | null;
+  onApprovePlanExecution?: () => void;
 }) {
   const [expandedTraceId, setExpandedTraceId] = useState<string | null>(null);
   const [expandedSegmentIds, setExpandedSegmentIds] = useState<Record<string, boolean>>({});
@@ -760,6 +863,14 @@ function TranscriptTurnBlock({
     [block.entries],
   );
   const segments = useMemo(() => buildTranscriptSegments(block.entries, traces), [block.entries, traces]);
+  const lastAssistantSegmentIndex = useMemo(() => {
+    for (let index = segments.length - 1; index >= 0; index -= 1) {
+      if (segments[index]?.entry.role === "assistant") {
+        return index;
+      }
+    }
+    return -1;
+  }, [segments]);
   const hasVisibleAssistantText = block.entries.some(
     (entry) => entry.role === "assistant" && entry.markdown.trim().length > 0,
   );
@@ -791,8 +902,19 @@ function TranscriptTurnBlock({
           }
           onToggleTrace={(traceId) => setExpandedTraceId((value) => (value === traceId ? null : traceId))}
           linkBasePath={linkBasePath}
+          planProposalMarkdown={index === lastAssistantSegmentIndex ? (planProposal?.markdown ?? "") : ""}
+          planProposalExplanation={index === lastAssistantSegmentIndex ? (planProposal?.explanation ?? null) : null}
+          onApprovePlanExecution={index === lastAssistantSegmentIndex ? onApprovePlanExecution : undefined}
         />
       ))}
+      {lastAssistantSegmentIndex === -1 && planProposal?.markdown ? (
+        <PlanProposalCard
+          markdown={planProposal.markdown}
+          explanation={planProposal.explanation}
+          linkBasePath={linkBasePath}
+          onApprovePlanExecution={onApprovePlanExecution}
+        />
+      ) : null}
       {latestLiveTrace ? <ToolTraceSummaryLine trace={latestLiveTrace} /> : null}
       {shouldShowThinking ? (
         <div className="turn-activity">
@@ -948,12 +1070,45 @@ export function SessionTranscript({
   onUsePromptSuggestion,
   workspaceLabel = null,
   workspacePath = null,
+  turnPlanExplanation = null,
+  turnPlanDelta = "",
+  planProposalsByTurnId = {},
+  onApprovePlanExecution,
   children,
 }: SessionTranscriptProps) {
   const transcriptBlocks = useMemo(
     () => buildTranscriptBlocks(transcript, liveAssistantMarkdown, activeTurnId),
     [activeTurnId, liveAssistantMarkdown, transcript],
   );
+  const trimmedPlanDelta = turnPlanDelta.trim();
+  const normalizedPlanExplanation = turnPlanExplanation?.trim() ? turnPlanExplanation.trim() : null;
+  const latestAssistantTurnId = useMemo(() => {
+    for (let index = transcriptBlocks.length - 1; index >= 0; index -= 1) {
+      const block = transcriptBlocks[index];
+      if (!block) {
+        continue;
+      }
+      for (let entryIndex = block.entries.length - 1; entryIndex >= 0; entryIndex -= 1) {
+        const entry = block.entries[entryIndex];
+        if (entry?.role === "assistant" && entry.turnId) {
+          return entry.turnId;
+        }
+      }
+    }
+    return null;
+  }, [transcriptBlocks]);
+  const singletonPlanTurnId = activeTurnId ?? latestAssistantTurnId;
+  const effectivePlanProposalsByTurnId = useMemo(() => {
+    const next = { ...planProposalsByTurnId };
+    if (singletonPlanTurnId && (trimmedPlanDelta || normalizedPlanExplanation)) {
+      next[singletonPlanTurnId] = {
+        turnId: singletonPlanTurnId,
+        explanation: normalizedPlanExplanation,
+        markdown: trimmedPlanDelta,
+      };
+    }
+    return next;
+  }, [normalizedPlanExplanation, planProposalsByTurnId, singletonPlanTurnId, trimmedPlanDelta]);
   const toolEventsByTurn = useMemo(() => {
     const next = new Map<string, ToolEventEntry[]>();
     for (const event of toolEvents) {
@@ -1032,6 +1187,8 @@ export function SessionTranscript({
               running={isActiveBlock}
               agentsRegistry={isActiveBlock ? agentsRegistry : {}}
               linkBasePath={workspacePath}
+              planProposal={blockTurnId ? (effectivePlanProposalsByTurnId[blockTurnId] ?? null) : null}
+              onApprovePlanExecution={blockTurnId === singletonPlanTurnId ? onApprovePlanExecution : undefined}
             />
           );
         })()
@@ -1045,6 +1202,8 @@ export function SessionTranscript({
           running
           agentsRegistry={agentsRegistry}
           linkBasePath={workspacePath}
+          planProposal={singletonPlanTurnId ? (effectivePlanProposalsByTurnId[singletonPlanTurnId] ?? null) : null}
+          onApprovePlanExecution={singletonPlanTurnId ? onApprovePlanExecution : undefined}
         />
       ) : null}
       {children}
