@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::io::Result as IoResult;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::RwLock;
 use std::sync::atomic::AtomicBool;
@@ -265,6 +266,18 @@ fn log_format_from_env() -> LogFormat {
     LogFormat::from_env_value(value.as_deref())
 }
 
+fn config_fallback_cwd_from_env() -> Option<PathBuf> {
+    std::env::current_dir()
+        .ok()
+        .or_else(|| std::env::var_os("PWD").map(PathBuf::from))
+}
+
+fn config_codex_home_from_env() -> Option<PathBuf> {
+    std::env::var_os("CODEX_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
 pub async fn run_main(
     arg0_paths: Arg0DispatchPaths,
     cli_config_overrides: CliConfigOverrides,
@@ -334,20 +347,21 @@ pub async fn run_main_with_transport(
             format!("error parsing -c overrides: {e}"),
         )
     })?;
-    let preload_config = ConfigBuilder::default()
+    let fallback_cwd = config_fallback_cwd_from_env();
+    let codex_home = config_codex_home_from_env();
+    let mut preload_config_builder = ConfigBuilder::default()
         .cli_overrides(cli_kv_overrides.clone())
         .loader_overrides(loader_overrides.clone())
-        .build()
-        .await
-        .map_err(|err| {
-            std::io::Error::new(
-                ErrorKind::InvalidData,
-                format_config_load_error(
-                    "Error preloading config for cloud requirements",
-                    &err,
-                ),
-            )
-        })?;
+        .fallback_cwd(fallback_cwd.clone());
+    if let Some(codex_home) = codex_home.clone() {
+        preload_config_builder = preload_config_builder.codex_home(codex_home);
+    }
+    let preload_config = preload_config_builder.build().await.map_err(|err| {
+        std::io::Error::new(
+            ErrorKind::InvalidData,
+            format_config_load_error("Error preloading config for cloud requirements", &err),
+        )
+    })?;
 
     let effective_toml = preload_config.config_layer_stack.effective_config();
     match effective_toml.try_into() {
@@ -379,18 +393,20 @@ pub async fn run_main_with_transport(
 
     let loader_overrides_for_config_api = loader_overrides.clone();
     let mut config_warnings = Vec::new();
-    let config = ConfigBuilder::default()
+    let mut config_builder = ConfigBuilder::default()
         .cli_overrides(cli_kv_overrides.clone())
         .loader_overrides(loader_overrides)
         .cloud_requirements(cloud_requirements.clone())
-        .build()
-        .await
-        .map_err(|err| {
-            std::io::Error::new(
-                ErrorKind::InvalidData,
-                format_config_load_error("Error loading configuration", &err),
-            )
-        })?;
+        .fallback_cwd(fallback_cwd);
+    if let Some(codex_home) = codex_home {
+        config_builder = config_builder.codex_home(codex_home);
+    }
+    let config = config_builder.build().await.map_err(|err| {
+        std::io::Error::new(
+            ErrorKind::InvalidData,
+            format_config_load_error("Error loading configuration", &err),
+        )
+    })?;
 
     if let Ok(Some(err)) = check_execpolicy_for_warnings(&config.config_layer_stack).await {
         let (path, range) = exec_policy_warning_location(&err);

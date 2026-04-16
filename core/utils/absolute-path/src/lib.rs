@@ -6,6 +6,7 @@ use serde::Deserializer;
 use serde::Serialize;
 use serde::de::Error as SerdeError;
 use std::cell::RefCell;
+use std::path::Component;
 use std::path::Display;
 use std::path::Path;
 use std::path::PathBuf;
@@ -54,8 +55,27 @@ impl AbsolutePathBuf {
 
     pub fn from_absolute_path<P: AsRef<Path>>(path: P) -> std::io::Result<Self> {
         let expanded = Self::maybe_expand_home_directory(path.as_ref());
+        if expanded.is_absolute() {
+            return Ok(Self(Self::normalize_absolute_path(&expanded)));
+        }
         let absolute_path = expanded.absolutize()?;
         Ok(Self(absolute_path.into_owned()))
+    }
+
+    fn normalize_absolute_path(path: &Path) -> PathBuf {
+        let mut normalized = PathBuf::new();
+        for component in path.components() {
+            match component {
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    normalized.pop();
+                }
+                Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+                    normalized.push(component.as_os_str());
+                }
+            }
+        }
+        normalized
     }
 
     pub fn current_dir() -> std::io::Result<Self> {
@@ -213,6 +233,16 @@ mod tests {
         let base_dir = temp_dir.path();
         let abs_path_buf = AbsolutePathBuf::resolve_path_against_base("file.txt", base_dir)
             .expect("failed to create");
+        assert_eq!(abs_path_buf.as_path(), base_dir.join("file.txt").as_path());
+    }
+
+    #[test]
+    fn absolute_path_is_normalized_without_requiring_filesystem_resolution() {
+        let temp_dir = tempdir().expect("base dir");
+        let base_dir = temp_dir.path();
+        let absolute_path = base_dir.join("missing").join("..").join("file.txt");
+        let abs_path_buf =
+            AbsolutePathBuf::from_absolute_path(absolute_path).expect("failed to create");
         assert_eq!(abs_path_buf.as_path(), base_dir.join("file.txt").as_path());
     }
 

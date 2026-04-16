@@ -480,6 +480,8 @@ impl CodexMessageProcessor {
     async fn load_latest_config(&self) -> Result<Config, JSONRPCErrorError> {
         let cloud_requirements = self.current_cloud_requirements();
         let mut config = codex_core::config::ConfigBuilder::default()
+            .codex_home(self.config.codex_home.clone())
+            .fallback_cwd(Some(self.config.cwd.clone()))
             .cli_overrides(self.cli_overrides.clone())
             .cloud_requirements(cloud_requirements)
             .build()

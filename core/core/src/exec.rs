@@ -1,11 +1,26 @@
+#[cfg(all(unix, not(target_os = "linux")))]
+use std::os::unix::process::CommandExt;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 
 use std::collections::HashMap;
+#[cfg(target_os = "linux")]
+use std::ffi::CString;
+#[cfg(target_os = "linux")]
+use std::fs::File;
 use std::io;
+use std::io::Read;
+#[cfg(target_os = "linux")]
+use std::os::fd::FromRawFd;
+#[cfg(target_os = "linux")]
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::path::PathBuf;
+#[cfg(not(target_os = "linux"))]
+use std::process::Command as StdCommand;
 use std::process::ExitStatus;
+#[cfg(not(target_os = "linux"))]
+use std::process::Stdio;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -54,6 +69,7 @@ const AGGREGATE_BUFFER_INITIAL_CAPACITY: usize = 8 * 1024; // 8 KiB
 /// This mirrors unified exec's output cap so a single runaway command cannot
 /// OOM the process by dumping huge amounts of data to stdout/stderr.
 const EXEC_OUTPUT_MAX_BYTES: usize = 1024 * 1024; // 1 MiB
+const CODEX_ANDROID_PROOT_STD_PROCESS_ENV_VAR: &str = "CODEX_ANDROID_PROOT_STD_PROCESS";
 
 /// Limit the number of ExecCommandOutputDelta events emitted per exec call.
 /// Aggregation still collects full output; only the live event stream is capped.
@@ -664,6 +680,25 @@ fn aggregate_output(
     }
 }
 
+fn read_std_stream_capped<R: Read>(mut reader: R) -> io::Result<StreamOutput<Vec<u8>>> {
+    let mut buf = Vec::with_capacity(AGGREGATE_BUFFER_INITIAL_CAPACITY.min(EXEC_OUTPUT_MAX_BYTES));
+    let mut tmp = [0u8; READ_CHUNK_SIZE];
+
+    loop {
+        let n = reader.read(&mut tmp)?;
+        if n == 0 {
+            break;
+        }
+
+        append_capped(&mut buf, &tmp[..n], EXEC_OUTPUT_MAX_BYTES);
+    }
+
+    Ok(StreamOutput {
+        text: buf,
+        truncated_after_lines: None,
+    })
+}
+
 #[derive(Clone, Debug)]
 pub struct ExecToolCallOutput {
     pub exit_code: i32,
@@ -717,6 +752,22 @@ async fn exec(
         network.apply_to_env(&mut env);
     }
 
+    if env
+        .get(CODEX_ANDROID_PROOT_STD_PROCESS_ENV_VAR)
+        .is_some_and(|value| !value.is_empty())
+    {
+        #[cfg(target_os = "linux")]
+        {
+            return exec_linux_fork_blocking(command, cwd, env, arg0, expiration, sandbox_policy)
+                .await;
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            return exec_std_process_blocking(command, cwd, env, arg0, expiration, sandbox_policy)
+                .await;
+        }
+    }
+
     let (program, args) = command.split_first().ok_or_else(|| {
         CodexErr::Io(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -739,6 +790,331 @@ async fn exec(
     })
     .await?;
     consume_truncated_output(child, expiration, stdout_stream).await
+}
+
+#[cfg(target_os = "linux")]
+fn cstring_from_bytes(bytes: &[u8], label: &str) -> Result<CString> {
+    CString::new(bytes).map_err(|_| {
+        CodexErr::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{label} contains an interior NUL byte"),
+        ))
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn cstring_from_string(value: &str, label: &str) -> Result<CString> {
+    cstring_from_bytes(value.as_bytes(), label)
+}
+
+#[cfg(target_os = "linux")]
+fn linux_exec_program_candidates(
+    program: &str,
+    env: &HashMap<String, String>,
+) -> Result<Vec<CString>> {
+    if program.contains('/') {
+        return Ok(vec![cstring_from_string(program, "program")?]);
+    }
+
+    let path = env
+        .get("PATH")
+        .map(String::as_str)
+        .unwrap_or("/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+    let mut candidates = Vec::new();
+    for entry in path.split(':') {
+        let candidate = if entry.is_empty() {
+            program.to_string()
+        } else if entry.ends_with('/') {
+            format!("{entry}{program}")
+        } else {
+            format!("{entry}/{program}")
+        };
+        candidates.push(cstring_from_string(&candidate, "program candidate")?);
+    }
+    candidates.push(cstring_from_string(program, "program")?);
+    Ok(candidates)
+}
+
+#[cfg(target_os = "linux")]
+fn write_child_stderr(message: &str) {
+    unsafe {
+        libc::write(
+            libc::STDERR_FILENO,
+            message.as_bytes().as_ptr().cast(),
+            message.len(),
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+async fn exec_linux_fork_blocking(
+    command: Vec<String>,
+    cwd: PathBuf,
+    mut env: HashMap<String, String>,
+    arg0: Option<String>,
+    expiration: ExecExpiration,
+    sandbox_policy: &SandboxPolicy,
+) -> Result<RawExecToolCallOutput> {
+    let sandbox_has_full_network_access = sandbox_policy.has_full_network_access();
+    tokio::task::spawn_blocking(move || {
+        let (program, args) = command.split_first().ok_or_else(|| {
+            CodexErr::Io(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "command args are empty",
+            ))
+        })?;
+
+        if !sandbox_has_full_network_access {
+            env.insert(
+                crate::spawn::CODEX_SANDBOX_NETWORK_DISABLED_ENV_VAR.to_string(),
+                "1".to_string(),
+            );
+        }
+        env.entry("PWD".to_string())
+            .or_insert_with(|| cwd.to_string_lossy().into_owned());
+
+        let program_candidates = linux_exec_program_candidates(program, &env)?;
+        let argv0 = arg0.as_ref().unwrap_or(program);
+        let mut argv_c = Vec::with_capacity(args.len() + 1);
+        argv_c.push(cstring_from_string(argv0, "argv[0]")?);
+        for (index, arg) in args.iter().enumerate() {
+            argv_c.push(cstring_from_string(arg, &format!("argv[{}]", index + 1))?);
+        }
+        let mut argv_ptrs = argv_c.iter().map(|arg| arg.as_ptr()).collect::<Vec<_>>();
+        argv_ptrs.push(std::ptr::null());
+
+        let mut env_c = Vec::with_capacity(env.len());
+        for (key, value) in &env {
+            env_c.push(cstring_from_string(
+                &format!("{key}={value}"),
+                "environment",
+            )?);
+        }
+        let mut env_ptrs = env_c.iter().map(|value| value.as_ptr()).collect::<Vec<_>>();
+        env_ptrs.push(std::ptr::null());
+
+        let cwd_c = cstring_from_bytes(cwd.as_os_str().as_bytes(), "cwd")?;
+        let mut stdout_pipe = [0; 2];
+        let mut stderr_pipe = [0; 2];
+        if unsafe { libc::pipe(stdout_pipe.as_mut_ptr()) } == -1 {
+            return Err(CodexErr::Io(io::Error::last_os_error()));
+        }
+        if unsafe { libc::pipe(stderr_pipe.as_mut_ptr()) } == -1 {
+            unsafe {
+                libc::close(stdout_pipe[0]);
+                libc::close(stdout_pipe[1]);
+            }
+            return Err(CodexErr::Io(io::Error::last_os_error()));
+        }
+
+        let parent_pid = unsafe { libc::getpid() };
+        let pid = unsafe { libc::fork() };
+        if pid == -1 {
+            let err = io::Error::last_os_error();
+            unsafe {
+                libc::close(stdout_pipe[0]);
+                libc::close(stdout_pipe[1]);
+                libc::close(stderr_pipe[0]);
+                libc::close(stderr_pipe[1]);
+            }
+            return Err(CodexErr::Io(err));
+        }
+
+        if pid == 0 {
+            unsafe {
+                libc::close(stdout_pipe[0]);
+                libc::close(stderr_pipe[0]);
+                libc::dup2(stdout_pipe[1], libc::STDOUT_FILENO);
+                libc::dup2(stderr_pipe[1], libc::STDERR_FILENO);
+                libc::close(stdout_pipe[1]);
+                libc::close(stderr_pipe[1]);
+            }
+            let _ = codex_utils_pty::process_group::detach_from_tty();
+            let _ = codex_utils_pty::process_group::set_parent_death_signal(parent_pid);
+            if unsafe { libc::chdir(cwd_c.as_ptr()) } == -1 {
+                let err = io::Error::last_os_error();
+                if err.raw_os_error() != Some(libc::ENOSYS) {
+                    write_child_stderr(&format!("chdir failed for {}: {err}\n", cwd.display(),));
+                    unsafe {
+                        libc::_exit(127);
+                    }
+                }
+            }
+            unsafe {
+                for candidate in &program_candidates {
+                    libc::execve(candidate.as_ptr(), argv_ptrs.as_ptr(), env_ptrs.as_ptr());
+                }
+                write_child_stderr(&format!(
+                    "execve failed for {program}: {}\n",
+                    io::Error::last_os_error()
+                ));
+                libc::_exit(127);
+            }
+        }
+
+        unsafe {
+            libc::close(stdout_pipe[1]);
+            libc::close(stderr_pipe[1]);
+        }
+
+        let stdout_file = unsafe { File::from_raw_fd(stdout_pipe[0]) };
+        let stderr_file = unsafe { File::from_raw_fd(stderr_pipe[0]) };
+        let stdout_handle = std::thread::spawn(move || read_std_stream_capped(stdout_file));
+        let stderr_handle = std::thread::spawn(move || read_std_stream_capped(stderr_file));
+        let deadline = expiration
+            .timeout_ms()
+            .map(|timeout_ms| Instant::now() + Duration::from_millis(timeout_ms));
+        let mut timed_out = false;
+        let exit_status = loop {
+            let mut status = 0;
+            let wait_result = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+            if wait_result == pid {
+                break ExitStatus::from_raw(status);
+            }
+            if wait_result == -1 {
+                let err = io::Error::last_os_error();
+                if err.kind() != io::ErrorKind::Interrupted {
+                    break synthetic_exit_status(127);
+                }
+            }
+
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                unsafe {
+                    libc::kill(-pid, libc::SIGKILL);
+                    libc::kill(pid, libc::SIGKILL);
+                    let mut status = 0;
+                    libc::waitpid(pid, &mut status, 0);
+                }
+                timed_out = true;
+                break synthetic_exit_status(EXIT_CODE_SIGNAL_BASE + TIMEOUT_CODE);
+            }
+
+            std::thread::sleep(Duration::from_millis(20));
+        };
+
+        let stdout = stdout_handle
+            .join()
+            .map_err(|_| CodexErr::Io(io::Error::other("stdout reader thread panicked")))?
+            .map_err(CodexErr::Io)?;
+        let stderr = stderr_handle
+            .join()
+            .map_err(|_| CodexErr::Io(io::Error::other("stderr reader thread panicked")))?
+            .map_err(CodexErr::Io)?;
+        let aggregated_output = aggregate_output(&stdout, &stderr);
+
+        Ok(RawExecToolCallOutput {
+            exit_status,
+            stdout,
+            stderr,
+            aggregated_output,
+            timed_out,
+        })
+    })
+    .await
+    .map_err(|err| CodexErr::Io(io::Error::other(format!("linux fork join error: {err}"))))?
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn exec_std_process_blocking(
+    command: Vec<String>,
+    cwd: PathBuf,
+    mut env: HashMap<String, String>,
+    arg0: Option<String>,
+    expiration: ExecExpiration,
+    sandbox_policy: &SandboxPolicy,
+) -> Result<RawExecToolCallOutput> {
+    let sandbox_has_full_network_access = sandbox_policy.has_full_network_access();
+    tokio::task::spawn_blocking(move || {
+        let (program, args) = command.split_first().ok_or_else(|| {
+            CodexErr::Io(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "command args are empty",
+            ))
+        })?;
+
+        let mut cmd = StdCommand::new(program);
+        #[cfg(not(unix))]
+        let _ = arg0;
+        #[cfg(unix)]
+        cmd.arg0(arg0.unwrap_or_else(|| program.clone()));
+        cmd.args(args);
+        cmd.current_dir(cwd);
+        cmd.env_clear();
+        if !sandbox_has_full_network_access {
+            env.insert(
+                crate::spawn::CODEX_SANDBOX_NETWORK_DISABLED_ENV_VAR.to_string(),
+                "1".to_string(),
+            );
+        }
+        cmd.envs(env);
+        cmd.stdin(Stdio::null());
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+        #[cfg(unix)]
+        unsafe {
+            #[cfg(target_os = "linux")]
+            let parent_pid = libc::getpid();
+            cmd.pre_exec(move || {
+                codex_utils_pty::process_group::detach_from_tty()?;
+                #[cfg(target_os = "linux")]
+                codex_utils_pty::process_group::set_parent_death_signal(parent_pid)?;
+                Ok(())
+            });
+        }
+
+        let mut child = cmd.spawn().map_err(CodexErr::Io)?;
+        let stdout = child.stdout.take().ok_or_else(|| {
+            CodexErr::Io(io::Error::other(
+                "stdout pipe was unexpectedly not available",
+            ))
+        })?;
+        let stderr = child.stderr.take().ok_or_else(|| {
+            CodexErr::Io(io::Error::other(
+                "stderr pipe was unexpectedly not available",
+            ))
+        })?;
+
+        let stdout_handle = std::thread::spawn(move || read_std_stream_capped(stdout));
+        let stderr_handle = std::thread::spawn(move || read_std_stream_capped(stderr));
+        let deadline = expiration
+            .timeout_ms()
+            .map(|timeout_ms| Instant::now() + Duration::from_millis(timeout_ms));
+        let mut timed_out = false;
+        let exit_status = loop {
+            if let Some(status) = child.try_wait().map_err(CodexErr::Io)? {
+                break status;
+            }
+
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                let _ = child.kill();
+                let _ = child.wait();
+                timed_out = true;
+                break synthetic_exit_status(EXIT_CODE_SIGNAL_BASE + TIMEOUT_CODE);
+            }
+
+            std::thread::sleep(Duration::from_millis(20));
+        };
+
+        let stdout = stdout_handle
+            .join()
+            .map_err(|_| CodexErr::Io(io::Error::other("stdout reader thread panicked")))?
+            .map_err(CodexErr::Io)?;
+        let stderr = stderr_handle
+            .join()
+            .map_err(|_| CodexErr::Io(io::Error::other("stderr reader thread panicked")))?
+            .map_err(CodexErr::Io)?;
+        let aggregated_output = aggregate_output(&stdout, &stderr);
+
+        Ok(RawExecToolCallOutput {
+            exit_status,
+            stdout,
+            stderr,
+            aggregated_output,
+            timed_out,
+        })
+    })
+    .await
+    .map_err(|err| CodexErr::Io(io::Error::other(format!("std process join error: {err}"))))?
 }
 
 /// Consumes the output of a child process, truncating it so it is suitable for

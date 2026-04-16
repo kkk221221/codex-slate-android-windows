@@ -26,7 +26,11 @@ use tokio::process::Child;
 /// avoid a race where the parent exits between fork and exec.
 pub fn set_parent_death_signal(parent_pid: libc::pid_t) -> io::Result<()> {
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) } == -1 {
-        return Err(io::Error::last_os_error());
+        let err = io::Error::last_os_error();
+        if err.raw_os_error() == Some(libc::ENOSYS) {
+            return Ok(());
+        }
+        return Err(err);
     }
 
     if unsafe { libc::getppid() } != parent_pid {
@@ -50,6 +54,9 @@ pub fn detach_from_tty() -> io::Result<()> {
     let result = unsafe { libc::setsid() };
     if result == -1 {
         let err = io::Error::last_os_error();
+        if err.raw_os_error() == Some(libc::ENOSYS) {
+            return Ok(());
+        }
         if err.raw_os_error() == Some(libc::EPERM) {
             return set_process_group();
         }
@@ -71,7 +78,12 @@ pub fn detach_from_tty() -> io::Result<()> {
 pub fn set_process_group() -> io::Result<()> {
     let result = unsafe { libc::setpgid(0, 0) };
     if result == -1 {
-        Err(io::Error::last_os_error())
+        let err = io::Error::last_os_error();
+        if err.raw_os_error() == Some(libc::ENOSYS) {
+            Ok(())
+        } else {
+            Err(err)
+        }
     } else {
         Ok(())
     }
