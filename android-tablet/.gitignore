@@ -1,0 +1,10 @@
+.gradle/
+.kotlin/
+build/
+captures/
+local.properties
+**/build/
+output/
+runtime-home/
+tools/
+.idea/

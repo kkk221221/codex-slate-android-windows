@@ -29,7 +29,14 @@
 /android-tablet/output/
 /android-tablet/runtime-home/
 /android-tablet/tools/
+/android-tablet/app/src/main/assets/linux-runtime/*/proot
+/android-tablet/app/src/main/assets/linux-runtime/*/loader
+/android-tablet/app/src/main/assets/linux-runtime/*/loader32
+/android-tablet/app/src/main/assets/linux-runtime/*/libtalloc.so.2
 /android-tablet/app/src/main/assets/linux-runtime/*/rootfs.tgz
+/android-tablet/app/src/main/jniLibs/*/libcodex_proot.so
+/android-tablet/app/src/main/jniLibs/*/libproot_loader.so
+/android-tablet/app/src/main/jniLibs/*/libtalloc.so
 /android-tablet/app/src/main/jniLibs/*/libcodex_app_server.so
 
 # Logs
