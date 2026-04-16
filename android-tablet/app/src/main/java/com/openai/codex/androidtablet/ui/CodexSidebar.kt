@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -43,6 +44,7 @@ import com.openai.codex.androidtablet.model.RightPane
 import com.openai.codex.androidtablet.model.SettingsSection
 import com.openai.codex.androidtablet.model.TabletAppState
 import com.openai.codex.androidtablet.model.ThreadSummary
+import com.openai.codex.androidtablet.model.WorkspaceInfo
 
 @Composable
 fun SidebarPane(
@@ -65,6 +67,7 @@ fun SidebarPane(
     onOpenSkills: () -> Unit,
     onWorkspaceCreate: (String) -> Unit,
     onWorkspaceSelect: (String?) -> Unit,
+    onSidebarCollapse: () -> Unit,
 ) {
     val tokens = codexTokens()
     var workspaceName by rememberSaveable { mutableStateOf("") }
@@ -78,22 +81,25 @@ fun SidebarPane(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             ShellNavItem(
-                icon = codexIconVector(CodexIconName.Add),
+                icon = codexIconVector(CodexIconName.Edit),
                 label = "New thread",
                 meta = "",
                 selected = state.page == AppPage.Session && state.rightPane == RightPane.None && state.selectedThreadId == null,
+                trailingIcon = codexIconVector(CodexIconName.SidebarCollapse),
+                trailingContentDescription = "Collapse sidebar",
+                onTrailingClick = onSidebarCollapse,
                 onClick = onStartNewThread,
             )
             ShellNavItem(
-                icon = codexIconVector(CodexIconName.Refresh),
+                icon = codexIconVector(CodexIconName.Automation),
                 label = "Automations",
-                meta = "not available",
+                meta = "",
                 selected = false,
                 enabled = false,
                 onClick = null,
             )
             ShellNavItem(
-                icon = codexIconVector(CodexIconName.Storage),
+                icon = codexIconVector(CodexIconName.Layers),
                 label = "Skills",
                 meta = "",
                 selected = state.page == AppPage.Settings && state.settings.section == SettingsSection.Skills,
@@ -112,80 +118,66 @@ fun SidebarPane(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            item("workspaces-header") {
-                CodexSectionHeader(
-                    title = "Workspaces",
-                    count = state.workspace.items.size,
-                )
-            }
-            item("workspace-create") {
-                ProjectFolderRow(
-                    label = "New workspace",
-                    meta = "Create app-private workspace",
-                    selected = false,
-                    trailingIcon = codexIconVector(CodexIconName.Add),
+            item("threads-tree-header") {
+                SidebarTreeHeader(
+                    title = "Threads",
+                    actionDescription = "Create workspace",
                     onClick = {
                         workspaceName = defaultWorkspaceName(state.workspace.items.map { it.name }.toSet())
                         workspaceDialogOpen = true
                     },
                 )
             }
-            if (state.workspace.items.isEmpty()) {
-                item("empty-workspaces") {
-                    SidebarEmptyRow("No workspaces")
+            val workspaceGroups = buildSidebarWorkspaceGroups(
+                workspaces = state.workspace.items,
+                threads = state.threads,
+            )
+            if (workspaceGroups.isEmpty()) {
+                item("empty-thread-tree") {
+                    SidebarEmptyRow("No workspaces yet")
                 }
             }
-            items(state.workspace.items, key = { "workspace-${it.id}" }) { workspace ->
-                ProjectFolderRow(
-                    label = workspace.name,
-                    meta = workspace.absolutePath.substringAfterLast('\\').substringAfterLast('/'),
-                    selected = state.workspace.selectedWorkspaceId == workspace.id,
-                    onClick = { onWorkspaceSelect(workspace.id) },
-                )
-            }
-            item("threads-header") {
-                CodexSectionHeader(
-                    title = "Threads",
-                    count = state.threads.size,
-                )
-            }
-            if (state.threads.isEmpty()) {
-                item("empty-threads") {
-                    SidebarEmptyRow("No threads")
+            workspaceGroups.forEach { group ->
+                item("workspace-${group.key}") {
+                    ProjectFolderRow(
+                        label = group.label,
+                        meta = "",
+                        selected = group.workspace?.id == state.workspace.selectedWorkspaceId,
+                        onClick = { onWorkspaceSelect(group.workspace?.id) },
+                    )
+                }
+                if (group.threads.isEmpty()) {
+                    item("empty-${group.key}") {
+                        SidebarEmptyRow("No threads", indent = 30)
+                    }
+                }
+                items(group.threads, key = ThreadSummary::id) { thread ->
+                    val loaded = state.loadedThreadIds.contains(thread.id)
+                    ThreadRow(
+                        thread = thread,
+                        loaded = loaded,
+                        selected = state.selectedThreadId == thread.id,
+                        onClick = { onThreadSelected(thread.id) },
+                        onRead = { onThreadRead(thread.id) },
+                        onUnsubscribe = { onThreadUnsubscribe(thread.id) },
+                        onArchive = { onThreadArchive(thread.id) },
+                        onRename = { name -> onThreadRename(thread.id, name) },
+                        onFork = { onThreadFork(thread.id) },
+                        onCompact = { onThreadCompact(thread.id) },
+                        onRollback = { count -> onThreadRollback(thread.id, count) },
+                    )
                 }
             }
-            items(state.threads, key = ThreadSummary::id) { thread ->
-                val loaded = state.loadedThreadIds.contains(thread.id)
-                ThreadRow(
-                    thread = thread,
-                    loaded = loaded,
-                    selected = state.selectedThreadId == thread.id,
-                    onClick = { onThreadSelected(thread.id) },
-                    onRead = { onThreadRead(thread.id) },
-                    onUnsubscribe = { onThreadUnsubscribe(thread.id) },
-                    onArchive = { onThreadArchive(thread.id) },
-                    onRename = { name -> onThreadRename(thread.id, name) },
-                    onFork = { onThreadFork(thread.id) },
-                    onCompact = { onThreadCompact(thread.id) },
-                    onRollback = { count -> onThreadRollback(thread.id, count) },
-                )
-            }
-            item("archived-header") {
-                CodexSectionHeader(
-                    title = "Archived",
-                    count = state.archivedThreads.size,
-                )
-            }
-            if (state.archivedThreads.isEmpty()) {
-                item("empty-archived-threads") {
-                    SidebarEmptyRow("No archived threads")
+            if (state.archivedThreads.isNotEmpty()) {
+                item("archived-header") {
+                    CodexSectionHeader(title = "Archived")
                 }
-            }
-            items(state.archivedThreads, key = { "archived-${it.id}" }) { thread ->
-                ArchivedThreadRow(
-                    thread = thread,
-                    onUnarchive = { onThreadUnarchive(thread.id) },
-                )
+                items(state.archivedThreads, key = { "archived-${it.id}" }) { thread ->
+                    ArchivedThreadRow(
+                        thread = thread,
+                        onUnarchive = { onThreadUnarchive(thread.id) },
+                    )
+                }
             }
         }
         SidebarConnectionFooter(
@@ -232,12 +224,113 @@ fun SidebarPane(
 }
 
 @Composable
+fun CollapsedSidebarRail(
+    modifier: Modifier = Modifier,
+    state: TabletAppState,
+    onSidebarExpand: () -> Unit,
+    onStartNewThread: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenSkills: () -> Unit,
+) {
+    val tokens = codexTokens()
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .background(tokens.sidebarBackground)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        IconButton(onClick = onSidebarExpand, modifier = Modifier.size(40.dp)) {
+            Icon(
+                codexIconVector(CodexIconName.SidebarExpand),
+                contentDescription = "Expand sidebar",
+                tint = tokens.foregroundMuted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        RailNavButton(
+            icon = codexIconVector(CodexIconName.Edit),
+            label = "New thread",
+            selected = state.page == AppPage.Session && state.rightPane == RightPane.None && state.selectedThreadId == null,
+            onClick = onStartNewThread,
+        )
+        RailNavButton(
+            icon = codexIconVector(CodexIconName.Automation),
+            label = "Automations",
+            enabled = false,
+            selected = false,
+            onClick = null,
+        )
+        RailNavButton(
+            icon = codexIconVector(CodexIconName.Layers),
+            label = "Skills",
+            selected = state.page == AppPage.Settings && state.settings.section == SettingsSection.Skills,
+            onClick = onOpenSkills,
+        )
+        RailNavButton(
+            icon = codexIconVector(CodexIconName.Settings),
+            label = "Settings",
+            selected = state.page == AppPage.Settings,
+            onClick = onOpenSettings,
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Surface(
+            modifier = Modifier.size(10.dp),
+            color = when (state.connection.phase) {
+                ConnectionPhase.Ready -> tokens.success
+                ConnectionPhase.Failed -> tokens.danger
+                ConnectionPhase.Connecting,
+                ConnectionPhase.Reconnecting -> tokens.warn
+                ConnectionPhase.Disconnected -> tokens.foregroundSoft
+            },
+            shape = RoundedCornerShape(999.dp),
+            content = {},
+        )
+    }
+}
+
+@Composable
+private fun RailNavButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)?,
+) {
+    val tokens = codexTokens()
+    val modifier = if (enabled && onClick != null) {
+        Modifier.size(44.dp).clickable(onClick = onClick)
+    } else {
+        Modifier.size(44.dp)
+    }
+    Surface(
+        modifier = modifier,
+        color = if (selected) tokens.sidebarHighlight else Color.Transparent,
+        contentColor = if (enabled) tokens.foreground else tokens.foregroundSoft,
+        shape = RoundedCornerShape(8.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (selected) tokens.accent else if (enabled) tokens.foregroundMuted else tokens.foregroundSoft,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ShellNavItem(
     icon: ImageVector,
     label: String,
     meta: String,
     selected: Boolean,
     enabled: Boolean = true,
+    trailingIcon: ImageVector? = null,
+    trailingContentDescription: String? = null,
+    onTrailingClick: (() -> Unit)? = null,
     onClick: (() -> Unit)?,
 ) {
     val tokens = codexTokens()
@@ -265,11 +358,47 @@ private fun ShellNavItem(
                 CodexGlyph(icon, selected = selected)
                 Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (selected) {
-                CodexGlyph(codexIconVector(CodexIconName.ExternalLink), selected = true)
+            if (trailingIcon != null && onTrailingClick != null) {
+                IconButton(modifier = Modifier.size(28.dp), onClick = onTrailingClick) {
+                    Icon(
+                        trailingIcon,
+                        contentDescription = trailingContentDescription,
+                        tint = tokens.foregroundMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             } else if (meta.isNotBlank()) {
                 Text(meta, color = tokens.foregroundSoft, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+@Composable
+private fun SidebarTreeHeader(
+    title: String,
+    actionDescription: String,
+    onClick: () -> Unit,
+) {
+    val tokens = codexTokens()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = tokens.foregroundSoft,
+        )
+        IconButton(modifier = Modifier.size(28.dp), onClick = onClick) {
+            Icon(
+                codexIconVector(CodexIconName.Add),
+                contentDescription = actionDescription,
+                tint = tokens.foregroundMuted,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -318,6 +447,64 @@ private fun defaultWorkspaceName(existingNames: Set<String>): String {
     }
 }
 
+private data class SidebarWorkspaceGroup(
+    val key: String,
+    val workspace: WorkspaceInfo?,
+    val label: String,
+    val threads: List<ThreadSummary>,
+)
+
+private fun buildSidebarWorkspaceGroups(
+    workspaces: List<WorkspaceInfo>,
+    threads: List<ThreadSummary>,
+): List<SidebarWorkspaceGroup> {
+    val groupedThreads = linkedMapOf<String, MutableList<ThreadSummary>>()
+    workspaces.forEach { workspace -> groupedThreads[workspace.id] = mutableListOf() }
+    val unassignedThreads = mutableListOf<ThreadSummary>()
+
+    threads.forEach { thread ->
+        val workspace = workspaces.firstOrNull { thread.matchesWorkspace(it) }
+        if (workspace == null) {
+            unassignedThreads += thread
+        } else {
+            groupedThreads.getValue(workspace.id) += thread
+        }
+    }
+
+    val groups = workspaces.map { workspace ->
+        SidebarWorkspaceGroup(
+            key = workspace.id,
+            workspace = workspace,
+            label = workspace.name,
+            threads = groupedThreads.getValue(workspace.id),
+        )
+    }.toMutableList()
+
+    if (unassignedThreads.isNotEmpty()) {
+        groups += SidebarWorkspaceGroup(
+            key = "unassigned",
+            workspace = null,
+            label = if (workspaces.isEmpty()) "Recent threads" else "Other threads",
+            threads = unassignedThreads,
+        )
+    }
+
+    return groups
+}
+
+private fun ThreadSummary.matchesWorkspace(workspace: WorkspaceInfo): Boolean {
+    val cwdPath = cwd?.normalizedSidebarPath() ?: return false
+    val workspacePath = workspace.absolutePath.normalizedSidebarPath()
+    val serverWorkspacePath = "/workspaces/${workspace.name}".normalizedSidebarPath()
+    return cwdPath == workspacePath ||
+        cwdPath.startsWith("$workspacePath/") ||
+        cwdPath == serverWorkspacePath ||
+        cwdPath.startsWith("$serverWorkspacePath/")
+}
+
+private fun String.normalizedSidebarPath(): String =
+    replace('\\', '/').trimEnd('/')
+
 @Composable
 private fun ThreadRow(
     thread: ThreadSummary,
@@ -339,13 +526,14 @@ private fun ThreadRow(
     val statusIcon = when {
         thread.waitingOnApproval -> codexIconVector(CodexIconName.Warning)
         thread.waitingOnUserInput -> codexIconVector(CodexIconName.Help)
+        selected -> codexIconVector(CodexIconName.Pin)
         else -> codexIconVector(CodexIconName.Play)
     }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(start = 28.dp),
         color = if (selected) tokens.sidebarHighlight else Color.Transparent,
         contentColor = tokens.foreground,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
     ) {
         Row(
             modifier = Modifier
@@ -513,11 +701,11 @@ private fun ArchivedThreadRow(
 }
 
 @Composable
-private fun SidebarEmptyRow(message: String) {
+private fun SidebarEmptyRow(message: String, indent: Int = 0) {
     val tokens = codexTokens()
     Text(
         message,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = (12 + indent).dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         color = tokens.foregroundSoft,
         style = MaterialTheme.typography.labelMedium,
     )

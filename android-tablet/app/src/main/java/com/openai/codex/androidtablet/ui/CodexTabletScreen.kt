@@ -210,6 +210,7 @@ fun CodexTabletScreen(
     onUserInputSubmit: (UserInputPrompt, Map<String, List<String>>) -> Unit,
 ) {
     val tokens = codexTokens()
+    var sidebarCollapsed by rememberSaveable { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxSize()
@@ -268,35 +269,48 @@ fun CodexTabletScreen(
 
             val portraitCompact = maxHeight > maxWidth
             val compactTablet = maxWidth < 1100.dp
-            val sidebarWidth = when {
+            val expandedSidebarWidth = when {
                 portraitCompact -> 224.dp
                 compactTablet -> 286.dp
                 else -> 320.dp
             }
+            val sidebarWidth = if (sidebarCollapsed) 60.dp else expandedSidebarWidth
             val rightPaneWidth = if (compactTablet) 0.dp else 520.dp
             val rightPaneOpen = state.rightPane != RightPane.None
             Row(modifier = Modifier.fillMaxSize().testTag("codex-session-shell")) {
-                SidebarPane(
-                    modifier = Modifier.width(sidebarWidth).testTag("codex-sidebar-pane"),
-                    state = state,
-                    onConnect = onConnect,
-                    onDisconnect = onDisconnect,
-                    onReconnect = onReconnect,
-                onThreadSelected = onThreadSelected,
-                onThreadRead = onThreadRead,
-                onThreadUnsubscribe = onThreadUnsubscribe,
-                onThreadArchive = onThreadArchive,
-                onThreadUnarchive = onThreadUnarchive,
-                onThreadRename = onThreadRename,
-                onThreadFork = onThreadFork,
-                    onThreadCompact = onThreadCompact,
-                    onThreadRollback = onThreadRollback,
-                    onStartNewThread = onStartNewThread,
-                    onOpenSettings = onOpenSettings,
-                    onOpenSkills = { onSettingsSectionSelected(SettingsSection.Skills) },
-                    onWorkspaceCreate = onWorkspaceCreate,
-                    onWorkspaceSelect = onWorkspaceSelect,
-                )
+                if (sidebarCollapsed) {
+                    CollapsedSidebarRail(
+                        modifier = Modifier.width(sidebarWidth).testTag("codex-sidebar-rail"),
+                        state = state,
+                        onSidebarExpand = { sidebarCollapsed = false },
+                        onStartNewThread = onStartNewThread,
+                        onOpenSettings = onOpenSettings,
+                        onOpenSkills = { onSettingsSectionSelected(SettingsSection.Skills) },
+                    )
+                } else {
+                    SidebarPane(
+                        modifier = Modifier.width(sidebarWidth).testTag("codex-sidebar-pane"),
+                        state = state,
+                        onConnect = onConnect,
+                        onDisconnect = onDisconnect,
+                        onReconnect = onReconnect,
+                        onThreadSelected = onThreadSelected,
+                        onThreadRead = onThreadRead,
+                        onThreadUnsubscribe = onThreadUnsubscribe,
+                        onThreadArchive = onThreadArchive,
+                        onThreadUnarchive = onThreadUnarchive,
+                        onThreadRename = onThreadRename,
+                        onThreadFork = onThreadFork,
+                        onThreadCompact = onThreadCompact,
+                        onThreadRollback = onThreadRollback,
+                        onStartNewThread = onStartNewThread,
+                        onOpenSettings = onOpenSettings,
+                        onOpenSkills = { onSettingsSectionSelected(SettingsSection.Skills) },
+                        onWorkspaceCreate = onWorkspaceCreate,
+                        onWorkspaceSelect = onWorkspaceSelect,
+                        onSidebarCollapse = { sidebarCollapsed = true },
+                    )
+                }
                 if (compactTablet && rightPaneOpen) {
                     VerticalDivider(color = tokens.divider)
                     RightPaneContent(
