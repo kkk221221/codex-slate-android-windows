@@ -1,91 +1,116 @@
 # codex-full
 
-`codex-full` is a multi-client Codex workspace. It contains the Rust backend,
-an Electron desktop client, and a native Android tablet client that talks to
-`codex app-server` over websocket JSON-RPC.
+`codex-full` 是一个多端 Codex 工作区，包含 Rust 后端、Electron 桌面端和原生 Android 平板端。桌面端和 Android 端都围绕 `codex app-server` 的 JSON-RPC/WebSocket 能力接入 Codex 核心。
 
-## Layout
+## Android 平板横屏
 
-- `core/`: Rust backend source (copied from `openai-codex/codex-rs`)
-- `desktop/`: Electron + React (maintainable GUI source)
-- `android-tablet/`: Kotlin + Jetpack Compose Android tablet client
-- `scripts/`: glue scripts (build core, generate protocol types, run dev)
-- `docs/`: cross-product design notes, Android audits, and open-source checklist
-- `artifacts/`: build outputs (ignored)
+![Android 平板横屏运行状态](docs/images/android-tablet-landscape.png)
 
-## Open Source Boundary
+## 仓库结构
 
-Use this directory as the GitHub repository root. Do not publish the parent
-`D:\github\codex` workspace; it contains local artifacts and unrelated working
-copies.
+- `core/`：Rust Codex 后端、CLI、app-server 和协议实现。
+- `desktop/`：Electron + React 桌面客户端。
+- `android-tablet/`：Kotlin + Jetpack Compose 原生 Android 平板客户端。
+- `scripts/`：后端构建、协议生成和本地开发脚本。
+- `docs/`：跨端设计、Android 审查、浏览器工具设计和开源发布清单。
+- `artifacts/`：本地构建产物目录，默认不进入 Git。
 
-Before the first public push, read `docs/OPEN_SOURCE_CHECKLIST.md`. Large
-runtime payloads such as generated backend binaries, Android rootfs archives,
-compiled app-server native libraries, packaged desktop apps, and APK/AAB files
-should stay outside normal Git history.
+## 开源发布边界
 
-## Local Development
+请把 `codex-full/` 作为 GitHub 仓库根目录，不要发布外层 `D:\github\codex` 工作区；外层目录包含本地备份、临时文件、抓取产物和其它工作副本。
 
-1. Build the backend binary:
-   - Windows: `powershell -NoProfile -File scripts/build-core.ps1 -Configuration Release`
-2. Generate app-server TS protocol types:
-   - `powershell -NoProfile -File scripts/gen-protocol.ps1`
-3. Start desktop dev:
-   - `powershell -NoProfile -File scripts/dev-desktop.ps1`
-4. Run Android validation:
-   - `cd android-tablet`
-   - `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --no-daemon`
+首次公开发布前请阅读 [开源发布清单](docs/OPEN_SOURCE_CHECKLIST.md)。普通 Git 历史只应包含源码、文档、测试和必要配置。以下内容不要直接提交到 Git：
 
-## Desktop Packaging (Win/macOS/Linux)
+- 生成出来的桌面后端二进制。
+- Android `rootfs.tgz`。
+- Android native app-server `.so`。
+- proot/loader/libtalloc 等运行时 payload。
+- APK、AAB、DMG、ZIP、日志、截图输出和本地 runtime home。
 
-### Backend binary path strategy
+这些大体积或第三方运行时产物应通过可复现构建、GitHub Release 资产或经过维护者确认的 LFS 策略分发。
 
-- Packaging pulls backend executable from one of the following (first hit wins):
-  - `CODEX_BACKEND_BINARY` (explicit override)
-  - `artifacts/bin/<platform>/<arch>/codex(.exe)`
-  - `artifacts/bin/<platform>/codex(.exe)`
-  - `artifacts/bin/codex(.exe)`
-  - `core/target/release/codex(.exe)` / `core/target/debug/codex(.exe)`
-- The selected file is staged to `desktop/build-resources/backend/codex(.exe)` and packed into Electron `resources/codex(.exe)`.
-- Runtime resolution order in desktop main process:
-  - `CODEX_CLI_PATH` / `CUSTOM_CLI_PATH`
-  - `process.resourcesPath/codex(.exe)`
-  - `process.resourcesPath/bin/<platform>/<arch>/codex(.exe)` (future-compatible fallback)
+## 本地开发
 
-### Build + package commands
+### 桌面端
 
-1. Build renderer/main/preload:
-   - `corepack pnpm -C desktop build`
-2. Smoke package (CI-friendly, allows placeholder backend binary):
-   - `corepack pnpm -C desktop package:smoke`
-   - includes runtime smoke (`--version`) on the unpacked executable
-3. Release package (blocks when signing check is required and missing):
-   - `corepack pnpm -C desktop package`
+```powershell
+corepack enable
+pnpm install --frozen-lockfile
+corepack pnpm -C desktop dev
+```
 
-Platform shortcuts:
-- Windows: `corepack pnpm -C desktop package:win`
-- macOS: `corepack pnpm -C desktop package:mac`
-- Linux: `corepack pnpm -C desktop package:linux`
+常用检查：
 
-### Signing / notarization preflight (blocking)
+```powershell
+corepack pnpm lint
+corepack pnpm test:unit
+corepack pnpm -C desktop build
+```
 
-- Set `CODEX_REQUIRE_SIGNING=1` to enforce blocking checks.
-- Windows requires one of:
-  - `WIN_CSC_LINK` + `WIN_CSC_KEY_PASSWORD`
-  - `CSC_LINK` + `CSC_KEY_PASSWORD`
-- macOS requires:
-  - notarization auth: (`APPLE_ID` + `APPLE_APP_SPECIFIC_PASSWORD` + `APPLE_TEAM_ID`) OR (`APPLE_API_KEY` + `APPLE_API_KEY_ID` + `APPLE_API_ISSUER`)
-  - signing cert: (`CSC_LINK` + `CSC_KEY_PASSWORD`) OR (`APPLE_CSC_LINK` + `APPLE_CSC_KEY_PASSWORD`)
-- Optional publish check (`CODEX_RELEASE_PUBLISH` set): requires `GH_TOKEN`.
+### Android 平板端
 
-## Visual Regression Gate
+```powershell
+cd android-tablet
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --no-daemon
+```
 
-- Unit/spec validation:
-  - `corepack pnpm -C desktop test:visual:spec`
-- Baseline maintenance:
-  - collect baseline screenshots: `corepack pnpm -C desktop visual:collect:baseline -- --theme light --page shell-main --limit 6`
-  - mark captured baseline rows approved: `corepack pnpm -C desktop visual:approve -- --theme light --page shell-main --limit 6`
-- CI gate flow (runs inside `test:visual`):
-  - build desktop
-  - collect actual screenshots from approved rows
-  - compare actual vs approved baseline with masks/thresholds
+Android 默认目标是 `LinuxUserspace`：应用在本机通过 proot 启动 Linux userspace 内的 `codex-app-server`，再通过 loopback WebSocket 与 app-server 通信。运行时 payload 不随普通源码提交，需要按 `android-tablet/docs/linux-userspace-runtime.md` 准备。
+
+### Rust 后端
+
+```powershell
+cd core
+cargo test
+```
+
+也可以先构建后端二进制：
+
+```powershell
+powershell -NoProfile -File scripts/build-core.ps1 -Configuration Release
+```
+
+## 桌面打包
+
+桌面打包会按以下顺序寻找后端可执行文件：
+
+- `CODEX_BACKEND_BINARY`
+- `artifacts/bin/<platform>/<arch>/codex(.exe)`
+- `artifacts/bin/<platform>/codex(.exe)`
+- `artifacts/bin/codex(.exe)`
+- `core/target/release/codex(.exe)` 或 `core/target/debug/codex(.exe)`
+
+构建与打包：
+
+```powershell
+corepack pnpm -C desktop build
+corepack pnpm -C desktop package:smoke
+corepack pnpm -C desktop package
+```
+
+平台快捷命令：
+
+```powershell
+corepack pnpm -C desktop package:win
+corepack pnpm -C desktop package:mac
+corepack pnpm -C desktop package:linux
+```
+
+发布签名检查由 `CODEX_REQUIRE_SIGNING=1` 控制。Windows、macOS 和 GitHub 发布所需 secrets 请看 [贡献指南](CONTRIBUTING.md) 与现有 GitHub Actions 配置。
+
+## 视觉回归
+
+桌面端视觉回归常用命令：
+
+```powershell
+corepack pnpm -C desktop test:visual:spec
+corepack pnpm -C desktop visual:collect:baseline -- --theme light --page shell-main --limit 6
+corepack pnpm -C desktop visual:approve -- --theme light --page shell-main --limit 6
+```
+
+CI 中的 `test:visual` 会构建桌面端、采集已批准页面的实际截图，并用 masks/thresholds 与基线比对。
+
+## 安全与贡献
+
+- 安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+- 贡献流程请看 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 开源发布前的最后核对请看 [docs/OPEN_SOURCE_CHECKLIST.md](docs/OPEN_SOURCE_CHECKLIST.md)。
