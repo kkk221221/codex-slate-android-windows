@@ -2,6 +2,8 @@
 
 `codex-slate-android-windows` 是一个面向 Android 平板端与 Windows 桌面端的多端 Codex 工作台，包含 Rust 后端、Electron 桌面端和原生 Android 平板端。桌面端和 Android 端都围绕 `codex app-server` 的 JSON-RPC/WebSocket 能力接入 Codex 核心。
 
+> 项目状态：开发中。当前仓库适合代码审查、架构验证和早期试用，运行时打包、第三方二进制来源核验和发布流程仍在完善。
+
 ## Android 平板横屏
 
 ![Android 平板横屏运行状态](docs/images/android-tablet-landscape.png)
