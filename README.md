@@ -29,6 +29,16 @@
 
 这些大体积或第三方运行时产物应通过可复现构建、GitHub Release 资产或经过维护者确认的 LFS 策略分发。
 
+## 开源协议
+
+本仓库采用 [Apache License 2.0](LICENSE) 开源。第三方来源和保留声明见 [NOTICE](NOTICE)。
+
+发布前需要再次确认：
+
+- 仓库所有者、版权归属和 README 中的项目描述一致。
+- `NOTICE` 覆盖所有派生代码和必须保留的第三方声明。
+- Android runtime payload、rootfs、native `.so`、proot/loader/libtalloc 等二进制产物的来源和许可证已单独核验。
+
 ## 本地开发
 
 ### 桌面端
