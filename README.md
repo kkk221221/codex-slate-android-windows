@@ -1,15 +1,30 @@
 # codex-full
 
-Monorepo scaffold for a maintainable Codex Desktop (GUI) that talks to the open-source Rust backend via `codex app-server` (JSON-RPC over stdio JSONL).
+`codex-full` is a multi-client Codex workspace. It contains the Rust backend,
+an Electron desktop client, and a native Android tablet client that talks to
+`codex app-server` over websocket JSON-RPC.
 
 ## Layout
 
 - `core/`: Rust backend source (copied from `openai-codex/codex-rs`)
 - `desktop/`: Electron + React (maintainable GUI source)
+- `android-tablet/`: Kotlin + Jetpack Compose Android tablet client
 - `scripts/`: glue scripts (build core, generate protocol types, run dev)
+- `docs/`: cross-product design notes, Android audits, and open-source checklist
 - `artifacts/`: build outputs (ignored)
 
-## Next Steps (after scaffolding)
+## Open Source Boundary
+
+Use this directory as the GitHub repository root. Do not publish the parent
+`D:\github\codex` workspace; it contains local artifacts and unrelated working
+copies.
+
+Before the first public push, read `docs/OPEN_SOURCE_CHECKLIST.md`. Large
+runtime payloads such as generated backend binaries, Android rootfs archives,
+compiled app-server native libraries, packaged desktop apps, and APK/AAB files
+should stay outside normal Git history.
+
+## Local Development
 
 1. Build the backend binary:
    - Windows: `powershell -NoProfile -File scripts/build-core.ps1 -Configuration Release`
@@ -17,6 +32,9 @@ Monorepo scaffold for a maintainable Codex Desktop (GUI) that talks to the open-
    - `powershell -NoProfile -File scripts/gen-protocol.ps1`
 3. Start desktop dev:
    - `powershell -NoProfile -File scripts/dev-desktop.ps1`
+4. Run Android validation:
+   - `cd android-tablet`
+   - `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --no-daemon`
 
 ## Desktop Packaging (Win/macOS/Linux)
 

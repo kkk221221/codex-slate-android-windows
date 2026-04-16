@@ -16,9 +16,32 @@
 /desktop/.codex-full-runtime/
 /desktop/.codex/
 /desktop/tmp-*.mjs
+/desktop/output/
+/desktop/build-resources/backend/codex
+/desktop/build-resources/backend/codex.exe
+
+# Android / Gradle outputs
+**/.gradle/
+**/.kotlin/
+**/build/
+**/captures/
+**/local.properties
+/android-tablet/output/
+/android-tablet/runtime-home/
+/android-tablet/tools/
+/android-tablet/app/src/main/assets/linux-runtime/*/rootfs.tgz
+/android-tablet/app/src/main/jniLibs/*/libcodex_app_server.so
 
 # Logs
 **/*.log
+
+# Local runtime/session state
+/.codex-full-runtime/
+/.codex/
+/.tmp_*/
+/tmp_*/
+*.tmp
+*.bak
 
 # OS/editor
 .DS_Store
