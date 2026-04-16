@@ -1,7 +1,6 @@
 {
   "name": "codex-full",
   "private": true,
-  "license": "Apache-2.0",
   "packageManager": "pnpm@10.29.3",
   "engines": {
     "node": ">=20",
