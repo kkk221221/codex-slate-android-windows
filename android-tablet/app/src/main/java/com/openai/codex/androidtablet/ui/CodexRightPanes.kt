@@ -1,7 +1,9 @@
 ﻿package com.openai.codex.androidtablet.ui
 
 import android.annotation.SuppressLint
+import android.os.Message
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -634,6 +636,43 @@ private fun BrowserPane(
                             override fun onReceivedTitle(view: WebView?, title: String?) {
                                 val currentUrl = view?.url ?: draftUrl
                                 onBrowserStateChanged(title, currentUrl, view?.canGoBack() == true, view?.canGoForward() == true)
+                            }
+
+                            override fun onCreateWindow(
+                                view: WebView?,
+                                isDialog: Boolean,
+                                isUserGesture: Boolean,
+                                resultMsg: Message?,
+                            ): Boolean {
+                                val parent = view ?: webView
+                                val popup = WebView(parent.context).apply {
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(
+                                            view: WebView?,
+                                            request: WebResourceRequest?,
+                                        ): Boolean {
+                                            request?.url?.toString()?.let { url ->
+                                                draftUrl = url
+                                                onUrlChanged(url)
+                                                parent.loadUrl(url)
+                                            }
+                                            return true
+                                        }
+
+                                        override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                                            url?.let {
+                                                draftUrl = it
+                                                onUrlChanged(it)
+                                                parent.loadUrl(it)
+                                            }
+                                            return true
+                                        }
+                                    }
+                                }
+                                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                transport.webView = popup
+                                resultMsg.sendToTarget()
+                                return true
                             }
                         }
                         webViewClient = object : WebViewClient() {

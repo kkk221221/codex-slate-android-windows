@@ -261,8 +261,6 @@ data class AccountSummary(
     val secondaryRateLimit: String? = null,
     val credits: String? = null,
     val pendingLoginId: String? = null,
-    val verificationUrl: String? = null,
-    val deviceCode: String? = null,
     val loginStatus: String? = null,
     val addCreditsNudgeThreadId: String? = null,
     val addCreditsNudgeStatus: String? = null,

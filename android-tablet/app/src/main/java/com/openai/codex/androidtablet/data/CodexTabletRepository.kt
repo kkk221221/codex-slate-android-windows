@@ -2754,8 +2754,6 @@ internal class CodexTabletRepository(
                     current.copy(
                         account = current.account.copy(
                             pendingLoginId = null,
-                            verificationUrl = null,
-                            deviceCode = null,
                             loginStatus = result.string("status") ?: "canceled",
                         ),
                     )
@@ -3933,8 +3931,6 @@ internal class CodexTabletRepository(
                 account = it.account.copy(
                     loginStatus = if (success) "completed" else error ?: "failed",
                     pendingLoginId = null,
-                    verificationUrl = if (success) null else it.account.verificationUrl,
-                    deviceCode = if (success) null else it.account.deviceCode,
                 ),
             )
         }
@@ -3965,20 +3961,8 @@ internal class CodexTabletRepository(
                 authUrl?.let { url -> openBuiltInBrowser(url, "ChatGPT login") }
             }
 
-            "chatgptDeviceCode" -> {
-                val verificationUrl = result.string("verificationUrl")
-                _state.update {
-                    it.copy(account = it.account.copy(
-                        pendingLoginId = result.string("loginId"),
-                        verificationUrl = verificationUrl,
-                        deviceCode = result.string("userCode"),
-                        loginStatus = "device-code",
-                    ))
-                }
-                verificationUrl?.let { url -> openBuiltInBrowser(url, "Device code login") }
-            }
-
             "apiKey" -> refreshAccount()
+            else -> pushErrorMessage("Unsupported account/login/start response type: ${result.string("type") ?: "missing"}.")
         }
     }
 

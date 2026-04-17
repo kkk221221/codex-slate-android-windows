@@ -92,7 +92,6 @@ class MainActivity : ComponentActivity() {
                     onAppearanceSave = viewModel::saveAppearance,
                     onAppearanceReset = viewModel::resetAppearance,
                     onStartBrowserLogin = { viewModel.startLogin("chatgpt") },
-                    onStartDeviceCodeLogin = { viewModel.startLogin("chatgptDeviceCode") },
                     onStartApiKeyLogin = viewModel::startApiKeyLogin,
                     onCancelLogin = viewModel::cancelLogin,
                     onLogout = viewModel::logout,

@@ -65,7 +65,7 @@ class CodexTabletRepositoryAccountTest {
     }
 
     @Test
-    fun loginCancelUsesRuntimeBackendAndClearsPendingLoginState() = runTest {
+    fun browserLoginCancelUsesRuntimeBackendAndClearsPendingLoginState() = runTest {
         val root = createTempDirectory("codex-repository-account-test").toFile()
         File(root, "workspaces/workspace-1").mkdirs()
         val backend = RecordingRuntimeBackend(::accountResponse)
@@ -76,15 +76,15 @@ class CodexTabletRepositoryAccountTest {
             dispatcher = StandardTestDispatcher(testScheduler),
         )
         try {
-            repository.startLogin("chatgptDeviceCode")
+            repository.startLogin("chatgpt")
             advanceUntilIdle()
 
             assertEquals("login-1", repository.state.value.account.pendingLoginId)
-            assertEquals("device-code", repository.state.value.account.loginStatus)
+            assertEquals("browser", repository.state.value.account.loginStatus)
             assertEquals(RightPane.Browser, repository.state.value.rightPane)
             assertTrue(repository.state.value.browser.visible)
-            assertEquals("https://example.com/device", repository.state.value.browser.currentUrl)
-            assertEquals("Device code login", repository.state.value.browser.title)
+            assertEquals("https://example.com/browser-login", repository.state.value.browser.currentUrl)
+            assertEquals("ChatGPT login", repository.state.value.browser.title)
 
             repository.cancelLogin()
             advanceUntilIdle()
@@ -96,8 +96,6 @@ class CodexTabletRepositoryAccountTest {
             assertTrue(methods.contains("account/login/start"))
             assertEquals("login-1", cancel.params["loginId"]?.jsonPrimitive?.content)
             assertNull(account.pendingLoginId)
-            assertNull(account.deviceCode)
-            assertNull(account.verificationUrl)
             assertEquals("canceled", account.loginStatus)
         } finally {
             repository.close()
@@ -271,14 +269,14 @@ class CodexTabletRepositoryAccountTest {
 private fun accountResponse(method: String, params: JsonObject): JsonElement =
     when (method) {
         "account/login/start" -> buildJsonObject {
-            val type = params["type"]?.jsonPrimitive?.content ?: "chatgptDeviceCode"
+            val type = params["type"]?.jsonPrimitive?.content ?: "chatgpt"
             put("type", type)
-            put("loginId", "login-1")
-            if (type == "chatgpt") {
-                put("authUrl", "https://example.com/browser-login")
-            } else {
-                put("verificationUrl", "https://example.com/device")
-                put("userCode", "ABCD-EFGH")
+            when (type) {
+                "chatgpt" -> {
+                    put("loginId", "login-1")
+                    put("authUrl", "https://example.com/browser-login")
+                }
+                "apiKey" -> Unit
             }
         }
 

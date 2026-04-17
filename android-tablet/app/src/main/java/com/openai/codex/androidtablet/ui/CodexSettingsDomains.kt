@@ -220,7 +220,6 @@ fun ConnectionSettingsPane(
 fun AccountSettingsPane(
     state: TabletAppState,
     onStartBrowserLogin: () -> Unit,
-    onStartDeviceCodeLogin: () -> Unit,
     onCancelLogin: () -> Unit,
     onLogout: () -> Unit,
     onRefreshAccount: () -> Unit,
@@ -250,8 +249,6 @@ fun AccountSettingsPane(
                     }
                 }
             }
-            state.account.deviceCode?.let { CodexInfoRow("Device code", it) }
-            state.account.verificationUrl?.let { CodexInfoRow("Verification URL", it) }
             state.account.pendingLoginId?.let { CodexInfoRow("Pending login", it) }
             state.account.loginStatus?.let { CodexInfoRow("Login status", it) }
             state.account.addCreditsNudgeStatus?.let { status ->
@@ -264,11 +261,6 @@ fun AccountSettingsPane(
                     icon = codexIconVector(CodexIconName.ExternalLink),
                     tone = CodexActionTone.Primary,
                     onClick = onStartBrowserLogin,
-                )
-                CodexCompactButton(
-                    label = "Device code",
-                    icon = codexIconVector(CodexIconName.Link),
-                    onClick = onStartDeviceCodeLogin,
                 )
                 if (state.account.pendingLoginId != null) {
                     CodexCompactButton(
@@ -310,7 +302,6 @@ fun ModelsSettingsPane(
     onWriteSelectedModelConfig: () -> Unit,
     onBatchWriteComposerDefaultsConfig: () -> Unit,
     onStartBrowserLogin: () -> Unit,
-    onStartDeviceCodeLogin: () -> Unit,
     onStartApiKeyLogin: (String) -> Unit,
     onWriteCustomModelProviderConfig: (String, String, String, String, String, String) -> Unit,
 ) {
@@ -370,7 +361,6 @@ fun ModelsSettingsPane(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     CodexCompactButton(label = "ChatGPT login", icon = codexIconVector(CodexIconName.Account), onClick = onStartBrowserLogin)
-                    CodexCompactButton(label = "Device code", icon = codexIconVector(CodexIconName.Link), onClick = onStartDeviceCodeLogin)
                 }
                 OutlinedTextField(
                     value = openAiApiKeyDraft,
