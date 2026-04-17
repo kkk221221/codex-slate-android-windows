@@ -112,6 +112,7 @@ internal class CodexTabletRepository(
     private val workspaceLayout: WorkspaceLayout,
     private val client: CodexRuntimeBackend,
     private val fileSystemRpcEnabled: Boolean = true,
+    private val autoConnectOnStartup: Boolean = false,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -131,6 +132,7 @@ internal class CodexTabletRepository(
     val externalActions: SharedFlow<AppExternalAction> = _externalActions.asSharedFlow()
 
     private var desiredConnection = false
+    private var startupConnectAttempted = false
     private var reconnectJob: Job? = null
     private var interactiveTerminalSession: InteractiveTerminalSession? = null
     private val ignoredTerminalProcessIds = ArrayDeque<String>()
@@ -174,6 +176,7 @@ internal class CodexTabletRepository(
                         workspace = buildWorkspaceState(snapshot.selectedWorkspaceId),
                     )
                 }
+                startInitialConnectionIfNeeded()
             }
         }
         scope.launch {
@@ -223,6 +226,19 @@ internal class CodexTabletRepository(
         _state.update { it.copy(connection = it.connection.copy(endpointUrl = url.trim())) }
         scope.launch {
             preferencesRepository.saveEndpoint(url.trim())
+        }
+    }
+
+    private fun startInitialConnectionIfNeeded() {
+        if (!autoConnectOnStartup || startupConnectAttempted) {
+            return
+        }
+        startupConnectAttempted = true
+        desiredConnection = true
+        reconnectJob?.cancel()
+        reconnectJob = null
+        scope.launch {
+            performConnect(forceReconnect = false)
         }
     }
 
@@ -2893,6 +2909,10 @@ internal class CodexTabletRepository(
             }
 
             AppServerConnectionState.Disconnected -> {
+                val phase = _state.value.connection.phase
+                if (desiredConnection && phase != ConnectionPhase.Ready && phase != ConnectionPhase.Failed) {
+                    return
+                }
                 closeInteractiveTerminal(resetState = false)
                 _state.update {
                     it.copy(

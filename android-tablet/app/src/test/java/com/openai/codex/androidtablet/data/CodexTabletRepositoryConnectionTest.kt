@@ -26,6 +26,33 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class CodexTabletRepositoryConnectionTest {
     @Test
+    fun startupAutoConnectUsesRestoredPreferences() = runTest {
+        val root = createTempDirectory("codex-repository-startup-connection-test").toFile()
+        val backend = ResolvedEndpointBackend("ws://127.0.0.1:39875")
+        val preferences = EmittingPreferencesDataSource(
+            PreferencesSnapshot(endpointUrl = "ws://192.0.2.10:9000"),
+        )
+        val repository = CodexTabletRepository(
+            preferencesRepository = preferences,
+            workspaceLayout = testWorkspaceLayout(root),
+            client = backend,
+            autoConnectOnStartup = true,
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        try {
+            advanceUntilIdle()
+
+            val connection = repository.state.value.connection
+            assertEquals(ConnectionPhase.Ready, connection.phase)
+            assertEquals("ws://192.0.2.10:9000", backend.requestedEndpoint)
+            assertEquals("ws://127.0.0.1:39875", connection.endpointUrl)
+        } finally {
+            repository.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun connectDisplaysBackendResolvedEndpoint() = runTest {
         val root = createTempDirectory("codex-repository-connection-test").toFile()
         val backend = ResolvedEndpointBackend("ws://127.0.0.1:39876")
@@ -83,8 +110,10 @@ class CodexTabletRepositoryConnectionTest {
     }
 }
 
-private class EmittingPreferencesDataSource : PreferencesDataSource {
-    private val flow = MutableStateFlow(PreferencesSnapshot())
+private class EmittingPreferencesDataSource(
+    initial: PreferencesSnapshot = PreferencesSnapshot(),
+) : PreferencesDataSource {
+    private val flow = MutableStateFlow(initial)
 
     val current: PreferencesSnapshot
         get() = flow.value

@@ -40,6 +40,7 @@ class CodexTabletApplication : Application() {
                 ),
             ),
             fileSystemRpcEnabled = false,
+            autoConnectOnStartup = true,
         )
     }
 }
