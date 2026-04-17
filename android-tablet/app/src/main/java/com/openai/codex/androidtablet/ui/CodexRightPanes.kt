@@ -1,6 +1,7 @@
 ﻿package com.openai.codex.androidtablet.ui
 
 import android.annotation.SuppressLint
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -620,8 +621,15 @@ private fun BrowserPane(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
                     WebView(context).apply {
+                        val webView = this
+                        CookieManager.getInstance().apply {
+                            setAcceptCookie(true)
+                            setAcceptThirdPartyCookies(webView, true)
+                        }
                         settings.javaScriptEnabled = true
+                        settings.javaScriptCanOpenWindowsAutomatically = true
                         settings.domStorageEnabled = true
+                        settings.setSupportMultipleWindows(true)
                         webChromeClient = object : WebChromeClient() {
                             override fun onReceivedTitle(view: WebView?, title: String?) {
                                 val currentUrl = view?.url ?: draftUrl

@@ -386,6 +386,32 @@ internal class CodexTabletRepository(
         }
     }
 
+    private fun openBuiltInBrowser(url: String, title: String) {
+        _state.update { current ->
+            current.copy(
+                page = AppPage.Session,
+                rightPane = RightPane.Browser,
+                browser = BrowserUiState(
+                    visible = true,
+                    currentUrl = url,
+                    title = title,
+                    tabs = listOf(
+                        BrowserTabUiState(
+                            id = "active",
+                            title = title,
+                            url = url,
+                            active = true,
+                        ),
+                    ),
+                    canGoBack = false,
+                    canGoForward = false,
+                    assistantControl = current.browser.assistantControl,
+                    automation = current.browser.automation,
+                ),
+            )
+        }
+    }
+
     fun updateBrowserAssistantControl(enabled: Boolean) {
         _state.update { it.copy(browser = it.browser.copy(assistantControl = enabled)) }
     }
@@ -524,7 +550,7 @@ internal class CodexTabletRepository(
                     params = buildJsonObject {},
                 ) as JsonObject
             }.onSuccess(::applyRateLimits)
-                .onFailure(::pushError)
+                .onFailure(::applyRateLimitsReadFailure)
         }
     }
 
@@ -3252,11 +3278,18 @@ internal class CodexTabletRepository(
             }
 
             "account/login/completed" -> {
-                _state.update {
-                    it.copy(
-                        account = it.account.copy(
-                            loginStatus = if (params.bool("success") == true) "completed" else params.string("error") ?: "failed",
-                            pendingLoginId = null,
+                applyLoginCompleted(params.bool("success") == true, params.string("error"))
+            }
+
+            "loginChatGptComplete" -> {
+                applyLoginCompleted(params.bool("success") == true, params.string("error"))
+            }
+
+            "authStatusChange" -> {
+                _state.update { current ->
+                    current.copy(
+                        account = current.account.copy(
+                            authMode = params.string("authMethod") ?: current.account.authMode,
                         ),
                     )
                 }
@@ -3874,6 +3907,40 @@ internal class CodexTabletRepository(
         }
     }
 
+    private fun applyRateLimitsReadFailure(throwable: Throwable) {
+        val message = throwable.message.orEmpty()
+        if (
+            message.contains("authentication required", ignoreCase = true) ||
+            message.contains("requires OpenAI auth", ignoreCase = true)
+        ) {
+            _state.update { current ->
+                current.copy(
+                    account = current.account.copy(
+                        primaryRateLimit = "Sign in to read rate limits.",
+                        secondaryRateLimit = null,
+                        credits = null,
+                    ),
+                )
+            }
+            return
+        }
+        pushError(throwable)
+    }
+
+    private fun applyLoginCompleted(success: Boolean, error: String?) {
+        _state.update {
+            it.copy(
+                account = it.account.copy(
+                    loginStatus = if (success) "completed" else error ?: "failed",
+                    pendingLoginId = null,
+                    verificationUrl = if (success) null else it.account.verificationUrl,
+                    deviceCode = if (success) null else it.account.deviceCode,
+                ),
+            )
+        }
+        refreshAccount()
+    }
+
     private fun applyConfigWriteStatus(source: String, result: JsonObject) {
         val status = result.string("status") ?: "ok"
         val version = result.string("version")
@@ -3895,7 +3962,7 @@ internal class CodexTabletRepository(
                         loginStatus = "browser",
                     ))
                 }
-                authUrl?.let { url -> _externalActions.tryEmit(AppExternalAction.OpenUrl(url)) }
+                authUrl?.let { url -> openBuiltInBrowser(url, "ChatGPT login") }
             }
 
             "chatgptDeviceCode" -> {
@@ -3908,7 +3975,7 @@ internal class CodexTabletRepository(
                         loginStatus = "device-code",
                     ))
                 }
-                verificationUrl?.let { url -> _externalActions.tryEmit(AppExternalAction.OpenUrl(url)) }
+                verificationUrl?.let { url -> openBuiltInBrowser(url, "Device code login") }
             }
 
             "apiKey" -> refreshAccount()

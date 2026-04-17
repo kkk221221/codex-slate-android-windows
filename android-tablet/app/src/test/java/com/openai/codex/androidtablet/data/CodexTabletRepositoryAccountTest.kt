@@ -1,11 +1,10 @@
 package com.openai.codex.androidtablet.data
 
-import com.openai.codex.androidtablet.model.AppExternalAction
+import com.openai.codex.androidtablet.appserver.JsonRpcException
+import com.openai.codex.androidtablet.model.RightPane
 import java.io.File
 import kotlin.io.path.createTempDirectory
-import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -23,7 +22,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class CodexTabletRepositoryAccountTest {
     @Test
-    fun browserLoginStartEmitsExternalActionAndCompletionRefreshesAccount() = runTest {
+    fun browserLoginStartOpensBuiltInBrowserAndCompletionRefreshesAccount() = runTest {
         val root = createTempDirectory("codex-repository-account-browser-login-test").toFile()
         File(root, "workspaces/workspace-1").mkdirs()
         val backend = RecordingRuntimeBackend(::accountResponse)
@@ -34,13 +33,16 @@ class CodexTabletRepositoryAccountTest {
             dispatcher = StandardTestDispatcher(testScheduler),
         )
         try {
-            val loginAction = async { repository.externalActions.first() }
             repository.startLogin("chatgpt")
             advanceUntilIdle()
 
+            val browser = repository.state.value.browser
             assertEquals("login-1", repository.state.value.account.pendingLoginId)
             assertEquals("browser", repository.state.value.account.loginStatus)
-            assertEquals(AppExternalAction.OpenUrl("https://example.com/browser-login"), loginAction.await())
+            assertEquals(RightPane.Browser, repository.state.value.rightPane)
+            assertTrue(browser.visible)
+            assertEquals("https://example.com/browser-login", browser.currentUrl)
+            assertEquals("ChatGPT login", browser.title)
 
             backend.emitNotification(
                 "account/login/completed",
@@ -79,6 +81,10 @@ class CodexTabletRepositoryAccountTest {
 
             assertEquals("login-1", repository.state.value.account.pendingLoginId)
             assertEquals("device-code", repository.state.value.account.loginStatus)
+            assertEquals(RightPane.Browser, repository.state.value.rightPane)
+            assertTrue(repository.state.value.browser.visible)
+            assertEquals("https://example.com/device", repository.state.value.browser.currentUrl)
+            assertEquals("Device code login", repository.state.value.browser.title)
 
             repository.cancelLogin()
             advanceUntilIdle()
@@ -183,6 +189,38 @@ class CodexTabletRepositoryAccountTest {
             assertTrue(account.secondaryRateLimit.orEmpty().contains("codex: Codex"))
             assertTrue(account.secondaryRateLimit.orEmpty().contains("gpt-5.4: GPT-5.4"))
             assertEquals("credits available / balance 12.50", account.credits)
+        } finally {
+            repository.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rateLimitsAuthFailureUpdatesAccountWithoutGlobalError() = runTest {
+        val root = createTempDirectory("codex-repository-account-rate-limit-auth-test").toFile()
+        File(root, "workspaces/workspace-1").mkdirs()
+        val backend = RecordingRuntimeBackend { method, params ->
+            if (method == "account/rateLimits/read") {
+                throw JsonRpcException(-32000, "codex account authentication required to read rate limits")
+            }
+            accountResponse(method, params)
+        }
+        val repository = CodexTabletRepository(
+            preferencesRepository = TestPreferencesDataSource("workspace-1"),
+            workspaceLayout = testWorkspaceLayout(root),
+            client = backend,
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        try {
+            repository.refreshAccount()
+            advanceUntilIdle()
+
+            val account = repository.state.value.account
+            assertTrue(backend.requests.map { it.method }.contains("account/rateLimits/read"))
+            assertEquals("Sign in to read rate limits.", account.primaryRateLimit)
+            assertNull(account.secondaryRateLimit)
+            assertNull(account.credits)
+            assertNull(repository.state.value.lastError)
         } finally {
             repository.close()
             root.deleteRecursively()
